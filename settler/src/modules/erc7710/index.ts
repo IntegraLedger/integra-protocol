@@ -468,7 +468,10 @@ function facilitatorOf(
    * a repeat reads its fate and retires it (`resend`); they are not removed after it. Where neither is shown (a read
    * failed or ran out of time, the node does not hold the block), nothing of it is removed and it stays listed, for
    * the next call; after `UNREAD_TRIES` reads that showed neither, its owner record goes as that of one whose nonce
-   * was taken, its bytes staying. A failure goes to the log, and the records stay.
+   * was taken, its bytes staying. The node is read once for each call, for each record no other call in this settler
+   * is reading, and what it showed is taken off the list as the store holds it when it is written: the next sale's
+   * settle may have listed its own redemption meanwhile, and another call taken records off, and neither undoes what
+   * this call read. A failure goes to the log, and the records stay.
    */
   async function prune(network: string): Promise<void> {
     let keys: readonly string[] = [];
@@ -482,6 +485,9 @@ function facilitatorOf(
     // A key stays named: one whose list is empty costs one read, and another settler may be writing its list.
     for (const key of new Set([...(own === undefined ? [] : [own]), ...keys])) await pruneOf(network, key);
   }
+
+  /** The listed redemptions, by hash, whose fate a `prune` call in this settler is reading and has not yet written. */
+  const reading = new Set<string>();
 
   /** `prune` for the owner records of one key, the one the settler signs with or an earlier one. */
   async function pruneOf(network: string, key: string): Promise<void> {
@@ -500,34 +506,44 @@ function facilitatorOf(
         count = await countShown(owned.signed.filter(([n]) => BigInt(n) >= BigInt(owned.floor)), deadline);
         if (count === 0n && !owned.signed.some(([n]) => BigInt(n) < BigInt(owned.floor))) throw e;
       }
-      for (let i = 0; i < SWAP_TRIES; i++) {
-        // A pass that lost its write to another settle's is made again only while there is time to read in.
-        if (i > 0 && performance.now() >= deadline) return;
-        const stored = await core.state.get(ownedAt(c.network, key));
-        if (!isOwned(stored)) return;
-        const floor = BigInt(stored.floor) > count ? BigInt(stored.floor) : count;
-        const below = stored.signed.filter(([n]) => BigInt(n) < floor);
-        if (below.length === 0 && floor === BigInt(stored.floor)) return;
-        // The floor first: an owner record goes only once the store holds a floor above its nonce.
-        if (floor !== BigInt(stored.floor)) {
-          await core.state.swap(ownedAt(c.network, key), stored, { floor: floor.toString(), signed: stored.signed } satisfies Owned);
-          continue;
+      // The floor first: an owner record goes only once the store holds a floor above its nonce.
+      let stored: Owned | undefined;
+      for (let i = 0; stored === undefined; i++) {
+        if (i >= SWAP_TRIES) throw new Error("the floor of the key could not be written");
+        const s = await core.state.get(ownedAt(c.network, key));
+        if (!isOwned(s)) return;
+        if (count <= BigInt(s.floor)) stored = s;
+        else await core.state.swap(ownedAt(c.network, key), s, { floor: count.toString(), signed: s.signed } satisfies Owned);
+      }
+      const floor = BigInt(stored.floor);
+      const below = stored.signed.filter(([n]) => BigInt(n) < floor);
+      if (below.length === 0) return;
+      // Those whose fate the finalized chain showed go (`gone`). Those below the floor whose fate it did not show as read
+      // stay listed, with all of theirs, each with the number of reads that showed nothing (`unread`); a read not begun
+      // for want of time is not counted.
+      const gone = new Set<string>();
+      const unread = new Set<string>();
+      const done = async (h: string, landed: boolean): Promise<void> => {
+        // What was signed goes with the owner record only where the finalized chain shows that redemption itself: one
+        // whose nonce another transaction took keeps its bytes, so that a repeat reads its fate.
+        if (landed) {
+          await core.state.delete(keptAt(h));
+          await core.state.delete(nonceAt(h));
         }
-        // Those below the floor whose fate the finalized chain did not show as read stay listed, with all of theirs, each
-        // with the number of reads that showed nothing; a read not begun for want of time is not counted.
-        const unread = new Map<string, number>();
-        const done = async (h: string, landed: boolean): Promise<void> => {
-          // What was signed goes with the owner record only where the finalized chain shows that redemption itself: one
-          // whose nonce another transaction took keeps its bytes, so that a repeat reads its fate.
-          if (landed) {
-            await core.state.delete(keptAt(h));
-            await core.state.delete(nonceAt(h));
-          }
-          await core.state.delete(ownerAt(h));
-        };
+        await core.state.delete(ownerAt(h));
+        gone.add(h);
+      };
+      // A record whose fate another call in this settler is reading is left to that call, which writes what it reads:
+      // calls side by side (a settle waits for its own a moment only) would each walk the node for the same records,
+      // oldest first, and share its pace (`CALLS_AT_ONCE`), so that on a node slow to answer none reached the rest.
+      const mine: string[] = [];
+      try {
         // The receipts first, a few reads each, so that those that landed go whatever the proofs of the others take.
         const left: (typeof below)[number][] = [];
         for (const e of below) {
+          if (reading.has(e[1])) continue;
+          reading.add(e[1]);
+          mine.push(e[1]);
           if (!isHex(e[1]) || (await finalizedReceipt(c.rpc, e[1] as Hex, deadline)) !== undefined) await done(e[1], true);
           else left.push(e);
         }
@@ -536,19 +552,30 @@ function facilitatorOf(
         const triesOf = (e: (typeof below)[number]): number => Number(e[2] ?? "0");
         for (const e of [...left].sort((x, y) => triesOf(x) - triesOf(y))) {
           const [n, h] = e;
-          const began = performance.now() < deadline;
-          const shown = began ? await shownFinal(key, BigInt(n), h, deadline) : "unread";
+          if (performance.now() >= deadline) continue;
+          const shown = await shownFinal(key, BigInt(n), h, deadline);
           if (shown !== "unread") await done(h, shown === "landed");
-          else if (!began) unread.set(h, triesOf(e));
           else if (triesOf(e) + 1 >= UNREAD_TRIES) await done(h, false);
-          else unread.set(h, triesOf(e) + 1);
+          else unread.add(h);
         }
-        const kept = stored.signed.flatMap((e): Owned["signed"] => {
-          if (BigInt(e[0]) >= floor) return [e];
-          const tries = unread.get(e[1]);
-          return tries === undefined ? [] : [tries === 0 ? [e[0], e[1]] : [e[0], e[1], tries.toString()]];
-        });
-        if (await core.state.swap(ownedAt(c.network, key), stored, { floor: stored.floor, signed: kept } satisfies Owned)) return;
+        // What the reads showed is written to the list as the store holds it when it is written, not as it was read: the
+        // next sale's settle lists its own redemption while the reads go on, and another call raises the floor and takes
+        // records off. A write that loses to one of them is made again from what the store then holds, and the node is
+        // not read again: a record that went below the floor since stays for the next call, and none is put back.
+        for (let i = 0; i < SWAP_TRIES; i++) {
+          const now = await core.state.get(ownedAt(c.network, key));
+          if (!isOwned(now)) return;
+          const kept = now.signed.flatMap((e): Owned["signed"] => {
+            if (BigInt(e[0]) >= BigInt(now.floor)) return [e];
+            if (gone.has(e[1])) return [];
+            // This call's read is counted on top of the count the store holds, which another call's may have raised.
+            return unread.has(e[1]) ? [[e[0], e[1], (Number(e[2] ?? "0") + 1).toString()]] : [e];
+          });
+          if (await core.state.swap(ownedAt(c.network, key), now, { floor: now.floor, signed: kept } satisfies Owned)) return;
+        }
+        throw new Error("the owner records of the key could not be written");
+      } finally {
+        for (const h of mine) reading.delete(h);
       }
     } catch (e) {
       core.log({ event: "owner-records-not-pruned", network }, e);
