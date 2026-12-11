@@ -545,3 +545,29 @@ describe("lcp's read vectors through the module's reader", () => {
     expect(plain(await exactStarknet.status(ref, reader, queryOf(V.S7.status.query) as never))).toEqual(V.S7.status.expect);
   });
 });
+
+// A client retry's shape on Starknet: the payer's execution under the nonce landed at block 900 (S5's row), after the
+// option's position at issue, 800, and before the claim, when the newest block was 950. The settler used to read that
+// newest block at the claim and start lcp's search there, which never meets the execution; the read now starts at the
+// position at issue the option states.
+describe("a payment that landed before the claim, read through the module's record from the position at issue the option states", () => {
+  const stating = (number: string, hash: string) => ({ ...O, extra: { ...O.extra, legalContextPosition: { number, hash } } }) as PaymentRequirements;
+  /** S5's node where the execution landed at 900, which also serves block 950, the claim's, under a constructed hash. */
+  const CLAIM_HASH = `0x${"95".repeat(31)}`;
+  const read = async (option: PaymentRequirements) => {
+    chain.node = { ...structuredClone(CONSUMED.node), blocks: { ...V.S5.blocks, "950": CLAIM_HASH } };
+    const m = await moduleOn();
+    return m.record.read({ payload: await payment("payment", option), requirements: option }, { deadline: performance.now() + 10_000 });
+  };
+
+  it("control: started at the newest block at the claim, 950, above the execution, the read never meets it, and never settles", async () => {
+    const r = await read(stating("950", CLAIM_HASH));
+    // The nonce reads consumed, and the search from 950 meets no execution that consumed it.
+    expect(r).toMatchObject({ outcome: "live", answer: { state: "pending", reason: "search-incomplete" } });
+  });
+
+  it("from the option's position at issue, 800, the read settles on the execution, presented yes", async () => {
+    const r = await read(stating("800", V.S5.blocks["800"]));
+    expect(r).toMatchObject({ outcome: "final", answer: { state: "settled", transaction: "0x4c2f9a1b", presented: "yes" } });
+  });
+});
