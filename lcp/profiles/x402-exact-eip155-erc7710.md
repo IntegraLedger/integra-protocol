@@ -4,7 +4,7 @@ This pairing serves x402's `exact` scheme with `assetTransferMethod` `erc7710` f
 
 **The payment**
 
-1. The resource server's `PaymentRequired` carries `extensions.legalContext.info` = `{"type":"sha256","value":H,"legalContextUrl":L}`, as in the profile `x402/exact/eip155/eip3009`, and the `erc7710` option, the same option the salt level serves.
+1. The resource server's `PaymentRequired` carries `extensions.legalContext.info` = `{"type":"sha256","value":H,"legalContextUrl":L}`, as in the profile `x402/exact/eip155/eip3009`, and the `erc7710` option, the same option the salt level serves. An option whose `extra` holds `tempoSettlement` or `tempoSettlementBinding` is not this pairing's (`x402/option-not-this-pairing`): its `payTo` is Tempo's deposit address, and nothing the payer signs here names the seller Tempo pays (`x402/exact/eip155/tempo-settlement`).
 2. The client gives the facilitator a delegation chain whose execution moves the option's amount of the option's asset from the delegator to `payTo`, encoded as x402's ERC-7710 payload (`delegationManager`, `permissionContext`, `delegator`), and echoes `extensions` unchanged. `bound` returns the echoed H (`x402/no-legal-context` where it does not decode), which only locates the sale and is no proof. `pairingOfPayment` names this level as `x402/exact/eip155/erc7710-salt`'s rule 7 states.
 3. The settler simulates the redemption and calls `redeemDelegations` on the delegation manager the payload names; x402 leaves the `permissionContext` opaque, and no published facilitator settles it.
 4. The resource server takes the payment only after the agreement for this H is recorded, and an agreement whose signer is the option's payee is no agreement.
