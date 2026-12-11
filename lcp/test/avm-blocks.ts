@@ -97,12 +97,6 @@ export function positionAt(round: bigint, network: AlgorandNetwork = TESTNET): A
   return { number: round, hash: base32.encode(prev.b).replace(/=+$/, "") };
 }
 
-/**
- * A block hash in Algorand's spelling, the base32 of 32 bytes with no padding, for a position at a round whose next block
- * the store does not hold, in a read that never reaches that round's block.
- */
-export const UNRECORDED_HASH = "MNBVCXZLKJHGFDSAPOIUYTREWQ234567MNBVCXZLKJHGFDSAPOIU";
-
 /** The recorded MainNet block of `round`, as an answer. */
 export function mainnetAnswer(round: bigint): Uint8Array {
   const b = storedAnswer(MAINNET, round);
@@ -231,7 +225,7 @@ export function txidOf(txn: { readonly [key: string]: Msgpack | undefined }): st
 }
 
 /** A TestNet block of `round` holding `stibs`, its `txn` their Merkle root, as algod answers it: `{ block }`. */
-export function testnetBlock(round: bigint, stibs: readonly { readonly [key: string]: Msgpack | undefined }[]): Uint8Array {
+export function testnetBlock(round: bigint, stibs: readonly { readonly [key: string]: Msgpack | undefined }[], prev?: Uint8Array): Uint8Array {
   let layer: Uint8Array[] = stibs.map((s) => {
     const txn = s["txn"] as { readonly [key: string]: Msgpack | undefined };
     const id = sha512_256(cat(ascii("TX"), msgpack({ ...txn, gh: TESTNET_GH })));
@@ -244,6 +238,6 @@ export function testnetBlock(round: bigint, stibs: readonly { readonly [key: str
   }
   const root = layer[0];
   return msgpack({
-    block: { gen: "testnet-v1.0", gh: TESTNET_GH, proto: PROTO, rnd: round, ...(root === undefined ? {} : { txn: root }), ...(stibs.length === 0 ? {} : { txns: stibs }) },
+    block: { gen: "testnet-v1.0", gh: TESTNET_GH, ...(prev === undefined ? {} : { prev }), proto: PROTO, rnd: round, ...(root === undefined ? {} : { txn: root }), ...(stibs.length === 0 ? {} : { txns: stibs }) },
   });
 }

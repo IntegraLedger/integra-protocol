@@ -251,10 +251,10 @@ describe("status over a constructed ledger", () => {
   it("an absent body past its TTL with the input unspent: absence-unproven where the search reads to the tip, never instrument-unused", async () => {
     const past = refAt(P.id, H, "default", 1090n * 20n);
     // Read to the tip, the search is whole, proves no absence (the profile's rule 20) and gives the first block above the
-    // final mark (the tip 1100 less the security parameter 10, plus one); stopped below it, it is held at the block after
-    // the one it read to, with range left.
+    // final mark (the tip 1100 less the security parameter 10, plus one); stopped below the tip, it is held at the block
+    // after the one it read to, with range left, and carries that first block above the final mark, to read again.
     expect(await read(world(), past)).toEqual({ state: "pending", reason: "absence-unproven", search: { from: "1091" }, rangeLeft: false, foreign: [] });
-    expect(await read(world({ through: 1095n }), past)).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "1096" }, rangeLeft: true, foreign: [] });
+    expect(await read(world({ through: 1095n }), past)).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "1096", again: "1091" }, rangeLeft: true, foreign: [] });
     // Past the tip's slot and not the final block's: below the final mark.
     expect(await read(world(), refAt(P.id, H, "default", 1095n * 20n))).toMatchObject({ state: "pending", reason: "below-mark" });
   });
@@ -336,8 +336,11 @@ describe("status over a constructed ledger", () => {
       expect(await read(answered(bytes), past, q("payment", { search: { from: 1060n } }))).toEqual({ state: "unreadable", reason, foreign: [] });
     }
   });
-  it("history-gap where the endpoint holds no block at the position at issue", async () => {
-    expect(await read(world({ held: 1001n }))).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+  it("history-gap where the endpoint holds no block at the position at issue and reads no value, the input's output and the transaction not held; with the value read, the search is made", async () => {
+    // Only a read of no value rests on the history (the profile's rule 14). The read failed at every call for want of
+    // that block, though the search it makes rests nothing on it.
+    expect(await read(world({ held: 1001n, output: { notFound: true } }))).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+    expect(await read(world({ held: 1001n }))).toEqual({ state: "pending", reason: "absence-unproven", search: { from: "1091" }, rangeLeft: false, foreign: [] });
   });
   it("a Masumi lock pays where its escrow datum's seller (V7, the scheme's own vector) has the payee's payment credential, recorded as the deposit's beneficiary, the escrow's script address its contract", async () => {
     const datumBytes = Uint8Array.from(Buffer.from(V.V7.datumHex, "hex"));
@@ -416,7 +419,7 @@ describe("status over a constructed ledger", () => {
         listed: [{ txId: N1!.id, blockHeight: 1060n }, { txId: N2!.id, blockHeight: 1061n }, { txId: third.id, blockHeight: 1062n }],
       });
     expect(await read(ledger(A), past)).toMatchObject({ state: "settled", transaction: A.id, presented: "no" });
-    expect(await read(ledger(N3!), past)).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "1100" }, rangeLeft: true, foreign: [] });
+    expect(await read(ledger(N3!), past)).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "1100", again: "1091" }, rangeLeft: true, foreign: [] });
   });
   it("keeps each page as it is read: an endpoint that serves one page a call still moves the search on", async () => {
     // The search answered `unreadable` where a later page failed, so a caller resuming read the same pages again, and
@@ -588,14 +591,14 @@ describe("status over a constructed ledger", () => {
       // Nothing read decides: the read's reason.
       expect(plain(await exactCardano.status(own, lagging(new Map()), q() as never))).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
     });
-    /** The reader over a ledger whose endpoint answers 10 calls a status call and rejects every call after, as a rate limit does. */
+    /** The reader over a ledger whose endpoint answers 9 calls a status call and rejects every call after, as a rate limit does. */
     const limited = (w: World) => {
       const reader = readerOf(w);
       let calls = 0;
       for (const name of ["securityParam", "tip", "slotAt", "output", "transaction", "inputAddresses", "credentialTransactions"] as const) {
         const f = (reader[name] as (...a: unknown[]) => Promise<unknown>).bind(reader);
         (reader as unknown as Record<string, unknown>)[name] = async (...a: unknown[]) => {
-          if (++calls > 10) throw new ReaderError("transport", "rate limited");
+          if (++calls > 9) throw new ReaderError("transport", "rate limited");
           return f(...a);
         };
       }

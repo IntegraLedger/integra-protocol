@@ -134,7 +134,6 @@ function infoOf(s: Seen, at: bigint): TronInfo {
 interface Made {
   ref: TronRef;
   reader: TronReader;
-  after: bigint;
   names: Map<string, string>;
   lower: CaseMark;
   solid: bigint;
@@ -245,7 +244,9 @@ function make(c: ReadCase): Made {
     asset: `0x${hex(TOKENS["A"]!)}`,
     expiration: EXPIRATION.toString(),
   };
-  return { ref, reader, after, names, lower, solid };
+  const position = { number: after, hash: blockId(after).slice(2) };
+  // A case whose facts give no position runs with a reference that states none (read-status rule 28).
+  return { ref: f.start === "none" ? ref : { ...ref, position }, reader, names, lower, solid };
 }
 
 function back(a: TronStatus, m: Made, c: ReadCase): CaseAnswer {
@@ -365,9 +366,7 @@ export const forms: readonly DeclaredForm[] = [
           run: async () => {
             const ids = (t: string): string => [...m.names].find(([, v]) => v === t)?.[0] ?? t;
             const others = (c.query.others ?? []).map((o) => ("transaction" in o ? { transaction: ids(o.transaction) } : o));
-            // A case whose facts give no position runs with a reference that states none (read-status rule 28).
-            const ref: TronRef = c.facts.start === "none" ? m.ref : { ...m.ref, position: { number: m.after, hash: blockId(m.after).slice(2) } };
-            const answer = await tronStatus(ref, m.reader, {
+            const answer = await tronStatus(m.ref, m.reader, {
               act,
               finality: c.query.finality === "final" ? "solidified" : "head",
               ...(others.length === 0 ? {} : { others: others as never }),

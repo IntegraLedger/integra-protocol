@@ -25,7 +25,7 @@ import {
 } from "./x402.js";
 import { ALGORAND } from "./internal/data/algorand.js";
 import { x402Payee } from "./internal/payee.js";
-import type { CarriesUndecoded, RecoverInput, StatusAnswer, StatusQuery } from "./internal/read.js";
+import type { CarriesUndecoded, Moved, RecoverInput, StatusAnswer, StatusQuery } from "./internal/read.js";
 import { avmRead } from "./internal/avm-read.js";
 export { AVM_SEARCH_PAGES, AVM_WALK_BLOCKS } from "./internal/avm-read.js";
 import type { Entry } from "./internal/registry.js";
@@ -128,7 +128,10 @@ export interface AvmReader {
    * search for H where the reference states no position, and never asked where it states one.
    */
   accountPage(account: string, q: { minRound: bigint; maxRound?: bigint; next?: string }): Promise<AvmPage>;
-  /** algod `GET /v2/status`: `last-round`, the latest round the node holds, the head the walk reads to. */
+  /**
+   * algod `GET /v2/status`: `last-round`, the latest round the node holds, the head the walk reads to until its end is
+   * fixed (`AvmWalk.end`), and past which it asks no block.
+   */
   head(): Promise<bigint>;
   /**
    * algod `GET /v2/blocks/{round}?format=msgpack`: the answer's bytes exactly as algod sent them, the msgpack map
@@ -163,7 +166,7 @@ export interface AvmRef {
    * The position at issue the option the payment answers states, as the seller issued it (read-status rule 4): a round,
    * and that round's block hash, the base32 of its 32 bytes with no padding. `reference` takes it from that option
    * alone (`positionOf`, `extra.legalContextPosition`); absent where the option states none. The read starts from its
-   * round.
+   * round, and holds its hash to the ledger by the block after it, whose header's `prev` it must be.
    */
   readonly position?: AtIssue<bigint, string>;
 }
@@ -185,26 +188,44 @@ export interface AvmSearch extends CarriesUndecoded {
 }
 
 /**
- * The position of the walk of algod's blocks, made where the reference states a position: `walked`, the round through
- * which the walk has read every block it reads; `after`, the round of the reference's position, from which the walk's
- * rounds follow; `consumer`, the round of the block in which it met the transaction id presented as a transaction that
- * is not the act asked about, read again whatever the Indexer's lookup finds; and `wholeAt`, where the call that wrote
- * the position read the range whole with `consumer` carried, the head it was whole at, `walked`: the next call reads
- * the `consumer` block first, then the rounds since, and a `pending` answer of a call that wrote it without reading
- * that block states range left, that read being still to make. A call that begins without `wholeAt` reads the range
- * on, and not that block. A position the walk does not write for the reference and its position is `unreadable`,
- * `unparseable`, with nothing read: one in any other form, one given to a reference that states no position, one whose
- * `after` is not the reference's round, made under another stated position, one whose `wholeAt` is not its `walked` or
- * comes with no `consumer`, and one at a round the walk writes no position at, such as a round above `lastValid` and
- * at or below the reference's round, which the walk skips. A position forged in the form the walk writes is not told
+ * The position of the walk of algod's blocks, made where the reference states a position at issue: `walked`, the round
+ * through which the walk has read every block it reads; `end`, the round the walk reads to and no further, fixed by the
+ * first call that showed the transaction id presented can land in no later round, as that call's head, and absent until
+ * then, the walk following algod's head, and again once a walk read whole to it still answers `pending`, the walk then
+ * reading on above it; and `consumer`, the transaction the walk met under the id that is not the act asked about: the
+ * round of its block and, where the walk could read the entry, what it read of it, by which a later call names it
+ * without reading that block again. `for` and `check` bind it to the payment it was made for: a position the walk does not write for the
+ * reference is `unreadable`, `unparseable`, with nothing read, one in any other form, one given to a reference that
+ * states no position, one made for another payment or under another stated position, one edited in a member, and one at
+ * a round the walk writes no position at, such as a round above `lastValid` and at or below the reference's round,
+ * which the walk skips, among them. A position forged in the form the walk writes, its digests made again, is not told
  * from its own. A call moves the walk on where `walked` is past the one it began from (read-status rule 19).
  * `undecoded` holds the entries the walk could not read, by their ids, as `AvmSearch`'s does.
  */
 export interface AvmWalk extends CarriesUndecoded {
   walked: bigint;
-  after: bigint;
-  consumer?: bigint;
-  wholeAt?: bigint;
+  end?: bigint;
+  consumer?: {
+    round: bigint;
+    read?: {
+      /** Whether its note is H's. */
+      carries: boolean;
+      party: "payer" | "payee" | "other";
+      kind: "same" | "other";
+      account: "payee" | "other" | "none";
+      moved?: readonly Moved[];
+      signer: string;
+      authority: string;
+    };
+  };
+  /**
+   * The payment the walk is for: `0x` and the SHA-256, as lowercase hex, of the reference's `network`, `txid`,
+   * `firstValid`, `lastValid`, `h` in lowercase, `sender`, `payee` and `position` (`number`, `hash`), written as JSON
+   * with no space, each map's members in the order of their names and each bigint as its decimal string.
+   */
+  for: string;
+  /** The same digest of every other member of the position, `for` among them. */
+  check: string;
 }
 
 /**

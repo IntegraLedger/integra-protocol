@@ -3,11 +3,12 @@
 //
 // The mapping. Marks are counts of confirmations under a security parameter of 10: `included` 0, `safe` 5, `final` 10.
 // A case's position p is the height 1000 + p, the position at issue the reference states, as the option states it,
-// with a hash in Cardano's spelling; a case that states none is given 999, below every transaction it names, unless its
-// facts give no position (`start` `none`), whose reference states none. The tip
-// is the lowest height that gives each transaction its mark, at least the head the case states the read reached
-// (`through`), which an answer's `through` maps back to; a case whose position is above the head is an indexer whose
-// tip is that head, below the position. A case whose reader does not show its history holds no block at the position
+// with a hash in Cardano's spelling, which the read holds to nothing; a case that states none is given 989, below every transaction it names and at or below
+// the final head, the tip less 10, unless its facts give no position (`start` `none`), whose reference states none. The
+// tip is the lowest height that gives each transaction its mark, at least the head the case states the read reached
+// (`through`), which an answer's `through` maps back to, and 10 above the position a case states, so that the position
+// is final; a case whose position is above the final head is an indexer whose final head is the block before it, its
+// tip above it. A case whose reader does not show its history holds no block at the position
 // at issue. The
 // single-use value is the input the reference names, held by the payer. A transaction that consumed it is the one the
 // endpoint names as its spender (a second one is listed with an input of its own); a transaction that failed and
@@ -64,13 +65,13 @@ import { ACTS, READ_STATUS, answering, opening } from "../harness.js";
 
 const H = `0x${"ab".repeat(32)}` as AtrHash;
 const BASE = 1000n;
-/** The hash the position at issue states, in Cardano's spelling, 64 hex digits in lower case; no read checks it yet. */
-const POSITION_HASH = "010a72de1932eadc6019318de078277ebb9f0ffd681d5dd8900dd636116b462b";
 const K = 10n;
 /** The native token that stands for any asset other than the case's `A`, which is lovelace. */
 const TOKEN = "ff".repeat(28);
 const CONF: Record<CaseMark, bigint> = { included: 0n, safe: 5n, final: K };
 const markOf = (conf: bigint): CaseMark => (conf >= K ? "final" : conf >= 5n ? "safe" : "included");
+/** The hash the position at issue states, in Cardano's spelling, 64 hex digits in lower case, which the read holds to nothing (rule 14). */
+const POSITION_HASH = "010a72de1932eadc6019318de078277ebb9f0ffd681d5dd8900dd636116b462b";
 
 /** The case made on a Cardano ledger for the act, read through the pairing's `status`. */
 export function arrangeOn(method: CardanoRef["method"], c: ReadCase, act: Act): Arranged {
@@ -83,13 +84,22 @@ export function arrangeOn(method: CardanoRef["method"], c: ReadCase, act: Act): 
   const seen = f.seen as readonly Seen<number, CaseMark>[];
   const heightOf = (s: Seen<number, CaseMark>): bigint => BASE + BigInt(s.position ?? 0);
   // The position at issue the reference states: the case's, or, where its facts give the position but the case states
-  // none, one below every transaction it names; none where its facts give no position (`start` `none`).
-  const position = c.position ?? (f.start === "none" ? undefined : -1);
+  // none, one below every transaction it names and at or below the final head, the tip less the security parameter;
+  // none where its facts give no position (`start` `none`).
+  const position = c.position ?? (f.start === "none" ? undefined : -1 - Number(K));
   // The tip: the lowest height that gives each transaction its mark, and, where the case states the head the read
   // reached (`through`), at least that head; with no transaction, that head, or 50 blocks above the base.
   const stated = f.through === undefined ? undefined : BASE + BigInt(f.through);
   let tip = stated ?? BASE + 50n;
   if (seen.length > 0) tip = seen.reduce((t, s) => (heightOf(s) + CONF[s.mark] > t ? heightOf(s) + CONF[s.mark] : t), stated ?? 0n);
+  // The final head at or past the position the case states, every transaction of such a case being final; or, where its
+  // facts give that position above the final head the reader serves, the block before it, the tip itself above it, so that
+  // a read that held the position to the tip would search from it (read-status rules 18 and 19).
+  if (c.position !== undefined) {
+    const reached = BASE + BigInt(c.position) + K;
+    if (f.start === "above-head") tip = reached - 1n;
+    else if (tip < reached) tip = reached;
+  }
   const own: World["txs"] = new Map();
   const ids = new Map<string, `0x${string}`>();
   const undecoded = f.undecoded ?? [];
@@ -248,7 +258,7 @@ export const ZERO =
   "every output carries at least the ledger's smallest, (160 + the output's serialized bytes) x coinsPerUtxoByte " +
   "(x402's Cardano scheme, Minimum UTXO Value)";
 export const UNSHOWN =
-  "since the search through a credential listing (Koios's `credential_txs`, Blockfrost's address listing) proves no " +
+  "since the search through a credential listing (Koios's `credential_txs`, a Blockfrost-compatible API's address listing) proves no " +
   "absence (rule 20), the cases answering `instrument-unused`, `instrument-consumed`, `transaction-failed` or " +
   "`before-position`, each of which the read answers `pending`, `absence-unproven`";
 

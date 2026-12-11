@@ -42,7 +42,8 @@ const HEX64_UPPER = /^[0-9A-F]{64}$/;
 const HEX64_0X = /^0x[0-9a-f]{64}$/;
 const FELT_0X = /^0x(0|[1-9a-f][0-9a-f]{0,63})$/;
 const HEDERA_0X = /^0x([0-9a-f]{64}|[0-9a-f]{96})$/;
-const BASE32_DIGEST = /^[A-Z2-7]{52}$/;
+/** The base32 of 32 bytes with no padding: 52 characters, the last holding one bit of them and four zero bits. */
+const BASE32_DIGEST = /^[A-Z2-7]{51}[AQ]$/;
 /** A hash whose spelling the read does not yet hold to the ledger's: printable ASCII but space, 1 to 128 characters. */
 const TOKEN = /^[\x21-\x7e]{1,128}$/;
 
@@ -71,7 +72,9 @@ const SPELLING: { readonly [namespace: string]: { readonly hash: (h: string) => 
   xrpl: { hash: (h: string) => HEX64_UPPER.test(h), below: U32_LIMIT },
   // Stellar: a ledger's hash, 64 hex digits in lower case; ledger sequences are 32-bit.
   stellar: { hash: (h: string) => HEX64.test(h), below: U32_LIMIT },
-  // Hedera: the mirror's block `hash`, `0x` and the hex of a 48-byte SHA-384 digest, or of 32 bytes as a relay writes it.
+  // Hedera: the mirror's block `hash`, `0x` and the hex of 48 bytes, a record file's running hash, or of 32, a block
+  // stream's root hash, which is a mirror's `hash` once the network has cut over to block streams; and a relay's, the
+  // first 32 bytes of the mirror's.
   hedera: { hash: (h: string) => HEDERA_0X.test(h), below: U64_LIMIT },
   // Algorand: a round's block hash, the base32 of 32 bytes with no padding, as algod's `blockHash` writes it.
   algorand: { hash: (h: string) => BASE32_DIGEST.test(h), below: U64_LIMIT },

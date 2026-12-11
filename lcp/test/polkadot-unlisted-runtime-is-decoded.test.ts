@@ -36,7 +36,7 @@ describe("W1, the payer's real profile payment under westmint 1026003", () => {
 
   it("W1 that failed: its signed call names the payee, transaction-failed, which the search answers absence-unproven", async () => {
     const answer = await polkadotStatus(W1_REF, readerOf(westend(W1.xt, [{ pallet: "system", method: "ExtrinsicFailed", data: [] }], false)), Q);
-    expect(plain(answer)).toEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, foreign: [] });
+    expect(plain(answer)).toEqual({ state: "pending", reason: "absence-unproven", search: { next: "101", instrument: `${blockHash(100n)}-0` }, rangeLeft: false, foreign: [] });
   });
 
   it("W1 that transfers zero: its transfer of zero to the payee, which emits no event, settles", async () => {

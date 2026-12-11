@@ -3,9 +3,11 @@
  * `x402/exact/polkadot/lcp-assets-remark`. Its checks, submission, wait and read are the rail's; the payer signs and
  * pays every fee, so the module holds no key. The record of which payments are settled is the settler's, keyed by
  * this module's instrument: the signer and the account nonce it signed, never the extrinsic's hash, which a re-signing
- * at the same nonce changes. The record also holds where lcp's read of the payment searches from, read before the
- * submission: the block the search starts after, and the head at which the chain answered the extrinsic valid, which
- * proves the era's last block, so that a later read, after a restart too, can answer the lapse.
+ * at the same nonce changes. lcp's read of the payment searches from the position at issue the payment's option states.
+ * The record also holds, read before the submission, the head at which the chain answered the extrinsic valid, which
+ * proves the era's last block, so that a later read, after a restart too, can answer the lapse; and the block that read
+ * searches from where the option states no position, since lcp's read then makes no search without one, and finds a
+ * landed extrinsic by its search alone. That search states no absence but as unproven (read-status rule 18).
  */
 import { exactPolkadotRemark, LCP_ASSETS_REMARK, type PolkadotCursor } from "@integraledger/lcp/polkadot";
 import { isRefusal } from "@integraledger/lcp/core";
@@ -13,9 +15,9 @@ import type { Network, PaymentPayload, PaymentRequirements, SchemeNetworkFacilit
 import { failed, invalid, readRequest, type FacilitatorRequest, type OperatorLog, type SettleAnswer } from "../../answers.js";
 import { outcomeOf, type Module, type ModuleStarter, type X402Payment } from "../../module.js";
 import { unexpectedSettle, unexpectedVerify } from "../../unexpected.js";
-import { createPolkadot, type PolkadotNode, type PolkadotPosition } from "./rail.js";
+import { createPolkadot, type PolkadotNode } from "./rail.js";
 
-export { BLOCK_READS, blockReads, createPolkadot, type PolkadotNode, type PolkadotPosition } from "./rail.js";
+export { BLOCK_READS, blockReads, createPolkadot, type PolkadotNode } from "./rail.js";
 
 /**
  * The most milliseconds a block of Polkadot Asset Hub takes while the chain produces blocks: 12 s, a relay chain slot
@@ -34,22 +36,11 @@ function settled(answer: SettleAnswer) {
   return { ...answer, network: answer.network as Network };
 }
 
-/** A read position as the record gives it back: each block number a `bigint`. */
-function positionOf(v: unknown): PolkadotPosition | undefined {
+/** What the read of a payment starts with (`position` of the rail), as the record gives it back. */
+function startOf(v: unknown): PolkadotCursor | undefined {
   if (typeof v !== "object" || v === null) return undefined;
-  const { after, search } = v as Record<string, unknown>;
-  if (typeof after !== "bigint" || typeof search !== "object" || search === null) return undefined;
-  const { next, skip, instrument, validated } = search as Record<string, unknown>;
-  if (typeof next !== "bigint" || (instrument !== undefined && typeof instrument !== "string")) return undefined;
-  if (skip !== undefined && typeof skip !== "number") return undefined;
-  if (validated !== undefined && typeof validated !== "bigint") return undefined;
-  const cursor: PolkadotCursor = {
-    next,
-    ...(skip === undefined ? {} : { skip: skip as number }),
-    ...(instrument === undefined ? {} : { instrument: instrument as string }),
-    ...(validated === undefined ? {} : { validated }),
-  };
-  return { after, search: cursor };
+  const { next, validated } = v as Record<string, unknown>;
+  return typeof next === "bigint" && typeof validated === "bigint" ? { next, validated } : undefined;
 }
 
 /** One module per network the rail serves. `log` is the operator log the rail was made with. */
@@ -109,10 +100,10 @@ export function polkadotModules(rail: PolkadotRail, log: OperatorLog): Module[] 
           // The extrinsic can land no later than its era's last block, which is at or below the head the chain
           // validated it at before its submission plus its period. The runtime's BlockHashCount can only end it
           // sooner, so the period alone never keeps the instrument too briefly. Keeping it longer than the era's life
-          // keeps only a final row longer: lcp's read answers this pairing final only where its signer's nonce is
-          // spent, `settled`, or `failed`, `before-position`, so no extrinsic at that nonce can land after it, and
-          // a payment the record refuses under a final row is one the chain refuses too (its nonce `Stale`). The
-          // longest era, 65,536 blocks, is about nine days at SLOW_BLOCK_MS.
+          // keeps only a final row longer: lcp's read answers this pairing final only as `settled`, its search proving
+          // no absence so that it answers no `failed`, where its signer's nonce is spent, so no extrinsic at that nonce
+          // can land after it, and a payment the record refuses under a final row is one the chain refuses too (its
+          // nonce `Stale`). The longest era, 65,536 blocks, is about nine days at SLOW_BLOCK_MS.
           const blocks = k.era.period;
           return {
             pairing: exactPolkadotRemark.id,
@@ -124,7 +115,7 @@ export function polkadotModules(rail: PolkadotRail, log: OperatorLog): Module[] 
         async read(p, at) {
           const r = request(p);
           if (typeof r === "string") return outcomeOf({ state: "unreadable", reason: "unparseable", foreign: [] });
-          return outcomeOf(await rail.status(r, at.deadline, positionOf(at.from), at.search));
+          return outcomeOf(await rail.status(r, at.deadline, startOf(at.from), at.search));
         },
         async position(p, at) {
           const r = request(p);

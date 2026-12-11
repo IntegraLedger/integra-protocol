@@ -170,8 +170,9 @@ export interface PolkadotRef {
 }
 
 /**
- * The search's position, which a `pending` answer returns while the search has range left and the next call takes:
- * the next block to read, never above the finalized height's next, and the items of it already read; the timepoint of
+ * The search's position, which a `pending` answer of a search returns and the next call takes: the next block to read,
+ * never above the finalized height's next, the one a search read whole gives, so that the next call reads on from it and
+ * reads again only the blocks the chain can still change; the items of that block already read; the timepoint of
  * the signer's extrinsic at the signed nonce where the search found it at or below the finalized height, which the next
  * call reads again; and `undecoded`, the items the search could not decode, by their timepoints, which `decide` writes
  * (read-status rule 19): the search reads on past each, and the next call names it again without reading it again.
@@ -1007,13 +1008,15 @@ class Stop {
  * reference's nonce, so none is answered as the transaction that consumed it, and the lapse is not answered. The
  * search, read whole, proves no absence (the profile's rule 8): an act of the payer can land through an XCM alias with
  * no extrinsic whose bytes hold the remark, so where the read would answer any `failed`, `before-position` among them,
- * it answers `pending`, `absence-unproven`. A position at issue above the finalized height the endpoint serves is a
- * range it has not reached: the read makes no search from it, and answers `pending`, `search-incomplete`, with range
- * left, an act a lookup found standing. Where the reference states no position and no search position is given, the
- * read makes no search, the account nonce, the validation and the hint being its reads, read whole, and where it would
- * state an absence that no read of state proves it answers `pending`, `absence-unproven` (read-status rule 18). The
- * head the read reaches is the latest the endpoint serves, to which the search reads, which a `failed` answer states as
- * `through`. The era's last block is proven only by the chain's validation of the presented extrinsic answering valid,
+ * it answers `pending`, `absence-unproven`; so it fixes no end, and at every call reads on to the latest head, and it
+ * holds the position at issue to the chain by no hash, proving nothing from it. A position at issue above the finalized
+ * height the endpoint serves is a range it has not reached: the read makes no search from it, and answers `pending`,
+ * `search-incomplete`, with range left and the search position given as it was given, an act a lookup found standing.
+ * Where the reference states no position, the read makes no search but the one a search position given resumes, the
+ * account nonce, the validation and the hint being its reads, read whole, and where it would state an absence that no
+ * read of state proves it answers `pending`, `absence-unproven` (read-status rule 18). The head the read reaches is the
+ * latest the endpoint serves, to which the search reads, which a `failed` answer states as `through`. The era's last
+ * block is proven only by the chain's validation of the presented extrinsic answering valid,
  * at the head it names (the search position's `validated`), and is no later than `System.BlockHashCount` + 1 blocks
  * after its birth, that of the runtime after the finalized block; the lapse is the finalized height past it with the
  * account nonce not past the signed one and the reference confirmed. A ref, a reader or a query that is not one, a ref
@@ -1298,22 +1301,23 @@ async function readPolkadot(
 
   // The position at issue (read-status rules 4 and 18). One above the finalized height the endpoint serves, its final
   // head, is a range it has not reached: no search is made from it, and the answer is `pending`, `search-incomplete`,
-  // with range left, an act a lookup found standing. Where the reference states no position and no search position is
-  // given, the read has no start for a search: it makes none, reads the nonce and the lookups whole, and states the
-  // absence of an act it would otherwise answer as unproven.
-  const position: Facts<bigint, PolkadotMark, PolkadotCursor>["start"] =
-    after !== undefined && after > finalized ? "above-head" : after === undefined && query.search === undefined ? "none" : undefined;
+  // with range left, an act a lookup found standing. Where the reference states none, the read has no start for a
+  // search, whether or not the caller gives a search position: it makes the search that position resumes, or with none
+  // makes no search, reads the nonce and the lookups whole; and it states the absence of an act it would otherwise
+  // answer as unproven.
+  const above = after !== undefined && after > finalized;
+  const position: Facts<bigint, PolkadotMark, PolkadotCursor>["start"] = after === undefined ? "none" : above ? "above-head" : undefined;
   // A search position past the block after the head the endpoint serves names blocks it does not hold: the endpoint is
   // behind what an earlier call read, which ends the read at the position the call began from, the search not made
   // (read-status rule 19).
-  const from = position !== undefined ? undefined : (query.search?.next ?? (after === undefined ? undefined : after + 1n));
+  const from = above ? undefined : (query.search?.next ?? (after === undefined ? undefined : after + 1n));
   if (looked === undefined && from !== undefined && from > head + 1n) looked = "history-gap";
   const start = looked !== undefined ? undefined : from;
   // The items of block `start` an earlier call read, which this call passes over where that block is at or below
   // finalized, the only blocks a position names items of.
   const startSkip = query.search?.skip ?? 0;
   // With no position, the lookups and the reads of the nonce are the read, read whole once they are made.
-  let whole = start !== undefined || position === "none";
+  let whole = start !== undefined || (position === "none" && query.search === undefined);
   /** The earliest position the search is held at: a block, and the items of it read before. */
   let held: { block: bigint; read: number } | undefined;
   let next = start;
@@ -1437,9 +1441,10 @@ async function readPolkadot(
     ...(validated === undefined ? {} : { validated }),
   });
   const resume = held ?? (next === undefined ? undefined : { block: next, read: next === start ? startSkip : 0 });
-  // The position is given while the search has range left, and wherever it keeps the head the validation proved.
-  const at =
-    resume === undefined || (whole && validated === undefined) ? undefined : cursorAt(resume.block, resume.read);
+  // Every search gives its position, one read whole the block it reached, so that the next call reads on from there,
+  // reading again only the blocks above finalized, and never searches again from the position at issue (read-status
+  // rule 19).
+  const at = resume === undefined ? undefined : cursorAt(resume.block, resume.read);
   // A read that ended the search where the position it holds is not past the one it started from: the next call would
   // read only what this one read, so the read's reason is given, and a fault no call can pass surfaces as one.
   const past = (c: PolkadotCursor): boolean => c.next > start! || (c.next === start && (c.skip ?? 0) > startSkip);
@@ -1452,9 +1457,10 @@ async function readPolkadot(
     mark: "finalized" as const,
     head: { consumed: nonceHead > signedNonce },
   };
-  // A lookup that failed leaves the search at the position the call began from, as the caller gave it.
+  // A lookup that failed leaves the search at the position the call began from, as the caller gave it, and so does a
+  // position at issue above the finalized height.
   const search =
-    looked !== undefined
+    looked !== undefined || above
       ? { whole: false, ...(query.search === undefined ? {} : { at: query.search }) }
       : at === undefined
         ? { whole }

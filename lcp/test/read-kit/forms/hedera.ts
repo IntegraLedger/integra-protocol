@@ -21,7 +21,6 @@
 // search, which the read makes only where the reference states none. The lcp method's
 // Hedera rail reads its reference from mpp-method-lcp-hedera.json's first accepted credential through its own
 // `reference`.
-import { CONSTRUCTED_HASH } from "../../hedera-blocks.js";
 import { readFileSync } from "node:fs";
 import {
   executorStatus,
@@ -59,8 +58,9 @@ const SHOWN = "0.0.6001";
 class Cannot extends Error {}
 
 const ts = (p: number, nanos = 0): string => `${BASE + BigInt(p)}.${String(nanos).padStart(9, "0")}`;
-/** A block's hash as the mirror writes it, `0x` and the hex of 48 bytes: no read checks it yet. */
+/** A block's hash as the mirror writes it, `0x` and the hex of 48 bytes, and another: the position's, and the one the mirror lists where a case gives the position under another. */
 const BLOCK_HASH = `0x${"c0ffee".repeat(16)}` as const;
+const ANOTHER_HASH = `0x${"decade".repeat(16)}` as const;
 /** A reference stating, as its position at issue, the mirror block numbered `number`, where one is given. */
 const stating = <R extends HederaRef>(ref: R, number: number | undefined): R =>
   number === undefined ? ref : { ...ref, position: { number: BigInt(number), hash: BLOCK_HASH } };
@@ -217,7 +217,8 @@ function x402Mirror(
   // none, for a walk, the block the walk starts after, 100, which it lists where it shows its history; above the head,
   // block 103, past the newest, which it does not yet list.
   const position = f.start === "above-head" ? 103 : given !== undefined ? 99 : after !== undefined ? 100 : undefined;
-  const issued: MirrorBlock | undefined = given === undefined ? undefined : { number: 99, count: 1, timestamp: { from: ts(given), to: ts(given) }, hash: CONSTRUCTED_HASH };
+  const issued: MirrorBlock | undefined =
+    given === undefined ? undefined : { number: 99, count: 1, timestamp: { from: ts(given), to: ts(given) }, hash: f.start === "mismatch" ? ANOTHER_HASH : BLOCK_HASH };
   if (f.start === "above-head") return { reader: aboveHead(c, m), query: q(), credits: "payee", position };
   if (f.unreadable !== undefined) {
     if (f.unreadable === "unparseable") return { reader: readerOf({ byId: [entryOf(own(), ID, "bGNw=")] }), query: q(), credits: "payee", position };
@@ -276,9 +277,9 @@ function x402Mirror(
     // The walk: the block it starts after, ending before the valid start; one block of every transaction in its range,
     // the id's entry among them, ending at the head's transaction; and the newest block after it.
     const listing = [...(byId ?? []), ...page, head].sort((a, b) => (a.consensus_timestamp < b.consensus_timestamp ? -1 : 1));
-    const start: MirrorBlock = { number: 100, count: 1, timestamp: { from: ts(-2), to: ts(-1) }, hash: CONSTRUCTED_HASH };
-    const held: MirrorBlock = { number: 101, count: listing.length, timestamp: { from: ts(0), to: latest }, hash: CONSTRUCTED_HASH };
-    const newest: MirrorBlock = { number: 102, count: 0, timestamp: { from: ts(Number(BigInt(latest.split(".")[0]!) - BASE) + 1), to: ts(Number(BigInt(latest.split(".")[0]!) - BASE) + 1) }, hash: CONSTRUCTED_HASH };
+    const start: MirrorBlock = { number: 100, count: 1, timestamp: { from: ts(-2), to: ts(-1) }, hash: BLOCK_HASH };
+    const held: MirrorBlock = { number: 101, count: listing.length, timestamp: { from: ts(0), to: latest }, hash: BLOCK_HASH };
+    const newest: MirrorBlock = { number: 102, count: 0, timestamp: { from: ts(Number(BigInt(latest.split(".")[0]!) - BASE) + 1), to: ts(Number(BigInt(latest.split(".")[0]!) - BASE) + 1) }, hash: BLOCK_HASH };
     const reader = readerOf({ byId, issued, walk: { start: f.history ? start : null, blocks: [held], newest, listing } });
     return { reader, query: q(), credits, position, ...(duration === undefined ? {} : { duration }) };
   }
@@ -289,10 +290,10 @@ function x402Mirror(
     const at = f.search.at ?? 50;
     const listing = [...(byId ?? []), ...page].sort((a, b) => (a.consensus_timestamp < b.consensus_timestamp ? -1 : 1));
     const filler = headOf(ts(at + 1));
-    const start: MirrorBlock = { number: 100, count: 1, timestamp: { from: ts(-2), to: ts(-1) }, hash: CONSTRUCTED_HASH };
-    const held: MirrorBlock = { number: 101, count: listing.length, timestamp: { from: ts(0), to: ts(at) }, hash: CONSTRUCTED_HASH };
-    const next: MirrorBlock = { number: 102, count: 2, timestamp: { from: ts(at + 1), to: ts(at + 2) }, hash: CONSTRUCTED_HASH };
-    const newest: MirrorBlock = { number: 103, count: 0, timestamp: { from: ts(at + 3), to: ts(at + 3) }, hash: CONSTRUCTED_HASH };
+    const start: MirrorBlock = { number: 100, count: 1, timestamp: { from: ts(-2), to: ts(-1) }, hash: BLOCK_HASH };
+    const held: MirrorBlock = { number: 101, count: listing.length, timestamp: { from: ts(0), to: ts(at) }, hash: BLOCK_HASH };
+    const next: MirrorBlock = { number: 102, count: 2, timestamp: { from: ts(at + 1), to: ts(at + 2) }, hash: BLOCK_HASH };
+    const newest: MirrorBlock = { number: 103, count: 0, timestamp: { from: ts(at + 3), to: ts(at + 3) }, hash: BLOCK_HASH };
     const reader = readerOf({ byId, issued, walk: { start, blocks: [held, next], newest, listing: [...listing, filler], refusedAfter: filler.consensus_timestamp } });
     return { reader, query: q(), credits, position };
   }
@@ -334,7 +335,7 @@ function aboveHead(c: ReadCase, m: Mapping): HederaReader {
   const consumer = c.facts.seen.find((s) => s.consumed);
   if (consumer !== undefined) m.ids.set(consumer.transaction, ID);
   const byId = consumer === undefined ? null : [entryOf(consumer, ID, undefined, m)];
-  const newest: MirrorBlock = { number: 102, count: 1, timestamp: { from: ts(head, 1), to: ts(head, 1) }, hash: CONSTRUCTED_HASH };
+  const newest: MirrorBlock = { number: 102, count: 1, timestamp: { from: ts(head, 1), to: ts(head, 1) }, hash: BLOCK_HASH };
   return readerOf({ byId, walk: { start: null, blocks: [], newest, listing: [] } });
 }
 
@@ -429,7 +430,7 @@ function readerOf(
     transactions: async () => m.byId,
     newestBlock: async () => {
       if (m.latest === "throw") throw new Error("transport");
-      return w?.newest ?? { number: 1, count: 1, timestamp: { from: m.latest ?? ts(100), to: m.latest ?? ts(100) }, hash: CONSTRUCTED_HASH };
+      return w?.newest ?? { number: 1, count: 1, timestamp: { from: m.latest ?? ts(100), to: m.latest ?? ts(100) }, hash: BLOCK_HASH };
     },
     blockEndingBy: async () => {
       if (w === undefined) throw new Error("no walk");
@@ -532,8 +533,8 @@ async function executorRun(c: ReadCase, act: Act): Promise<CaseAnswer> {
   // consensus timestamp, block 2, past the newest, which it does not yet list.
   const after = c.position ?? (f.start === "none" ? undefined : 0);
   const above = after !== undefined && after > (f.through ?? 100);
-  const issued: MirrorBlock | undefined = after === undefined || above ? undefined : { number: 0, count: 1, timestamp: { from: ts(after), to: ts(after) }, hash: CONSTRUCTED_HASH };
-  const mirror = readerOf({ byId, oldest: f.history ? "archival" : ts(1), ...(f.through === undefined ? {} : { latest: ts(f.through) }) });
+  const issued: MirrorBlock | undefined = after === undefined || above ? undefined : { number: 0, count: 1, timestamp: { from: ts(after), to: ts(after) }, hash: BLOCK_HASH };
+  const mirror = readerOf({ byId, oldest: f.history ? "archival" : ts(1), ...(f.through === undefined ? {} : { latest: ts(f.through) }), ...(issued === undefined ? {} : { issued }) });
   const reader: HederaReader = {
     ...mirror,
     transactions: async (id) => (id === AGREED_ID ? agreed.byId : byId),
@@ -784,7 +785,8 @@ function lcpReference(): Promise<LcpHederaRef> {
 
 /**
  * A form that states each case its declaration names, and runs every other; `reached` where its read gives, on a
- * `pending` answer of a search read whole, the position it reached, the head (x402-exact-hedera.md, rule 13).
+ * `pending` answer of a search read whole, the position it reached, the head, and holds the position to the ledger by
+ * its block's hash (x402-exact-hedera.md, rule 13).
  */
 function declared(
   subject: DeclaredForm["form"]["subject"],
@@ -799,7 +801,7 @@ function declared(
         const d = inapplicable.find((x) => x.case === c.case && (x.acts === undefined || x.acts.includes(act)));
         return d === undefined ? arrange(c, act) : { inapplicable: d.stated };
       },
-      ...(reached === undefined ? {} : { reached }),
+      ...(reached === undefined ? {} : { reached, ties: true }),
     },
     inapplicable,
   };

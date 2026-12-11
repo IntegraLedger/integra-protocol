@@ -126,8 +126,10 @@ export interface CardanoPage {
  * Bounded, read-only calls against one network's indexer. Every failure rejects, for example with `ReaderError` from
  * `@integraledger/lcp/evm`; a rejection ends the read, and reads as unreadable, by its kind, where it ends the search
  * for H at the position the call began from and nothing read before it decides; once the search has moved past that
- * position, it holds the search at the rejected read (`cardanoStatus`). `slotAt` answers the slot of the block at a
- * height, or null when the indexer holds no block at it. `transaction` answers `notFound`
+ * position, it holds the search at the rejected read (`cardanoStatus`). `slotAt` answers the slot of the block
+ * at a height, or null when the indexer holds no block at it: a Blockfrost-compatible API's `GET /blocks/{height}` gives
+ * it as `slot`, and a 404 for no block, and Koios's `GET /blocks?block_height=eq.{height}` as `abs_slot`, and no row.
+ * `transaction` answers `notFound`
  * when the indexer does not hold the transaction, with `slot`: the slot of the latest block the indexer that answered
  * held, read from that same indexer before the lookup, or null when the reader cannot read it from that indexer. A
  * lookup naming no slot never reads failed. `securityParam` is the ledger's security parameter from the endpoint's
@@ -185,13 +187,16 @@ export interface CardanoRef {
  * height and then by id. `from` is the height of the block it reads first, and `skip` the count of that block's listed
  * transactions, in the listing's order, already read, which the listing passes over; absent where none was. A search
  * read to the tip gives the first block above the final mark, so that the next call reads again every block that can
- * still change.
+ * still change. `again`, where the position stands past blocks read above the final mark, as a search that stopped there
+ * leaves it: the first of them. The ledger can change those blocks after they were read, so the search, once read on to
+ * the tip, goes back to it; absent where every block before the position was read at or below the final mark.
  * `undecoded` holds the transactions the search could not decode, by their ids, which `decide` writes (the profile
  * `read-status`, rule 19), so that each later call names them again.
  */
 export interface CardanoCursor extends CarriesUndecoded {
   readonly from: bigint;
   readonly skip?: number;
+  readonly again?: bigint;
 }
 
 /**
@@ -354,12 +359,12 @@ function refOf(ref: unknown): CardanoRef | undefined {
 /**
  * The read of the act the query asks about, as the profile `read-status` answers it. Positions are block heights and
  * marks counts of confirmations, from 0, the transaction included at the tip, to the ledger's security parameter, the
- * final mark, read from the reader. It reads, in order: the security parameter; the tip, read first; the block at the
- * position at issue the reference states, the one the option states as issued, at or below that tip, where the
- * endpoint answers no such block the answer being `unreadable`, `history-gap`; the output the reference's input names,
- * with the payment credential that holds it, the payer's, and the transaction that spent it; the transaction the
- * reference names, by its id; the spending transaction; where the input is unspent and the body has a TTL, the block
- * the security parameter below the tip; and the search for H: the transactions of the payer's payment credential from
+ * final mark, read from the reader. It reads, in order: the security parameter; the tip, read first; the output the
+ * reference's input names, with the payment credential that holds it, the payer's, and the transaction that spent it;
+ * the transaction the reference names, by its id; the spending transaction; where the endpoint does not hold the input's
+ * output, so that no value is read, the block at the position at issue the reference states, the one the option states
+ * as issued; where the input is unspent and the body has a TTL, the block the security parameter below the tip; and the
+ * search for H: the transactions of the payer's payment credential from
  * the block after the position at issue, or from the genesis block where the reference states none, or from the
  * search position an earlier answer returned, to the tip read first, each read whole, at most `CARDANO_SEARCH_BOUND`
  * of them a call. Each transaction met is classified from what landed: it carries H where its label 674 holds the
@@ -377,9 +382,12 @@ function refOf(ref: unknown): CardanoRef | undefined {
  * is another. The search rests on a listing an endpoint can answer short without saying so, so it proves no absence
  * (the profile `x402-exact-cardano`, rule 20): read to the tip it is whole, and every `failed`, `before-position`
  * included, answers `pending`, `absence-unproven`; the head the read reached, which a `failed` answer would state as
- * `through`, is the tip read first. A position at issue above that tip is a range the indexer has not reached: the read
- * makes no search from it, carries back the search position given, and, unless a lookup finds the act, answers
- * `pending`, `search-incomplete`, with range left (read-status rules 4 and 19). Where the reference states none, as
+ * `through`, is the tip read first; so it fixes no end, and at every call reads on to the tip, and it holds the
+ * position at issue to the ledger by no hash, proving nothing from it. The block at that position is read only to show
+ * the history where the read reads no value: an endpoint that answers none there is then `unreadable`, `history-gap`,
+ * where nothing is found. A position at issue above the final head, the tip less the security parameter, is a range the indexer has not reached: the read makes no search from it, carries back the search position given,
+ * and, unless a lookup finds the act, answers `pending`, `search-incomplete`, with range left (read-status rules 4 and
+ * 19). Where the reference states none, as
  * where the option states none, the read has no position at issue (read-status rule 18): it reads no history, lists
  * the credential's transactions from the genesis block, and where it would state an absence answers `pending`,
  * `absence-unproven`, never `not-found` or `history-gap`. The input read unspent is counted unconsumed only from the
@@ -401,16 +409,16 @@ function refOf(ref: unknown): CardanoRef | undefined {
  * asked, `unparseable`, are answers that end the search, as above. Read to the tip, the search gives the first block
  * above the final mark (the tip less the security parameter, plus one), from which the next call reads on, reading
  * again every block that can still change; a listed transaction of the payer's carrying H read above the final mark
- * holds the search at its block, none of that block's transactions counted read, so that the next call reads it again;
- * and no position stands before the one the call began from. A search position that is not a `CardanoCursor` (a `from`
- * that is not a bigint of 0 or more, a `skip` that is not a whole number of 0 or more, an `undecoded` that is not a
- * list of transaction ids) is `unparseable`, with nothing read.
- * The reads before the search are no part of it and move it nowhere. Those up to the transaction the reference names,
- * by its id, that lookup among them (the security parameter, the tip, the block at the position at issue, the input's
- * output), are `unreadable` by their reason where they fail: a rejection by its kind, an answer out of the reader's
- * form `unparseable`, no block at the position at issue `history-gap`. One after it, of the transaction that spent the
- * input or of the block the security parameter below the tip, that fails ends the search at the position the call began
- * from, keeping what was read: `unreadable` by its reason unless what was read decides, as above. The spender's bytes,
+ * holds the search at its block, none of that block's transactions counted read, so that the next call reads it again.
+ * A search that stops above the final mark carries the first block above it, `again`, and once read on to the tip goes
+ * back to that block, since the ledger can change a block read above its final mark; no other position stands before
+ * the one the call began from. A search position that is not a `CardanoCursor` (a `from` that is not a bigint of 0 or
+ * more, a `skip` that is not a whole number of 0 or more, an `again` that is not a bigint from 0 to `from`, an
+ * `undecoded` that is not a list of transaction ids) is `unparseable`, with nothing read.
+ * The reads before the search are no part of it and move it nowhere. One that fails ends the search at the position the
+ * call began from, keeping what was read: `unreadable` by its reason, a rejection by its kind, an answer out of the
+ * reader's form `unparseable`, unless what was read before it decides,
+ * as above, as the transaction the reference names, read by its id, does where one after it fails. The spender's bytes,
  * read by the id the output names, that are no transaction body are such an answer out of the reader's form,
  * `unparseable`, never an item the search could not decode.
  */
@@ -439,15 +447,13 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
     return slot === null ? null : bigintOf(slot);
   };
   // The position at issue, the one the reference states as the option states it, and never one the caller writes into
-  // its query, held to the tip read first (read-status rules 4, 18 and 19). One above that tip is a range the indexer
-  // has not reached: the read makes no search from it, and answers `pending`, `search-incomplete`, with range left,
-  // unless a lookup finds the act. One at or below it shows the history the act would be in by the block the indexer
-  // serves at it, and where it serves none, the answer is `unreadable`, `history-gap`. Where the reference states none
-  // the read has no position: it reads no history, and states no absence that no read of state proves (`start` `none`).
+  // its query, held to the final head, the block the security parameter below the tip read first (read-status rules 4,
+  // 18 and 19). One above that head is a range the indexer has not reached: the read makes no search from it, and
+  // answers `pending`, `search-incomplete`, with range left, unless a lookup finds the act. Where the reference states
+  // none the read has no position: it reads no history, and states no absence that no read of state proves (`start`
+  // `none`).
   const after = r.position?.number;
-  const above = after !== undefined && after > tipHeight;
-  if (after !== undefined && !above && (await slotAt(after)) === null) return { state: "unreadable", reason: "history-gap", foreign: [] };
-  const history = after !== undefined && !above;
+  const above = after !== undefined && after > tipHeight - k;
   const payeeCred = credentialOfText(r.payee);
   if (payeeCred === null) throw new Shape();
   const escrowCred = r.escrow === undefined ? null : credentialOfText(r.escrow);
@@ -468,20 +474,10 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
     }
   }
 
-  const out: unknown = await reader.output(r.input);
   let payerCred: string | null = null;
   let spentBy: Hex | null | undefined;
   let outSlot: bigint | undefined;
-  const valueRead = !(isObject(out) && out["notFound"] === true);
-  if (valueRead) {
-    if (!isObject(out) || typeof out["address"] !== "string") throw new Shape();
-    payerCred = credentialOfText(out["address"]);
-    const by = out["spentBy"];
-    if (by !== undefined && by !== null && normalHash(by) === null) throw new Shape();
-    spentBy = by === undefined ? undefined : by === null ? null : normalHash(by)!;
-    outSlot = out["slot"] === undefined ? undefined : bigintOf(out["slot"]);
-  }
-
+  let valueRead = false;
   const seen = new Map<string, Seen<bigint, bigint>>();
   const undecoded: Undecoded[] = [];
   /**
@@ -569,34 +565,58 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
     };
   };
 
-  // The lookup by id: whole where it found the transaction, or where the endpoint that answered held the tip read first.
-  let lookupWhole = true;
-  const own = await readTx(r.txId, true);
-  if (own === "absent") {
-    const readTo = notFoundPoint(await reader.transaction(r.txId, false), "slot");
-    lookupWhole = readTo !== null && readTo !== undefined && readTo >= tipSlot;
-  } else seen.set(r.txId, own as Seen<bigint, bigint>);
-
-  // The lookups read after the reference's own transaction, before the search, which they move nowhere: the transaction
-  // that spent the input, and the slot of the block the security parameter below the tip, read where the lapse turns on
-  // it (the input unspent and the body with a TTL), before the search so that a node that serves fewer calls a read
-  // than the search needs, as a rate limit makes it, fails no read after the search has moved on. A spender the
-  // endpoint cannot name, or does not hold, leaves the value read consumed with its transaction not found. One that
-  // fails ends the search at the position the call began from, keeping what was read: the answer is `unreadable` by its
-  // reason unless what was read decides (`Facts.ended`, read-status rule 19). The spender's bytes, read by the id the
-  // output names, that are no transaction body are an answer out of the reader's form, never an item the search could
-  // not decode.
+  // The reads before the search, which they move nowhere: the lookups by id, of the output the input names, of the
+  // reference's own transaction and of the transaction that spent the input; then, where the answer rests on the history,
+  // the block at the position at issue; then the block the security parameter below the tip, whose slot the lapse turns on (the input unspent and the body
+  // with a TTL). They come before the search so that a node that serves fewer calls a read than the search needs, as a
+  // rate limit makes it, fails no read after the search has moved on. A spender the endpoint cannot name, or does not
+  // hold, leaves the value read consumed with its transaction not found. One of these reads that fails ends the search
+  // at the position the call began from, keeping what was read: the answer is `unreadable` by its reason unless what was
+  // read decides (`Facts.ended`, read-status rule 19). The spender's bytes, read by the id the output names, that are
+  // no transaction body are an answer out of the reader's form, never an item the search could not decode.
   /** The reason of a read that ended the search at the position the call began from, where one did. */
   let ended: UnreadableReason | undefined;
-  const ttl = r.ttlSlot === undefined ? undefined : BigInt(r.ttlSlot);
-  const lapses = valueRead && spentBy === undefined && ttl !== undefined && tipHeight >= k;
-  let atFinal: bigint | null = null;
+  // The lookup by id: whole where it found the transaction, or where the endpoint that answered held the tip read first.
+  let lookupWhole = true;
   try {
+    const out: unknown = await reader.output(r.input);
+    valueRead = !(isObject(out) && out["notFound"] === true);
+    if (valueRead) {
+      if (!isObject(out) || typeof out["address"] !== "string") throw new Shape();
+      const by = out["spentBy"];
+      if (by !== undefined && by !== null && normalHash(by) === null) throw new Shape();
+      outSlot = out["slot"] === undefined ? undefined : bigintOf(out["slot"]);
+      payerCred = credentialOfText(out["address"]);
+      spentBy = by === undefined ? undefined : by === null ? null : normalHash(by)!;
+    }
+    const own = await readTx(r.txId, true);
+    if (own === "absent") {
+      const readTo = notFoundPoint(await reader.transaction(r.txId, false), "slot");
+      lookupWhole = readTo !== null && readTo !== undefined && readTo >= tipSlot;
+    } else seen.set(r.txId, own as Seen<bigint, bigint>);
     if (typeof spentBy === "string" && !seen.has(spentBy)) {
       const spender = await readTx(spentBy, false);
       if (spender === "malformed") throw new Shape();
       if (spender !== "absent") seen.set(spentBy, spender);
     }
+  } catch (e) {
+    ended = rejected(e);
+  }
+  // The history the act would be in, which the answer rests on only where the read reads no value, so that nothing but
+  // the lookup by id states the absence (read-status rule 18): shown by the block at the position at issue. Nothing else
+  // rests on that block, the search proving no absence, so a read that does not need it does not ask for it.
+  let history = false;
+  if (after !== undefined && !above && !valueRead && ended === undefined) {
+    try {
+      history = (await slotAt(after)) !== null;
+    } catch (e) {
+      ended = rejected(e);
+    }
+  }
+  const ttl = r.ttlSlot === undefined ? undefined : BigInt(r.ttlSlot);
+  const lapses = ended === undefined && valueRead && spentBy === undefined && ttl !== undefined && tipHeight >= k;
+  let atFinal: bigint | null = null;
+  try {
     if (lapses) atFinal = await slotAt(tipHeight - k);
   } catch (e) {
     ended = rejected(e);
@@ -613,7 +633,7 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
   // Whether the search read its range to the tip read first: every page to the last, the endpoint naming no height
   // below the tip, or a range that begins just past the tip, which holds nothing to read.
   let readToTip = false;
-  // A position above the tip leaves the whole range to read: no search is made from it, and a search position the
+  // A position above the final head leaves the whole range to read: no search is made from it, and a search position the
   // caller gave is carried back unchanged.
   if (above) at = query.search;
   // A lookup that ended the search before it began leaves it at the position the call began from.
@@ -720,9 +740,16 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
     }
     // Read to the tip, the search gives the first block above the final mark (the tip less the security parameter,
     // plus one), so that the next call reads on from there, reading again every block that can still change, and never
-    // starts again from the position at issue.
-    if (at === undefined) at = notBefore({ from: tipHeight >= k ? tipHeight - k + 1n : 0n });
+    // starts again from the position at issue; or, where it began past blocks an earlier call read above the final
+    // mark, which the ledger can have changed since, the first of those (`CardanoCursor.again`).
+    const unfinal: CardanoCursor = { from: tipHeight >= k ? tipHeight - k + 1n : 0n };
+    if (at === undefined) at = start.again === undefined ? notBefore(unfinal) : { from: start.again };
     if (held !== undefined && cursorOrder(held, at) < 0) at = held;
+    // A position past blocks read above the final mark carries the first of them, from which a later call reads again,
+    // and no later call loses it before it has.
+    const passed = cursorOrder(at, unfinal) > 0 ? unfinal.from : undefined;
+    const again = start.again === undefined || (passed !== undefined && passed < start.again) ? passed : start.again;
+    if (again !== undefined && cursorOrder(at, { from: again }) > 0) at = { ...at, again };
     // A position not past the one the call began from: the search did not move on, and the next call would make the
     // reads this one made and end where it did (`Facts.ended`, read-status rule 19).
     if (stopped !== undefined && cursorOrder(at, start) <= 0) ended = stopped;
@@ -761,7 +788,7 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
     // Whole where the search read to the tip, never proving absence. With no search, as for a payer whose address holds
     // no payment credential, whole once the lookups are read to their end, the lookup by id answered by an endpoint at
     // the tip read first: such a read proves no absence, so it answers `absence-unproven` where it would answer `failed`
-    // or, on an input counted unspent, `instrument-live` (read-status rules 22 and 26). Above the tip, never whole.
+    // or, on an input counted unspent, `instrument-live` (read-status rules 22 and 26). Above the final head, never whole.
     search: {
       whole: above ? false : payerCred !== null ? readToTip : lookupWhole,
       ...(at === undefined ? {} : { at }),
@@ -792,7 +819,8 @@ function isCursor(v: unknown): v is CardanoCursor {
   if (!isObject(v) || typeof v["from"] !== "bigint" || v["from"] < 0n) return false;
   const u = v["undecoded"];
   if (u !== undefined && !(Array.isArray(u) && u.every((t) => typeof t === "string" && t !== ""))) return false;
-  const skip = v["skip"];
+  const { skip, again } = v;
+  if (again !== undefined && (typeof again !== "bigint" || again < 0n || again > v["from"])) return false;
   return skip === undefined || (typeof skip === "number" && Number.isSafeInteger(skip) && skip >= 0);
 }
 

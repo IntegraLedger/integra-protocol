@@ -27,7 +27,7 @@ describe("an item whose call does not end where it ends", () => {
     };
     const T = `${blockHash(100n)}-0`;
     const answer = plain(await polkadotStatus({ ...refOf(PRESENTED, 100n), transaction: T }, readerOf(ledger), { act: "payment", finality: "finalized" }));
-    expect(answer).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: false, undecoded: [T], foreign: [] });
+    expect(answer).toEqual({ state: "pending", reason: "search-incomplete", search: { next: "102", undecoded: [T] }, rangeLeft: false, undecoded: [T], foreign: [] });
   });
 
   it("the same item whose call ends where it ends, the remark alone: the instrument's consumer at the position given, absence-unproven", async () => {
@@ -43,6 +43,6 @@ describe("an item whose call does not end where it ends", () => {
     // Read as the instrument's consumer at the position given, it would answer `failed`, `before-position`, where the
     // search proves absence, which it does not (the profile's rule 8): absence-unproven. An item not read as the
     // consumer would leave the nonce read consumed with no consumer found: search-incomplete (read-status rule 23).
-    expect(answer).toEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, foreign: [] });
+    expect(answer).toEqual({ state: "pending", reason: "absence-unproven", search: { next: "102", instrument: T }, rangeLeft: false, foreign: [] });
   });
 });

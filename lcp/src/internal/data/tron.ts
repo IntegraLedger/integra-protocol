@@ -25,15 +25,14 @@ export const TRON = /* @__PURE__ */ freeze({
         "reader's byte bound, at most `TRON_BOUNDS.searchBlocks` blocks a call, each block linked to the one before it, " +
         "resumed at the position its answer carries; " +
         "that a block's answer lists every transaction of its block is not yet shown, so the search proves no absence: " +
-        "read whole, it answers `pending`, `absence-unproven` where it would answer `failed` (the profile, rule 8). A " +
+        "read whole, it answers `pending`, `absence-unproven` where it would answer `failed` (the profile, rule 8), and " +
+        "it fixes no end, reading on at every call to the heads the node then serves. A " +
         "position above the solidified head is a range the node has not reached, `pending`, `search-incomplete`, with " +
-        "range left; where the option states no position and no search position is given, no search is made, and an " +
-        "absence the read would state is " +
-        "`pending`, `absence-unproven`.",
+        "range left; where the option states no position, no search is made but the one a search position given resumes, " +
+        "and an absence the read would state is `pending`, `absence-unproven`.",
       history:
-        "the blocks from the position the option states, as issued, to the solidified head, or, for a search position " +
-        "given where the option states no position, a node the caller declares archival; none with neither, the read " +
-        "making no search",
+        "the blocks from the position the option states, as issued, to the solidified head, the block at it read " +
+        "where a search begins there, and its hash held to nothing; none where the option states no position",
       contracts: [],
       lapse:
         "the signed `expiration` (milliseconds); the id is counted unconsumed only by its lookups and the search for H, " +

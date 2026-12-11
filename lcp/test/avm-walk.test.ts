@@ -111,7 +111,7 @@ type Fx = Omit<AvmIndexed, "confirmedRound" | "note" | "transfer" | "inner"> & {
   transfer: null | { assetId: string; receiver: string; amount: string; closeTo: string | null; closeAmount: string; assetSender: string | null };
   inner: Fx[];
 };
-type ReaderFx = { head: string; lookup?: { currentRound: string; found: Fx | null }; blocks?: Record<string, null | "reject">; servesPerCall?: number };
+type ReaderFx = { head: string; heads?: string[]; lookup?: { currentRound: string; found: Fx | null }; blocks?: Record<string, null | "reject">; servesPerCall?: number };
 const indexedFx = (t: Fx, h: AvmRef["h"]): AvmIndexed => ({
   ...t,
   confirmedRound: BigInt(t.round),
@@ -125,24 +125,26 @@ const indexedFx = (t: Fx, h: AvmRef["h"]): AvmIndexed => ({
 type Row = {
   case: string;
   reference?: Partial<Omit<AvmRef, "position">> & { position?: { number: string; hash: string } };
-  query: { search?: Record<string, string> };
+  query: { search?: Record<string, unknown> };
   reader: ReaderFx;
   calls: unknown[];
   asked?: string[];
 };
-const decimals = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, BigInt(v)]));
+/** A search position as a row writes it, its rounds bigints: every member but what a consumer's entry read, the digests and the undecoded items. */
+const positionFx = (o: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === "string" && /^[0-9]+$/.test(v) ? BigInt(v) : k === "consumer" ? { ...(v as object), round: BigInt((v as { round: string }).round) } : v]));
 
 describe("V5 · rows: status over the recorded blocks", () => {
-  for (const row of rowsOf(V.rows as Row[], "x402-exact-algorand.json V5.rows", { exact: 22 })) {
+  for (const row of rowsOf(V.rows as Row[], "x402-exact-algorand.json V5.rows", { exact: 36 })) {
     it(row.case, async () => {
       // The position at issue the row's reference states, as `reference` takes it from the option: its round a bigint.
       const { position, ...members } = row.reference ?? {};
       const ref: AvmRef = { ...V.reference, ...members, ...(position === undefined ? {} : { position: { number: BigInt(position.number), hash: position.hash } }) };
-      const head = BigInt(row.reader.head);
       const asked: string[] = [];
-      let search = row.query.search === undefined ? undefined : decimals(row.query.search);
+      let search = row.query.search === undefined ? undefined : positionFx(row.query.search);
       const answers: unknown[] = [];
-      for (const _ of row.calls) {
+      for (const call of row.calls.keys()) {
+        const head = BigInt(row.reader.heads?.[call] ?? row.reader.head);
         let served = 0;
         const reader: AvmReader = {
           ...testnetReader({

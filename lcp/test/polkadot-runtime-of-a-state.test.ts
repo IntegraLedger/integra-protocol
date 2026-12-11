@@ -83,7 +83,7 @@ describe("each block decoded by the runtime its parent's state holds, across a r
       const { ref, ledger } = ledgerOf(fromHex(rowOf(id).expect.signer!));
       const asked: Asked = [];
       const answer = plain(await polkadotStatus(ref, readerOf(ledger, asked), { act: "payment", finality: "finalized" }));
-      expect(answer, id).toEqual({ state: "pending", reason: "instrument-live", rangeLeft: false, foreign: [] });
+      expect(answer, id).toEqual({ state: "pending", reason: "instrument-live", search: { next: "102" }, rangeLeft: false, foreign: [] });
       expect(asked, id).toContain(id === "B1" ? "runtime 100" : "runtime 101");
     }
   });

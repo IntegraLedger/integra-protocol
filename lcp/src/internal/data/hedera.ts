@@ -15,10 +15,12 @@ const SEARCH =
   "Found by the transaction id fixed in what the buyer signs (`GET /api/v1/transactions/{id}`). Wherever no entry under " +
   "the id is the act, the search for H, each `memo_base64` compared with H's string. Where the option states a " +
   "position, a mirror block as issued, the walk of the mirror's blocks (`GET /api/v1/blocks`) from that block's end as " +
-  "the mirror lists it, none where the block is the newest or a later one, or ends at or after the start of the newest " +
+  "the mirror lists it, under the hash the position states, none where the block is the newest or a later one, or ends at or after the start of the newest " +
   "block, above the walk's head (`pending`, `search-incomplete`, with range left), from the block after the newest that " +
   "ends at or before the earlier of that end and the valid start to the end of the block before the newest block read, " +
-  "the head, below the start the presented id's validity window alone, each block's listing of " +
+  "the head, that newest block fixed as the walk's end once the walk shows the id can land no more, past which it reads " +
+  "only where it cannot answer `failed` there, below the start " +
+  "the presented id's validity window alone, each block's listing of " +
   "every transaction in its range (`GET /api/v1/transactions?timestamp=`), 100 a page, held to the block's `count`, " +
   "taken only from a block page that also lists the block after it, at most 16 reads a call, the search position " +
   "carrying the walk to the next; the count shows the listing whole against a " +
@@ -37,14 +39,15 @@ const SEARCH =
 /** Where the read shows the history its search reads (x402-exact-hedera.md rules 11 and 13). */
 const HISTORY =
   "where the option states a position, the mirror lists the block it names, below its newest, and a block that ends at " +
-  "or before the earlier of that block's end and the valid start, otherwise `unreadable`, `history-gap`; where it " +
+  "or before the earlier of that block's end and the valid start, otherwise `unreadable`, `history-gap`, and a block " +
+  "it lists under another hash than the position states is `unreadable`, `position-mismatch`; where it " +
   "states none, no history is asked: the listing reads from the earliest history the mirror serves, and the read " +
   "answers `pending`, `absence-unproven`, where it would answer `history-gap`";
 
 /** When the id can no longer land (x402-exact-hedera.md rule 11). */
 const LAPSE =
   "the transaction id consumed by a record that does not settle the payment, or unconsumed with valid start plus " +
-  "`validDuration` strictly before the head, each only once the search for H, read whole to the head, finds no record " +
+  "`validDuration` strictly before the head, or, on the walk, before the newest block it read starts, each only once the search for H, read whole to the head, finds no record " +
   "that settles, the record at or before the head. Where the option states a position, the head is the end of the block " +
   "before the newest block the walk read, and the walk proves absence: `failed`, and before the lapse `pending`, " +
   "`instrument-live`. Where it states none, the head is the end of the newest block, and the listing proves no absence: " +

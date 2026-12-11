@@ -271,10 +271,6 @@ function back(a: PolkadotStatus, m: Made, c: ReadCase): CaseAnswer {
     const carries = JSON.stringify((a.search.undecoded ?? []).map(name)) === carried;
     out["search"] = !carries ? a.search : a.search.next === m.reached ? 42 : Number(a.search.next);
   }
-  // A search read whole keeps a position only to carry the head the chain's validation proved, which the next call
-  // takes back, and the items it could not decode; the case's terms hold no such head, and a case whose search was read
-  // whole gives no position, where the read's is the one the search reached.
-  if (c.facts.search.whole && c.facts.search.at === undefined && out["search"] === 42) delete out["search"];
   if ("undecoded" in a && a.undecoded !== undefined) out["undecoded"] = a.undecoded.map(name);
   return out as CaseAnswer;
 }
@@ -366,10 +362,14 @@ export const forms: readonly DeclaredForm[] = [
   {
     form: {
       subject: "x402/exact/polkadot/lcp-assets-remark",
+      // A search read whole gives the position it reached, the block after the finalized height (the profile, rule 8).
+      reached: true,
       arrange: (c: ReadCase, act: Act) => {
         const m = make(c, act);
         if ("inapplicable" in m) return m;
         return {
+          // With no position the read makes no search (read-status rule 18), and gives no position it reached.
+          ...(c.facts.start === "none" ? { searched: false as const } : {}),
           run: async () => {
             const others = (c.query.others ?? []).map((o) =>
               "transaction" in o ? { transaction: [...m.names].find(([, v]) => v === o.transaction)?.[0] ?? o.transaction } : o,

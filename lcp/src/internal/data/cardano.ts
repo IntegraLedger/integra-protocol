@@ -8,7 +8,7 @@ const carrier = {
 
 const read = {
   endpoint: ["indexer-rest"],
-  note: "Blockfrost or Koios, holding the chain from genesis; marks are counts of confirmations, the final one the ledger's security parameter from the endpoint's genesis",
+  note: "a Blockfrost-compatible API, such as Demeter's, or Koios, holding the chain from genesis; marks are counts of confirmations, the final one the ledger's security parameter from the endpoint's genesis",
   search:
     "Keyed by the transaction id (the Blake2b-256 of the signed body) and the input `payload.nonce` names. Before every " +
     "`failed`, `before-position` included, the search for H over the transactions of the payment credential that holds " +
@@ -16,13 +16,15 @@ const read = {
     "where the option states none, to the tip " +
     "read first, each read whole. The listing can answer short without saying so, so the search proves no absence: read " +
     "to the tip, it answers `pending`, `absence-unproven` where it would answer any `failed`, or `instrument-live` on " +
-    "the input read unspent, which only the indexer and that search count unconsumed; the payee is never a key. Where " +
+    "the input read unspent, which only the indexer and that search count unconsumed; so it fixes no end, reading on at " +
+    "every call to the tip; the payee is never a key. Where " +
     "the option states no position, the listing from the genesis block reads every transaction of the payer's " +
     "credential, 1,000 a call.",
   history:
-    "the endpoint answers a read of the block at the position at issue, a block height, at or below the tip read " +
-    "first; where it answers none, `history-gap`. A position above that tip is a range the indexer has not reached: " +
-    "`pending`, `search-incomplete`, with range left, and no search. Where the option states no position the read " +
+    "where the endpoint documents the input's output as absent, so that no value is read, it answers a read of the block " +
+    "at the position at issue, a block height; where it answers none, `history-gap`. Nothing else rests on that block, " +
+    "and its hash is held to nothing. A position above the final head, the tip read first less the security parameter, is a " +
+    "range the indexer has not reached: `pending`, `search-incomplete`, with range left, and no search. Where the option states no position the read " +
     "reads no history, and where it would state an absence answers `pending`, `absence-unproven`",
   contracts: [],
   lapse:
