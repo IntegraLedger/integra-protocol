@@ -269,16 +269,21 @@ export const SOLANA = /* @__PURE__ */ freeze({
     read: {
       endpoint: ["json-rpc"],
       note: NOTE,
-      search: "the opening named by its signature; no search for H, which no stock open carries",
+      search:
+        "the opening named by its signature; no search for H, which no stock open carries. Then the agreement the " +
+        "challenge states: its transaction, by its signature, or the block at the slot it settled by (`getBlock`), whose " +
+        "blockhash is compared; and, where the agreement's transaction and the opening are in one slot, that slot's " +
+        "block, whose order of its transactions places the two",
       history: HISTORY_NAMED,
       contracts: ["the payment-channels program (devnet only)"],
       chains: { "the payment-channels program (devnet only)": ["solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1"] },
       lapse:
         "the named opening, looked up at `finalized` and at the latest head: consumed where it landed, whatever its " +
-        "result; a lookup that finds nothing on a node holding the history is `not-found`, since the read makes no " +
-        "search, and where the challenge states no issue slot `pending`, `absence-unproven`; an issue slot above the `finalized` slot the " +
-        "read names first is `pending`, `search-incomplete`, with range left, with no lookup made; a `failed` answer " +
-        "states that slot as `through`",
+        "result; at or before the agreement the challenge states `failed`, `before-position`, and with no agreement " +
+        "stated, or one not shown, `pending`, `agreement-unshown`; a lookup that finds nothing on a node holding the " +
+        "history is `not-found`, since the read makes no search, where the challenge states no issue slot `pending`, " +
+        "`absence-unproven`, and where it states one above the `finalized` slot the read names first `pending`, " +
+        "`search-incomplete`, with range left; a `failed` answer states that slot as `through`",
       life: LIFE,
     },
     destination: "the channel's token account, counting where the open gives the option's payee a share above zero basis points, as its payee or a listed recipient",
@@ -288,10 +293,12 @@ export const SOLANA = /* @__PURE__ */ freeze({
     proves:
       "Before this opening was taken, an account signed an agreement transaction carrying this ATR's hash on " +
       "<network>, recorded in <transaction>. The opening, a stock MPP session's payment-channel open that its payer " +
-      "broadcast and that carries no hash, came after it and deposited the amount its `open` names into a channel " +
-      "that gives the option's payee a share above zero basis points, as its payee or as a listed recipient. This does not show " +
-      "that the account that signed the agreement is " +
-      "the opening's payer, nor that amount, recipient, mint or timing match the ATR's content.",
+      "broadcast and that carries no hash, came after the agreement the challenge states and deposited the amount its " +
+      "`open` names into a channel that gives the option's payee a share above zero basis points, as its payee or as a " +
+      "listed recipient. Where the challenge states the agreement's transaction, the opening's payer signed it; where it " +
+      "states the slot the agreement settled by, the seller states it, and this does not show that the account that " +
+      "signed the agreement is the opening's payer. Nor does it show that amount, recipient, mint or timing match the " +
+      "ATR's content.",
   },
   "mpp/subscription/solana": {
     coverage: "full",

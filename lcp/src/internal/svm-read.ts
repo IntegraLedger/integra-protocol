@@ -11,6 +11,7 @@ import { isObject } from "../fields.js";
 import { echoesOption, positionOf as challengePosition, type MppChallenge } from "../mpp-challenge.js";
 import { isRefusal, refusal, type Refusal } from "../refusal.js";
 import { mppPayee, x402Payee } from "./payee.js";
+import { isAgreedAt, UNSHOWN, type AgreedAt } from "./agreed.js";
 import { bigintAtIssue, type AtIssue, type IssuePosition } from "./position.js";
 import { positionOf as optionPosition } from "./x402.js";
 import { sha256 } from "@noble/hashes/sha2.js";
@@ -42,6 +43,7 @@ import {
   fromReference,
   type CarriesUndecoded,
   type Facts,
+  type Place,
   type Ledger,
   type Moved,
   type RecoverInput,
@@ -187,7 +189,8 @@ export interface SvmReader {
    * method, as Firedancer's answers HTTP 501, among them. A reader asks with 255: a node asked with a lower version
    * refuses a whole block that holds a later one (-32015), while asked with 255 it answers that transaction, which the
    * read names as one it could not decode, and reads on. The read never takes `noBlock` as a skipped slot: it asks only
-   * for a slot a block it read names as its parent, or one `getSlot` named at `finalized`.
+   * for a slot a block it read names as its parent, one `getSlot` named at `finalized`, or, at coverage `none`, that of
+   * the agreement the reference states, which `noBlock` leaves unshown.
    */
   block(slot: bigint): Promise<SvmBlock | { noBlock: true }>;
   /** `getFirstAvailableBlock`: the lowest slot whose block the node still holds. */
@@ -229,6 +232,13 @@ export interface SvmRef {
    * carries (`SvmCursor.for`), and no read holds it to the chain's block at that slot.
    */
   readonly position?: AtIssue<bigint>;
+  /**
+   * On `mpp/session/solana/stock`, the agreement the opening must come after, as the challenge the payment answers
+   * states it, the seller's, in `opaque.legalContextAgreement`: its transaction's signature, or the finalized slot it
+   * settled by and that slot's blockhash. Without one, `status` answers an opening found `pending`,
+   * `agreement-unshown`; no other read takes it.
+   */
+  readonly agreement?: AgreedAt<bigint>;
 }
 
 /**
@@ -1386,6 +1396,7 @@ function isRef(ref: unknown): ref is SvmRef {
     (r.blockhash === undefined || isKey(r.blockhash)) &&
     (r.nonce === undefined || (isObject(r.nonce) && isKey(r.nonce.account) && isKey(r.nonce.value))) &&
     (r.position === undefined || isAtIssue(r.position)) &&
+    (r.agreement === undefined || isAgreedAt(r.agreement, "solana", isAtIssue)) &&
     (r.digest !== undefined || r.transaction !== undefined)
   );
 }
@@ -1784,10 +1795,10 @@ async function lookUpNamed(kind: SvmActKind, ref: SvmRef, reader: SvmReader, que
 
 /**
  * What the read observed at coverage `none`, where it makes no search: the transaction the reference names, looked up
- * at `finalized` and at the latest head, is the act whether or not it carries H. The read first reads the final head the
- * reader serves, `getSlot` at `finalized`, which a `failed` answer states as `through`. A position at issue above that
- * head is a range the reader has not reached: the read makes no lookup, and answers `pending`, `search-incomplete`,
- * with range left (`start` `above-head`; read-status rules 16 and 19). The value is the signed message, consumed where
+ * at `finalized` and at the latest head, is the act whether or not it carries H, placed against the agreement the
+ * reference states (`agreedOf`). The read first reads the final head the reader serves, `getSlot` at `finalized`, which a
+ * `failed` answer states as `through`. With nothing found, a position at issue above that head is a range the reader has
+ * not reached: `pending`, `search-incomplete`, with range left (`start` `above-head`; read-status rules 16 and 19). The value is the signed message, consumed where
  * that transaction landed, whatever its result; where the lookup finds nothing the read holds no value, and, with a
  * position at issue, answers `not-found` where the node shows the history, its first available block at or below the
  * position, and `history-gap` otherwise, since with no search nothing else shows it. With no position at issue, no read
@@ -1807,6 +1818,21 @@ async function observeNamed(
   if (isUnread(finalHead)) return finalHead;
   if (typeof finalHead !== "bigint") return { unreadable: "unparseable" };
   const position = ref.position?.number;
+  const looked = await lookUp(reader, ref.transaction!);
+  if (isUnread(looked)) return looked;
+  if ("landed" in looked) {
+    const seen = await classify(kind, ref, query, ref.transaction!, looked.landed, looked.mark, looked.o);
+    const agreed = await agreedOf(ref, reader, finalHead, seen);
+    if ("unreadable" in agreed) return agreed;
+    return {
+      seen: [agreed.seen],
+      ...("bound" in agreed ? { bound: agreed.bound } : {}),
+      value: { consumed: looked.mark === "finalized", lapsed: false, mark: "finalized", head: { consumed: true } },
+      search: { whole: true },
+      history: true,
+      through: finalHead,
+    };
+  }
   if (position !== undefined && position > finalHead) return { seen: [], search: { whole: false }, history: false, start: "above-head" };
   let history = false;
   if (position !== undefined) {
@@ -1816,19 +1842,58 @@ async function observeNamed(
     history = first <= position;
   }
   const held = { through: finalHead, ...(position === undefined ? { start: "none" as const } : {}) };
-  const looked = await lookUp(reader, ref.transaction!);
-  if (isUnread(looked)) return looked;
   // The lookup is the search at coverage `none`: an answer that does not decode is an item it could not decode, which
   // holds every absence, and the next call looks it up again.
   if ("undecodable" in looked) return { seen: [], search: { whole: true }, history, undecoded: [{ transaction: ref.transaction! }], ...held };
-  if ("missing" in looked) return { seen: [], search: { whole: true }, history, ...held };
-  return {
-    seen: [await classify(kind, ref, query, ref.transaction!, looked.landed, looked.mark, looked.o)],
-    value: { consumed: looked.mark === "finalized", lapsed: false, mark: "finalized", head: { consumed: true } },
-    search: { whole: true },
-    history,
-    ...held,
-  };
+  return { seen: [], search: { whole: true }, history, ...held };
+}
+
+/**
+ * The place of the agreement a reference at coverage `none` states, read against the final head (read-status rule 7),
+ * and `seen`, the opening, with its index in the agreement's slot where it lies there. The agreement's transaction is
+ * shown where the lookup finds it at `finalized`, without error, its one LCP memo H's, signed by the reference's payer,
+ * no payee's signature its only one. A slot is shown where it is at or below the final head and the node's block there
+ * (`getBlock`) has the blockhash stated; under another, the answer is `position-mismatch`. Where the opening and the
+ * agreement's transaction are in one slot, the block's own order of its transactions places the two (`getBlock`), and
+ * where the node answers no block there, nothing does.
+ */
+async function agreedOf(
+  ref: SvmRef,
+  reader: SvmReader,
+  finalHead: bigint,
+  seen: Classified,
+): Promise<({ readonly unshown: true } | { readonly bound: Place<bigint> }) & { readonly seen: Classified } | Unread> {
+  const a = ref.agreement;
+  if (a === undefined) return { ...UNSHOWN, seen };
+  if ("position" in a) {
+    const { number, hash } = a.position;
+    if (number > finalHead) return { ...UNSHOWN, seen };
+    const block: unknown = await call(() => reader.block(number));
+    if (isUnread(block)) return block;
+    if (isObject(block) && block["noBlock"] === true) return { ...UNSHOWN, seen };
+    if (!isBlock(block) || block.slot !== number) return { unreadable: "unparseable" };
+    return block.blockhash === hash ? { bound: { position: number }, seen } : { unreadable: "position-mismatch" };
+  }
+  const looked = await lookUp(reader, a.transaction);
+  if (isUnread(looked)) return looked;
+  if (!("landed" in looked) || looked.mark !== "finalized" || looked.landed.slot === undefined || looked.landed.slot > finalHead) return { ...UNSHOWN, seen };
+  const { landed, o } = looked;
+  const signed = o.signers.includes(ref.payer) && ref.payer !== ref.payee;
+  if ((landed.err !== null && landed.err !== undefined) || !signed || carriedH(o.tx)?.toLowerCase() !== ref.h.toLowerCase()) return { ...UNSHOWN, seen };
+  const slot = landed.slot!;
+  if (seen.position !== slot) return { bound: { position: slot, index: null }, seen };
+  // Both in one slot: the block's own order.
+  const block: unknown = await call(() => reader.block(slot));
+  if (isUnread(block)) return block;
+  if (isObject(block) && block["noBlock"] === true) return { bound: { position: slot, index: null }, seen };
+  if (!isBlock(block) || block.slot !== slot) return { unreadable: "unparseable" };
+  const at = (signature: string): number =>
+    block.transactions.findIndex((t) => {
+      const x = decodeLanded(t);
+      return x !== null && keyString(x.tx.signatures[0]!) === signature;
+    });
+  const [mine, its] = [at(seen.transaction), at(a.transaction)];
+  return { bound: { position: slot, index: its < 0 ? null : its }, seen: mine < 0 ? seen : { ...seen, index: mine } };
 }
 
 /** The answer in the read's terms: one that names a transaction met only above the final head names no finality. */

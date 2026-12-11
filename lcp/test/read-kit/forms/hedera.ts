@@ -4,7 +4,9 @@
 // and its transactions Hedera transaction ids; the answer is put back in the case's terms. The stock session's cases
 // are made on the network's JSON-RPC relay and its mirror's account and contract-result reads, from HS7's rows of
 // mpp-session-hedera-solana-xrpl.json, its positions block numbers and the relay's newest block the head the case
-// gives. The cases that cannot arise on these pairings are
+// gives. An agreement a case at coverage `none` states is, as the case gives it, a transfer whose memo is H's LCP string
+// or the block it settled by, the mirror's for the transfer-executor and the relay's for the session; one whose position
+// is above the final head is a block the mirror or the relay does not yet list. The cases that cannot arise on these pairings are
 // listed with the reason each profile states (x402-exact-hedera.md, rule 17; the lcp method's Hedera rail's in
 // mpp-method-lcp.md, rule 24; the session's in mpp-session-hedera-solana-xrpl.md, clause 1). A charge's case whose facts
 // give a search read whole that proves absence runs with a position, through the walk of the mirror's blocks the case
@@ -30,11 +32,12 @@ import {
   type MirrorBlock,
   type MirrorEntry,
 } from "../../../src/hedera.js";
+import type { AtrHash } from "../../../src/core.js";
 import { hederaStockStatus, type HederaStockReader, type HederaStockRef, type HederaStockStatus } from "../../../src/hedera-session.js";
 import { chargeLcpHedera, type LcpHederaRef, type MppChallenge, type MppCredential } from "../../../src/mpp.js";
 import type { EvmLog, EvmReceipt } from "../../../src/internal/evm.js";
 import type { Act, ForeignItem } from "../../../src/internal/read.js";
-import type { CaseAnswer, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
+import type { CaseAgreement, CaseAnswer, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
 import { ACTS, answering, READ_STATUS } from "../harness.js";
 
 const V = JSON.parse(readFileSync(new URL("../../../vectors/x402-exact-hedera.json", import.meta.url), "utf8"));
@@ -453,7 +456,45 @@ function readerOf(
   };
 }
 
-/** The mirror a case describes, for the transfer-executor: the named transaction and the mirror's statements. */
+/** The hash of the block a case's agreement settled by, as the mirror writes it, and the id of its own transaction. */
+const AGREED_HASH = `0x${"ab".repeat(48)}` as const;
+const AGREED_ID = `0.0.9001-${BASE}-000000000`;
+
+/**
+ * The agreement a case at coverage `none` states: as its reference states it, its own transaction or the block `number`;
+ * and the mirror's entries under its id, where it holds one, a transfer of `payer`'s, or of another account's, whose
+ * memo is H's LCP string, or not.
+ */
+function agreementOf(a: CaseAgreement | undefined, payer: string, number: bigint): { ref: object; byId: MirrorEntry[] | null } {
+  if (a === undefined) return { ref: {}, byId: null };
+  if (a.transaction === undefined) return { ref: { agreement: { position: { number, hash: AGREED_HASH } } }, byId: null };
+  const signer = a.signer === "other" ? OTHER : payer;
+  const entry = a.at === undefined ? undefined : entryOf({ ...AGREED, position: a.at, carries: a.carries !== false }, AGREED_ID);
+  return {
+    ref: { agreement: { transaction: AGREED_ID }, h: V.fixed.H as AtrHash },
+    byId:
+      entry === undefined
+        ? null
+        : [
+            {
+              ...entry,
+              consensus_timestamp: ts(a.at!, a.index ?? 0),
+              transfers: [
+                { account: "0.0.9001", amount: -96926, is_approval: false },
+                { account: signer, amount: -1, is_approval: false },
+                { account: PAYEE, amount: 1, is_approval: false },
+                { account: "0.0.802", amount: 96926, is_approval: false },
+              ],
+            },
+          ],
+  };
+}
+const AGREED: Seen = { transaction: "a1", mark: "final", result: "succeeded", consumed: true, carries: true, party: "payer", kind: "same", account: "payee" };
+
+/**
+ * The mirror a case describes, for the transfer-executor: the named transaction and the mirror's statements. Its
+ * transactions at one of the case's positions have consensus timestamps as many nanoseconds past it as their indexes.
+ */
 async function executorRun(c: ReadCase, act: Act): Promise<CaseAnswer> {
   const m = new Mapping();
   const f = c.facts;
@@ -472,8 +513,16 @@ async function executorRun(c: ReadCase, act: Act): Promise<CaseAnswer> {
       { account: s.account === "payee" ? PAYEE : ELSEWHERE, amount: 1000, is_approval: false },
       { account: "0.0.802", amount: 96926, is_approval: false },
     ] : e.transfers!;
-    byId = [{ ...e, transfers: rows }];
+    byId = [{ ...e, consensus_timestamp: ts(s.position!, Number(s.index ?? 0)), transfers: rows }];
   }
+  // The agreement the reference states: its own transaction, or the mirror block numbered 50, which ends at the case's
+  // position for it, and which the mirror lists, where its newest block has reached it, under the hash stated or another.
+  const a = c.agreement;
+  const agreed = agreementOf(a, "0.0.5001", 50n);
+  const settled: MirrorBlock | undefined =
+    a === undefined || a.transaction !== undefined || (a.mark ?? "final") !== "final"
+      ? undefined
+      : { number: 50, count: 1, hash: a.hash === "other" ? BLOCK_HASH : AGREED_HASH, timestamp: { from: ts(a.at!), to: ts(a.at!) } };
   // The mirror's latest consensus timestamp is the head the case gives, where it gives one. A case that gives no position
   // in its facts runs with none (read-status rule 18); every other runs with the case's, or one below every transaction
   // the case names.
@@ -483,10 +532,17 @@ async function executorRun(c: ReadCase, act: Act): Promise<CaseAnswer> {
   const after = c.position ?? (f.start === "none" ? undefined : 0);
   const above = after !== undefined && after > (f.through ?? 100);
   const issued: MirrorBlock | undefined = after === undefined || above ? undefined : { number: 0, count: 1, timestamp: { from: ts(after), to: ts(after) } };
-  const reader = readerOf({ byId, oldest: f.history ? "archival" : ts(1), ...(f.through === undefined ? {} : { latest: ts(f.through) }), ...(issued === undefined ? {} : { issued }) });
+  const mirror = readerOf({ byId, oldest: f.history ? "archival" : ts(1), ...(f.through === undefined ? {} : { latest: ts(f.through) }) });
+  const reader: HederaReader = {
+    ...mirror,
+    transactions: async (id) => (id === AGREED_ID ? agreed.byId : byId),
+    blocks: async ({ first, last }) => [issued, settled].filter((b) => b !== undefined && b.number >= first && b.number <= last) as MirrorBlock[],
+  };
   const query = { act, finality: "consensus" };
   const position = after === undefined ? undefined : { number: above ? 2n : 0n, hash: BLOCK_HASH };
-  return back(await executorStatus({ ...ref, ...(position === undefined ? {} : { position }) }, reader, query as never), m);
+  const answer = back(await executorStatus({ ...ref, ...agreed.ref, ...(position === undefined ? {} : { position }) }, reader, query as never), m);
+  // A transaction placed some nanoseconds past the case's position is at it.
+  return s?.index !== undefined && "position" in answer ? ({ ...answer, position: s.position } as CaseAnswer) : answer;
 }
 
 /**
@@ -546,8 +602,7 @@ function sessionRead(c: ReadCase, act: Act): { ref: HederaStockRef; reader: Hede
       Object.assign(accounts, ELSEWHERE_PAYEE.mirror.accounts);
     }
     // The payee's own act: the log's payer resolves to the account the challenge's recipient names.
-    const opener = OPENED.relay.receipt!.logs[1]!.topics[2]!;
-    if (s.party === "payee") accounts[`0x${opener.slice(26)}`] = accounts[ref.payee]!;
+    if (s.party === "payee") accounts[`0x${OPENED.relay.receipt!.logs[1]!.topics[2]!.slice(26)}`] = accounts[ref.payee]!;
     const block = BLOCK + BigInt(s.position);
     if (s.result === "failed") {
       receipt = { status: 0, blockNumber: block, logs: [] };
@@ -574,6 +629,12 @@ function sessionRead(c: ReadCase, act: Act): { ref: HederaStockRef; reader: Hede
   const after = position === undefined ? undefined : BLOCK + BigInt(position);
   // The reference states it as the challenge does: the relay's block number, and a hash as the relay writes one.
   if (after !== undefined) ref = { ...ref, position: { number: after, hash: `0x${"5e".repeat(32)}` } };
+  // The agreement the reference states: its own transaction, in the relay's block at the case's position, or that block,
+  // which the relay serves under the hash stated or another.
+  const a = c.agreement;
+  const opener = OPENED.relay.receipt!.logs[1]!.topics[2]!;
+  const agreed = agreementOf(a, OPENED.mirror.accounts[`0x${opener.slice(26)}`]!, BLOCK + BigInt(a?.at ?? 0));
+  ref = { ...ref, ...agreed.ref };
   // The relay's newest block: the head the case gives, below the position where the position is above the final head
   // the reader serves (read-status rule 28), and otherwise the highest of the position and every block the case names.
   const head = BLOCK + BigInt(f.through ?? Math.max(position ?? 0, ...f.seen.map((x) => x.position ?? 0)));
@@ -590,6 +651,9 @@ function sessionRead(c: ReadCase, act: Act): { ref: HederaStockRef; reader: Hede
     contractResult: async () => result,
     // A reference that states no position: the mirror holds the blocks only where the endpoint is declared archival.
     oldestBlock: async () => (f.history ? "archival" : (after ?? BLOCK) + 2n),
+    transactions: async (id) => (id === AGREED_ID ? agreed.byId : null),
+    blockOf: async (t) => BLOCK + (BigInt(t.split(".")[0]!) - BASE),
+    blockHash: async () => (a?.hash === "other" ? BLOCK_HASH : AGREED_HASH),
   };
   return { ref, reader, query: { act, finality: "finalized" }, m };
 }
@@ -638,6 +702,10 @@ const SESSION_SEARCH =
   "the session's read makes no search, decoding nothing but the receipt and the contract result of the hash its credential names (mpp-session-hedera-solana-xrpl.md, clause 1)";
 const EXECUTOR =
   "the transfer-executor's read takes the transaction the facilitator names by its id, read as the charge reads its own, and makes no search (x402-exact-hedera.md, rules 15 and 17)";
+const EXECUTOR_PLACED =
+  "every transaction has its own consensus timestamp, by which the transfer-executor's read places any two (x402-exact-hedera.md, rules 15 and 17)";
+const SESSION_PLACED =
+  "the session's read orders no two transactions of one block, so that an opening in its agreement's block is agreement-unshown (mpp-session-hedera-solana-xrpl.md, clause 1)";
 const COUNTED =
   "the read counts an id with no deciding entry unconsumed only by the search for H, which the walk of the mirror's blocks a position starts reads to the head and proves whole: it answers instrument-live only where that search is read whole with no item it could not decode standing, and pending, search-incomplete otherwise (x402-exact-hedera.md, rules 11 and 17; read-status rule 22)";
 
@@ -770,6 +838,8 @@ export const forms: readonly DeclaredForm[] = [
   ),
   declared("x402/exact/hedera/transfer-executor", (c, act) => ({ run: () => executorRun(c, act) }), [
     stated("at coverage none, a lookup read whole beside an item the search could not decode", EXECUTOR),
+    stated("at coverage none, the agreement's own transaction below the final mark", BELOW),
+    stated("at coverage none, the agreement's own transaction in the block of the transaction the reference names, which the read cannot order there", EXECUTOR_PLACED),
   ]),
   declared(
     "mpp/session/hedera/stock",
@@ -787,6 +857,9 @@ export const forms: readonly DeclaredForm[] = [
       ...answering("instrument-live", SESSION),
       ...answering("instrument-unused", SESSION),
       stated("at coverage none, a lookup read whole beside an item the search could not decode", SESSION_SEARCH),
+      stated("at coverage none, the agreement's own transaction below the final mark", BELOW),
+      stated("at coverage none, the agreement's own transaction in the block of the transaction the reference names, before it", SESSION_PLACED),
+      stated("at coverage none, the agreement's own transaction in the block of the transaction the reference names, after it", SESSION_PLACED),
     ],
   ),
 ];

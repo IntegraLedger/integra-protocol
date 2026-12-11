@@ -59,10 +59,12 @@ it("the payer's crypto transfer of an NFT to the payee, carrying H: settled, the
 });
 
 // The transfer-executor reads the transaction the facilitator names, its parties from the same rows: an NFT the payer
-// the reference records moved to the payee is what moved, where its rows debited no account and credited none before.
+// the reference records moved to the payee is what moved, where its rows debited no account and credited none before. Its
+// agreement settled by a constructed block that ends before it.
 it("the transfer-executor's read of the recorded entry, unedited, named by the facilitator: the payer moved the serial to the payee: settled", async () => {
-  const ref = { network: "hedera:mainnet" as const, asset: "0.0.10981424", payee: "0.0.9360394", idDigest: await hederaIdDigest("0.0.1252706"), settleBy: 1796890855, transaction: ID };
-  expect(await executorStatus(ref, mirror(F.entry), { act: "payment", finality: "consensus" })).toMatchObject({
+  const ref = { network: "hedera:mainnet" as const, asset: "0.0.10981424", payee: "0.0.9360394", idDigest: await hederaIdDigest("0.0.1252706"), settleBy: 1796890855, transaction: ID, agreement: { position: { number: 7n, hash: `0x${"ab".repeat(48)}` as const } } };
+  const reader: HederaReader = { ...mirror(F.entry), blocks: async () => [{ ...blockEndingAt("1796890700.000000000", 7), hash: ref.agreement.position.hash }] };
+  expect(await executorStatus(ref, reader, { act: "payment", finality: "consensus" })).toMatchObject({
     state: "settled",
     transaction: ID,
     signer: "0.0.1252706",

@@ -52,6 +52,8 @@ import {
   type MppChallenge,
   type MppCredential,
   type MppForms,
+  agreementOf,
+  withoutAgreement,
 } from "./mpp-challenge.js";
 import { solanaNetworkOf } from "./mpp-rail-checks.js";
 import { isSignatureText, mppSvmCarrier, recover } from "./mpp-solana.js";
@@ -59,6 +61,7 @@ import { toBase64 } from "./rail-bytes.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
 import type { LcpPattern } from "./x402.js";
 import { SOLANA as SOLANA_DATA } from "./internal/data/solana.js";
+import { bigintAgreedAt } from "./internal/agreed.js";
 import { mppPayee } from "./internal/payee.js";
 import type { Act } from "./internal/read.js";
 import type { Entry } from "./internal/registry.js";
@@ -314,7 +317,7 @@ async function notBoundWithin(_presented: MppCredential): Promise<AtrHash | Refu
  */
 function unplaced(option: MppChallenge): MppChallenge | Refusal {
   if (isObject(option) && carriesRefused(option)) return refusal("mpp/challenge-malformed");
-  return option;
+  return withoutAgreement(option);
 }
 
 /**
@@ -422,8 +425,8 @@ function stockOpening(
 
 /**
  * The named opening's read keys: its transaction, the `open`'s payer (account 0), the account the agreement is held to,
- * the challenge's H, which the opening does not carry, the payee of `option`, and the position at issue `option`
- * states, read from it (`mppSvmReference`); a credential whose echoed challenge is not `option` is
+ * the challenge's H, which the opening does not carry, the payee of `option`, the position at issue `option` states,
+ * read from it (`mppSvmReference`), and the agreement it states the session follows (`agreementOf`); a credential whose echoed challenge is not `option` is
  * `mpp/challenge-not-option`.
  */
 async function stockReference(input: unknown, option: MppChallenge): Promise<SvmRef | Refusal> {
@@ -434,7 +437,11 @@ async function stockReference(input: unknown, option: MppChallenge): Promise<Svm
   const network = networkOf(o.checked.request);
   if (isRefusal(network)) return network;
   const ref = await mppSvmReference(credential.challenge, network, o.tx, o.h, option);
-  return isRefusal(ref) ? ref : { ...ref, transaction: o.signature };
+  if (isRefusal(ref)) return ref;
+  const agreement = agreementOf(option);
+  if (isRefusal(agreement)) return agreement;
+  const agreed = bigintAgreedAt(agreement);
+  return { ...ref, transaction: o.signature, ...(agreed === undefined ? {} : { agreement: agreed }) };
 }
 
 /**

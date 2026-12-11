@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { pairingsOf, sessionHederaStock, sessionResume, type MppChallenge, type MppCredential } from "../src/mpp.js";
 import { hederaStockStatus, type HederaStockReader, type HederaStockRef } from "../src/hedera-session.js";
+import type { MirrorEntry } from "../src/hedera.js";
 import type { EvmReceipt } from "../src/internal/evm.js";
 import { rowsOf } from "./rows.js";
 
@@ -15,8 +16,13 @@ const request = (r: object): string => b64(r);
 const ISSUED: MppChallenge = V.SS1.hedera.challenge;
 const PLACED: MppChallenge = V.SS1.hedera.placed;
 
+/** An agreement as a challenge states it. */
+type Stated = { transaction: string } | { position: { number: string; hash: `0x${string}` } };
+
 interface Row {
   case: string;
+  /** The agreement the session follows: `HS7.agreement` where the row gives none, and none where it gives null. */
+  agreement?: Stated | null;
   /** The reference, its position at issue's `number` a decimal string as the challenge states it. */
   reference: Omit<HederaStockRef, "position"> & { position?: { number: string; hash: `0x${string}` } };
   relay: {
@@ -24,15 +30,25 @@ interface Row {
     head: string;
     receipt: (Omit<EvmReceipt, "blockNumber" | "transactionHash"> & { blockNumber: string }) | null | "reader-error";
     transaction?: { to: string | null; input: string } | null;
+    /** The hash of the block the agreement settled by; the one `HS7.agreement` states where the row gives none. */
+    blockHash?: `0x${string}`;
   };
-  mirror: { accounts: Record<string, string>; contractResult?: { result: string } | null; oldestBlock: string };
+  mirror: {
+    accounts: Record<string, string>;
+    contractResult?: { result: string } | null;
+    oldestBlock: string;
+    /** The entries under the agreement's transaction id, null for the mirror's 404, and the block that holds it. */
+    agreed?: MirrorEntry[] | null;
+    agreedBlock?: string;
+  };
   expect: unknown;
 }
 
 /**
  * A reader answering a row: the relay's newest block, its receipt and transaction, each for the transaction asked, the
  * mirror's accounts by address, the `result` of its contract result for the hash (null for its 404; a row that gives
- * none fails its read), and its oldest block.
+ * none fails its read), and its oldest block; and the agreement's entries, its block, and the hash of the block it
+ * settled by.
  */
 function readerOf(row: Row, network = "hedera:testnet"): HederaStockReader {
   return {
@@ -54,6 +70,9 @@ function readerOf(row: Row, network = "hedera:testnet"): HederaStockReader {
       return c === null ? null : c.result;
     },
     oldestBlock: async () => (row.mirror.oldestBlock === "archival" ? "archival" : BigInt(row.mirror.oldestBlock)),
+    transactions: async () => row.mirror.agreed ?? null,
+    blockOf: async () => BigInt(row.mirror.agreedBlock!),
+    blockHash: async () => row.relay.blockHash ?? V.HS7.agreement.position.hash,
   };
 }
 
@@ -62,10 +81,16 @@ const plain = (a: unknown): unknown => JSON.parse(JSON.stringify(a, (_k, v) => (
 
 const asked = { act: "payment" as const, finality: "finalized" as const };
 
-/** A row's reference as the read takes it: its position's number a bigint. */
+/** A row's reference as the read takes it: its position's number a bigint, and the agreement the session follows. */
 const refOf = (row: Row): HederaStockRef => {
   const { position, ...ref } = row.reference;
-  return position === undefined ? ref : { ...ref, position: { number: BigInt(position.number), hash: position.hash } };
+  const stated = row.agreement === undefined ? (V.HS7.agreement as Stated) : row.agreement;
+  const at = (p: { number: string; hash: `0x${string}` }) => ({ number: BigInt(p.number), hash: p.hash });
+  return {
+    ...ref,
+    ...(position === undefined ? {} : { position: at(position) }),
+    ...(stated === null ? {} : "transaction" in stated ? { agreement: stated, h: V.fixed.H } : { agreement: { position: at(stated.position) } }),
+  };
 };
 
 describe("mpp/session/hedera/stock", () => {
@@ -120,12 +145,12 @@ describe("mpp/session/hedera/stock", () => {
   });
 
   // read-status rule 4: reference takes the position at issue from the challenge it is given, the seller's, in its
-  // opaque, the bound the opening must come after; an echoed challenge whose opaque differs is refused.
+  // opaque; an echoed challenge whose opaque differs is refused.
   type PositionRow = { case: string; member?: string; echoed?: string; expect: { position: { number: string; hash: string } | null } | string };
-  /** SS1's challenge as placed, its opaque holding `member` as `legalContextPosition` where given, in its RFC 8785 form. */
-  const stating = (member: string | undefined): MppChallenge => {
+  /** SS1's challenge as placed, its opaque holding `member` under `name` where given, in its RFC 8785 form. */
+  const stating = (member: string | undefined, name = "legalContextPosition"): MppChallenge => {
     if (member === undefined) return PLACED;
-    const members = { ...JSON.parse(Buffer.from(PLACED.opaque!, "base64url").toString("utf8")), legalContextPosition: member } as Record<string, string>;
+    const members = { ...JSON.parse(Buffer.from(PLACED.opaque!, "base64url").toString("utf8")), [name]: member } as Record<string, string>;
     const sorted = Object.fromEntries(Object.entries(members).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
     return { ...PLACED, opaque: Buffer.from(JSON.stringify(sorted), "utf8").toString("base64url") };
   };
@@ -135,6 +160,17 @@ describe("mpp/session/hedera/stock", () => {
       const answer = "refused" in ref ? ref.code : { position: ref.position === undefined ? null : { number: ref.position.number.toString(), hash: ref.position.hash } };
       expect(answer).toEqual(row.expect);
       if (!("refused" in ref) && ref.position !== undefined) expect(ref).toEqual({ ...V.HS7.rows[0].reference, position: ref.position });
+    });
+  }
+
+  // read-status rule 7: and so the agreement the session follows, with H where it names a transaction.
+  type AgreementRow = { case: string; member?: string; echoed?: string; expect: { agreement: Stated; h?: string } | string };
+  for (const row of rowsOf(V.HS9.rows as AgreementRow[], "mpp-session-hedera-solana-xrpl.json HS9.rows", { exact: 6 })) {
+    it(`HS9: ${row.case}`, async () => {
+      const option = stating(row.member, "legalContextAgreement");
+      const ref = await sessionHederaStock.reference({ ...opening, challenge: stating(row.echoed, "legalContextAgreement") as MppCredential["challenge"] }, option);
+      expect("refused" in ref ? ref.code : plain({ agreement: ref.agreement, h: ref.h })).toEqual(row.expect);
+      if (typeof row.expect !== "string") expect(sessionHederaStock.unplaced(option)).toEqual(PLACED);
     });
   }
 

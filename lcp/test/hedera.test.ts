@@ -47,15 +47,24 @@ export interface Mirror {
    * newest block is then numbered one past the last of them; a row that gives none lists no block by number.
    */
   blocks?: MirrorBlock[];
+  /** The entries the mirror lists under the id of the agreement a transfer-executor's reference states. */
+  agreed?: { id: string; entries: MirrorEntry[] | null };
 }
 
 /**
- * A reference as a vector row writes it, with a row's members replacing the base's: its position at issue's `number`,
- * a decimal string as the offer states it, read as the reference carries it, a bigint.
+ * A reference as a vector row writes it, with a row's members replacing the base's: the `number` of its position at
+ * issue, and of the position its agreement settled by, a decimal string as the offer states it, read as the reference
+ * carries it, a bigint; and no agreement where the row gives null.
  */
 function refOf<R>(base: R, row: object | undefined): R {
-  const ref = { ...base, ...(row ?? {}) } as R & { position?: { number: string | bigint; hash: string } };
-  return ref.position === undefined ? ref : { ...ref, position: { ...ref.position, number: BigInt(ref.position.number) } };
+  type At = { number: string | bigint; hash: string };
+  const { agreement, ...ref } = { ...base, ...(row ?? {}) } as R & { position?: At; agreement?: { transaction: string } | { position: At } | null };
+  const at = (p: At): At => ({ ...p, number: BigInt(p.number) });
+  return {
+    ...ref,
+    ...(ref.position === undefined ? {} : { position: at(ref.position) }),
+    ...(agreement === undefined || agreement === null ? {} : { agreement: "position" in agreement ? { position: at(agreement.position) } : agreement }),
+  } as R;
 }
 
 /** A row of a file's `positionAtIssue`: the option, the payment's accepted, and the position reference gives or its code. */
@@ -82,9 +91,9 @@ function mirrorReader(m: Mirror, network = "hedera:testnet"): HederaReader {
     created: async () => m.created ?? [],
     newest: async () => m.newest ?? [],
     network: network as HederaReader["network"],
-    transactions: async () => {
+    transactions: async (id) => {
       if (m.byId === "reader-error") throw new Error("transport");
-      return m.byId;
+      return id === m.agreed?.id ? m.agreed.entries : m.byId;
     },
     newestBlock: async () => {
       if (m.latest === "reader-error") throw new Error("transport");
@@ -700,6 +709,30 @@ describe("x402-exact-hedera-transfer-executor.json", () => {
       const presented = { ...payment, accepted: row.accepted };
       expect(positionAnswer((await exactHederaExecutor.reference(presented, row.option)) as never)).toEqual(row.expect);
       if (row.expect === "x402/issue-position-malformed") expect(await exactHederaExecutor.bound(presented)).toEqual({ refused: true, code: row.expect });
+    });
+  }
+
+  // read-status rule 7: reference takes the agreement the payment follows from the option it is given, the seller's, and H
+  // from the payment's echoed extension, where the agreement is its own transaction.
+  const agreeing = (member: object | null): PaymentRequirements => (member === null ? OX : ({ ...OX, extra: { ...OX.extra, legalContextAgreement: member } } as PaymentRequirements));
+  it("agreement: reference gives the agreement the option states", async () => {
+    const payment = (await built()).complete(X.fixed.payload);
+    if ("refused" in payment) throw new Error(payment.code);
+    for (const row of rowsOf(X.agreement.stated as { agreement: object; expect: object }[], "x402-exact-hedera-transfer-executor.json agreement.stated", { exact: 2 })) {
+      const option = agreeing(row.agreement);
+      const ref = await exactHederaExecutor.reference({ ...payment, accepted: option }, option);
+      expect(ref).toMatchObject(refOf({}, row.expect));
+      expect("h" in ref).toBe("h" in row.expect);
+      expect(exactHederaExecutor.unplaced(option)).toEqual(OX);
+    }
+  });
+  type AgreementRow = { case: string; accepted: object | null; option?: object | null; expect: string };
+  for (const row of rowsOf(X.agreement.refused as AgreementRow[], "x402-exact-hedera-transfer-executor.json agreement.refused", { exact: 4 })) {
+    it(`agreement: reference refuses: ${row.case}`, async () => {
+      const payment = (await built()).complete(X.fixed.payload);
+      if ("refused" in payment) throw new Error(payment.code);
+      const option = agreeing(row.option === undefined ? X.agreement.stated[0].agreement : row.option);
+      expect(await exactHederaExecutor.reference({ ...payment, accepted: agreeing(row.accepted) }, option)).toEqual({ refused: true, code: row.expect });
     });
   }
 

@@ -24,7 +24,7 @@ import {
 } from "../src/mpp.js";
 import { decodeSvmTx, openOf, sessionProof, solanaVoucher, type SvmReader } from "../src/svm.js";
 import { decodeBlob, xrplChannelId, xrplClaim, type XrplReader } from "../src/xrpl.js";
-import { challengeStating } from "./fixtures/xrpl-position.js";
+import { challengeFollowing, challengeStating } from "./fixtures/xrpl-position.js";
 import { landed as landedFixture, xrplReader } from "./fixtures/xrpl-reader.js";
 import { counting } from "./fixtures/counting-reader.js";
 import { resigned } from "./fixtures/xrpl-resign.js";
@@ -476,6 +476,22 @@ describe("mpp/session/xrpl", () => {
     }
   });
 
+  // agreement: the agreement the stock session follows, which reference reads from the challenge given, after it holds the
+  // echoed challenge to it.
+  it("agreement: the XRPL stock session's reference gives the agreement the challenge states, and refuses one that states another", async () => {
+    const voucher = V.XS6.presented as MppCredential<MppChallenge>;
+    const under = (opaque: string) => ({ ...voucher, challenge: { ...voucher.challenge, opaque } }) as MppCredential;
+    const given = (opaque: string): MppChallenge => ({ ...voucher.challenge, opaque });
+    for (const row of rowsOf<{ opaque: string; expect: unknown }>(V.agreement.stated, "mpp-session-hedera-solana-xrpl.json agreement.stated", { exact: 2 })) {
+      expect(await sessionXrplStock.reference(under(row.opaque), given(row.opaque))).toEqual(row.expect);
+      expect(sessionXrplStock.unplaced(given(row.opaque))).toEqual(voucher.challenge);
+    }
+    type Row = { case: string; echoed: string; option?: string; expect: string };
+    for (const row of rowsOf<Row>(V.agreement.refused, "mpp-session-hedera-solana-xrpl.json agreement.refused", { exact: 4 })) {
+      expect(await sessionXrplStock.reference(under(row.echoed), given(row.option ?? V.agreement.stated[0].opaque)), row.case).toEqual(refused(row.expect));
+    }
+  });
+
   it("XS6: a stock client's voucher binds nothing, names its channel and its source's payer, and an open is refused", async () => {
     const presented = V.XS6.presented as MppCredential<MppChallenge>;
     expect(await sessionXrplStock.bound(presented)).toEqual(refused(V.XS6.expectBound));
@@ -548,29 +564,35 @@ describe("mpp/session/xrpl", () => {
   // it does not show in the payer's account_tx. Only the row's opener answers account_tx, so a read of another account's
   // finds nothing.
   it("XS8: the stock session's channel, read by its create along the channel's thread, or in the payer's account_tx", async () => {
-    type Row = { case: string; channel: string; entry: Record<string, string> | null; opener: string; creates: { blob: string; ledgerIndex: number }[]; complete?: string; expect: unknown };
-    // XS6's voucher under its challenge stating XS8's issue ledger, 950, as its position at issue.
+    type Landed = { blob: string; ledgerIndex: number; index?: number };
+    type Row = { case: string; channel: string; entry: Record<string, string> | null; opener: string; creates: Landed[]; agreement?: object | null; agreed?: Landed; complete?: string; expect: unknown };
     const given = V.XS6.presented as MppCredential<MppChallenge>;
-    const voucher = { ...given, challenge: challengeStating(given.challenge, V.XS8.position) };
     const blobOf = (name: string): string => (name === "XS2" ? V.XS2.blob : V.XS8.blobs[name]);
     const hashOf = (blob: string) =>
       createHash("sha512").update(Buffer.from(`54584E00${blob}`, "hex")).digest().subarray(0, 32).toString("hex").toUpperCase();
-    for (const row of rowsOf<Row>(V.XS8.rows, "XS8 rows", { exact: 8 })) {
+    const landedOf = (c: Landed) => ({
+      hash: hashOf(blobOf(c.blob)),
+      validated: true,
+      ledgerIndex: c.ledgerIndex,
+      ...(c.index === undefined ? {} : { index: c.index }),
+      result: "tesSUCCESS",
+      blob: blobOf(c.blob),
+    });
+    for (const row of rowsOf<Row>(V.XS8.rows, "XS8 rows", { exact: 17 })) {
+      // XS6's voucher under its challenge stating XS8's issue ledger, 950, as its position at issue, and the agreement the
+      // session follows.
+      const issued = challengeStating(given.challenge, V.XS8.position);
+      const voucher = { ...given, challenge: row.agreement === null ? issued : challengeFollowing(issued, row.agreement ?? V.XS8.agreement) };
       const presented = { ...voucher, payload: { ...voucher.payload, channelId: row.channel } } as MppCredential;
       const ref = await sessionXrplStock.reference(presented, voucher.challenge);
       if ("refused" in ref) throw new Error(ref.code);
-      const creates = row.creates.map((c) => ({
-        hash: hashOf(blobOf(c.blob)),
-        validated: true,
-        ledgerIndex: c.ledgerIndex,
-        result: "tesSUCCESS",
-        blob: blobOf(c.blob),
-        createdChannels: [row.channel],
-      }));
+      const creates = row.creates.map((c) => ({ ...landedOf(c), createdChannels: [row.channel] }));
+      const held = row.agreed === undefined ? creates : [...creates, landedOf(row.agreed)];
       const r = xrplReader({
         ...(row.complete === undefined ? {} : { server: async () => ({ validated: 1000, completeLedgers: row.complete! }) }),
-        // As rippled answers `tx` by hash: the create, or, for one it does not hold, not found with no range searched.
-        tx: async (h) => creates.find((c) => c.hash === h) ?? { notFound: true, searchedAll: false },
+        // As rippled answers `tx` by hash: the create, the agreement's, or, for one it does not hold, not found with no
+        // range searched.
+        tx: async (h) => held.find((c) => c.hash === h) ?? { notFound: true, searchedAll: false },
         // As rippled serves account_tx: only the transactions in the ledgers asked.
         accountTx: async (a, range) => ({
           transactions: a === row.opener ? creates.filter((c) => c.ledgerIndex >= range.min && c.ledgerIndex <= range.max) : [],

@@ -14,6 +14,8 @@ import { blockEndingAt, NO_WALK } from "./hedera-blocks.js";
 const X = JSON.parse(readFileSync(new URL("../vectors/x402-exact-hedera-transfer-executor.json", import.meta.url), "utf8"));
 const REF = X.status.reference as { transaction: string };
 const ENTRIES = X.status.rows[0].entries as MirrorEntry[];
+/** The transfer carrying H, before the named transaction, that the reference states as its agreement. */
+const AGREED = X.status.mirror.agreed as { id: string; entries: MirrorEntry[] };
 const ASKED = { act: "payment", finality: "consensus" } as const;
 /** The named id's valid start, 1755500000, plus 180 seconds, plus 100 seconds. */
 const LATEST = "1755500280.000000000";
@@ -28,7 +30,7 @@ function mirror(byId: MirrorEntry[] | null) {
     network: "hedera:testnet",
     transactions: async (id) => {
       asked.push(`id ${id}`);
-      return byId;
+      return id === AGREED.id ? AGREED.entries : byId;
     },
     newestBlock: async () => blockEndingAt(LATEST, 101),
     ...NO_WALK,
@@ -46,7 +48,7 @@ function mirror(byId: MirrorEntry[] | null) {
 it("the mirror holding the record: the named transaction settles", async () => {
   const m = mirror(ENTRIES);
   expect(await executorStatus(REF as never, m.reader, ASKED as never)).toMatchObject({ state: "settled", transaction: REF.transaction });
-  expect(m.asked).toEqual([`id ${REF.transaction}`]);
+  expect(m.asked).toEqual([`id ${REF.transaction}`, `id ${AGREED.id}`]);
 });
 
 // Where the reference states no position at issue the read states no absence it does not prove: `absence-unproven`

@@ -119,8 +119,15 @@ function atIssueOf(p: { number: string; hash: string }): NonNullable<AptosRef["p
   return { number: BigInt(p.number), hash: p.hash as `0x${string}` };
 }
 
+/** An agreement in the vector file's spelling, as a reference carries it. */
+type StatedAgreement = { transaction: string } | { position: { number: string; hash: string } };
+function agreedOf(a: StatedAgreement): NonNullable<AptosRef["agreement"]> {
+  return "position" in a ? { position: atIssueOf(a.position) } : a;
+}
+
+/** A row's reference, its agreement the file's, `V4.agreement`, where the row gives none, and none where it gives null. */
 function refOf(v: Record<string, string>): AptosRef {
-  const position = (v as Record<string, unknown>)["position"] as { number: string; hash: string } | undefined;
+  const { position, agreement = V.V4.agreement } = v as unknown as { position?: { number: string; hash: string }; agreement?: StatedAgreement | null };
   return {
     network: v["network"] as AptosRef["network"],
     sender: v["sender"] as `0x${string}`,
@@ -132,6 +139,7 @@ function refOf(v: Record<string, string>): AptosRef {
     ...(v["gasUnitPrice"] !== undefined ? { gasUnitPrice: v["gasUnitPrice"] } : {}),
     payee: v["payee"]!,
     ...(position !== undefined ? { position: atIssueOf(position) } : {}),
+    ...(agreement !== null ? { agreement: agreedOf(agreement) } : {}),
   };
 }
 
@@ -151,6 +159,8 @@ type Row = {
   bySequence?: unknown;
   account?: { sequenceNumber: string; ledgerVersion: string; timestampUsecs: string; oldestVersion: string };
   readerError?: boolean;
+  /** The block that holds the version the agreement settled by, `V4.block` where the row gives none. */
+  block?: { hash: string; lastVersion: string } | null;
 };
 
 /** A scripted reader; `asked` holds the hash and the sender each lookup was given. */
@@ -190,6 +200,11 @@ function reader(row: Row, network = "aptos:1", chainId = 1): AptosReader & { cal
         timestampUsecs: BigInt(a.timestampUsecs),
         oldestVersion: BigInt(a.oldestVersion),
       };
+    },
+    async block() {
+      r.calls++;
+      const b = row.block === undefined ? V.V4.block : row.block;
+      return b === null ? null : { hash: b.hash as `0x${string}`, lastVersion: BigInt(b.lastVersion) };
     },
   };
   return r;
@@ -292,6 +307,20 @@ describe("V2 · reference from the wire", () => {
       });
     }
   });
+  // read-status rule 7: and so the agreement the payment follows.
+  describe("the agreement the payment follows", () => {
+    const stating = (a?: object): PaymentRequirements => (a === undefined ? O : ({ ...O, extra: { ...O.extra, legalContextAgreement: a } } as PaymentRequirements));
+    type Row = { case: string; option?: object; accepted?: object; expect: { agreement?: StatedAgreement } };
+    for (const row of rowsOf(V.agreement.rows as Row[], "x402-exact-aptos.json agreement.rows", { exact: 6 })) {
+      it(row.case, async () => {
+        const option = stating(row.option);
+        const got = await exactAptos.reference(payment(signedWire(raw()), undefined, stating(row.accepted)), option);
+        const want = row.expect.agreement === undefined ? row.expect : { ...V.V2.expectReference, agreement: agreedOf(row.expect.agreement) };
+        expect(got).toEqual(want);
+        if (row.expect.agreement !== undefined) expect(exactAptos.unplaced(option)).toEqual(O);
+      });
+    }
+  });
   it("a transaction over 64 KiB, and one cut short", () => {
     expect(decodeAptosTx(Buffer.alloc(64 * 1024 + 1).toString("base64"))).toEqual({ refused: true, code: "aptos/tx-too-large" });
     const cut = Buffer.from(raw().bcsToBytes()).subarray(0, 100).toString("base64");
@@ -312,7 +341,7 @@ describe("V4 · status", () => {
     it(row.case, async () => {
       const r = reader(row);
       expect(plain(await exactAptos.status(refOf(row.ref), r, queryOf(row.query)))).toEqual(row.expect);
-      expect(r.calls).toBeLessThanOrEqual(4);
+      expect(r.calls).toBeLessThanOrEqual(5);
     });
   }
   it("a retry with another expiry has the same idDigest, and its commit settles only its own row", async () => {
@@ -330,11 +359,12 @@ describe("V4 · status", () => {
     expect(first).toEqual(V.V2.expectReference);
     expect(second).toEqual({ ...V.V2.expectReference, expiresAt: committed.expiration_timestamp_secs });
     const at: Row = { ledgerUsecs: retry.ledgerUsecs, ledgerVersion: retry.ledgerVersion, bySequence: committed };
-    expect(plain(await exactAptos.status(first, reader(at), paymentAct))).toEqual(retry.expect);
-    const named = { ...first, transaction: committed.hash as `0x${string}` };
+    const agreement = agreedOf(V.V4.agreement);
+    expect(plain(await exactAptos.status({ ...first, agreement }, reader(at), paymentAct))).toEqual(retry.expect);
+    const named = { ...first, agreement, transaction: committed.hash as `0x${string}` };
     expect(plain(await exactAptos.status(named, reader({ ...at, byHash: committed }), paymentAct))).toEqual(retry.expect);
     // The second reference holds the signed gas members, which the trimmed REST answer does not show.
-    expect(plain(await exactAptos.status(second, reader(at), paymentAct))).toEqual({ ...retry.expect, presented: "unshown" });
+    expect(plain(await exactAptos.status({ ...second, agreement }, reader(at), paymentAct))).toEqual({ ...retry.expect, presented: "unshown" });
   });
   // A load-balanced REST endpoint can answer `GET /v1` from a node behind the one that answered the lookup, its
   // `ledger_version` below the version of the transaction the lookup gave. A failed answer's `through` is the head the
@@ -445,24 +475,28 @@ describe("V4 · status", () => {
 
 // read-status rule 4: the read starts from the position at issue the reference states, which reference takes from the
 // option the payment answers, and from nowhere else. A caller that still writes `after` into its query changes nothing.
-// The reader is V4's row of the real answer read after its own version; the positions' hashes are the vector's rule.
+// Neither it nor the position places the payment, which the agreement the reference states alone does (rule 7). The reader
+// is V4's row of the real answer whose agreement settled in its own block; the positions' hashes are the vector's rule.
 describe("the read takes its start from the reference, never from the query", () => {
-  const row = V.V4.status.find((r: { case: string }) => r.case.startsWith("the real answer by hash, asked about after its own version"));
+  const row = V.V4.status.find((r: { case: string }) => r.case.startsWith("the real answer by hash, its agreement settled by version 7351075180"));
   const settled = V.V4.status[0];
-  const { position: _stated, ...bare } = row.ref;
+  const { agreement: _agreed, ...bare } = row.ref;
   const at = (n: string) => ({ number: BigInt(n), hash: `0x${createHash("sha256").update(`aptos ${n}`).digest("hex")}` as `0x${string}` });
   const asked = (after: bigint) => ({ act: "payment" as const, finality: "committed" as const, after });
 
   it("a query whose after is the transaction's own version, beside a reference stating an earlier one: settled", async () => {
     const ref = { ...refOf(bare), position: at("7351070000") };
-    expect(plain(await exactAptos.status(ref, reader(row), asked(7351075186n)))).toEqual(settled.expect);
+    expect(plain(await exactAptos.status(ref, reader(settled), asked(7351075186n)))).toEqual(settled.expect);
   });
   it("a query whose after is above the ledger's latest version, beside a reference stating none: the read with no position", async () => {
-    expect(plain(await exactAptos.status(refOf(bare), reader(row), asked(7351090000n)))).toEqual(settled.expect);
+    expect(plain(await exactAptos.status(refOf(bare), reader(settled), asked(7351090000n)))).toEqual(settled.expect);
   });
-  it("a query whose after is an earlier version, beside a reference stating the transaction's own: before-position", async () => {
+  it("a query whose after is an earlier version, beside a reference whose agreement settled in the transaction's own block: before-position", async () => {
+    expect(plain(await exactAptos.status(refOf(row.ref), reader(row), asked(7351070000n)))).toEqual(row.expect);
+  });
+  it("a query whose after is an earlier version, beside a reference stating a position at issue at the transaction's own: the position places nothing, settled", async () => {
     const ref = { ...refOf(bare), position: at("7351075186") };
-    expect(plain(await exactAptos.status(ref, reader(row), asked(7351070000n)))).toEqual(row.expect);
+    expect(plain(await exactAptos.status(ref, reader(settled), asked(7351070000n)))).toEqual(settled.expect);
   });
 });
 

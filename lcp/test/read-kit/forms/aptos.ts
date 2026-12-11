@@ -6,7 +6,9 @@
 // position states version 0, and one whose read has no position (`start` `none`) states none.
 // The ledger's latest version, and the version each account answer is read at, is the head the case's read reached
 // (`through`), else the highest position the case names, so that a case whose position is above the final head the
-// reader serves runs through a node that has not reached it. The form skips exactly the cases the profile's rule 13
+// reader serves runs through a node that has not reached it. An agreement the case states is the reference's: the case's
+// position for it, the last version of its block, which the node names under the hash stated or another; or an Aptos
+// transaction, which the read never shows. The form skips exactly the cases the profile's rule 13
 // declares.
 import { readFileSync } from "node:fs";
 import { exactAptos, type AptosCommitted, type AptosReader, type AptosRef } from "../../../src/aptos.js";
@@ -20,6 +22,9 @@ const { transaction: _hint, ...REF } = V.V4.status[0].ref as AptosRef;
 const ENTRY = "the profile x402-exact-aptos.md, rule 13: declared inapplicable to the read kit";
 /** The hash the reference's position states: any in Aptos's spelling, `0x` and 64 hex digits, since no read holds it to the ledger yet. */
 const HASH = `0x${"b1".repeat(32)}` as const;
+/** The hash of the block the case's agreement settled by, and an Aptos transaction stated as one. */
+const AGREED_HASH = `0x${"b2".repeat(32)}` as const;
+const AGREED_TX = `0x${"a1".repeat(32)}`;
 
 export const DECLARED: readonly Inapplicable[] = [
   ...answering("below-mark", `${ENTRY} (below-mark: one mark, a committed transaction is final)`),
@@ -35,6 +40,13 @@ export const STATED: readonly Inapplicable[] = [
     "at coverage none, with no position given, a lookup that does not find the transaction",
     "the profile x402-exact-aptos.md, rule 13 (a lookup that finds nothing at the number is followed by the read of the account's sequence number, with or without a position, so the read always holds the single-use value)",
   ),
+  ...opening("at coverage none, the agreement's own transaction below the final mark", `${ENTRY} (below-mark: one mark, a committed transaction is final)`),
+  // The cases an agreement's own transaction decides; those that leave it unshown run.
+  ...[
+    "at coverage none, the agreement's own transaction, the transaction the reference names",
+    "at coverage none, the agreement's own transaction in the block of the transaction the reference names, before it",
+    "at coverage none, the agreement's own transaction in the block of the transaction the reference names, after it",
+  ].flatMap((words) => opening(words, "the profile x402-exact-aptos.md, rule 13 (no pairing carries H in a transaction an Aptos payer signs, so the read shows no agreement stated as one)")),
 ];
 
 /** The case's transaction as a committed answer: the real one under the case's hash, version and result. */
@@ -69,8 +81,13 @@ async function run(c: ReadCase, act: Act): Promise<CaseAnswer> {
       const n = BigInt(REF.sequenceNumber) + (f.value?.consumed === true ? 1n : 0n);
       return { sequenceNumber: n, ledgerVersion: head, timestampUsecs: lapsed ? expiry : expiry - 1_000_000n, oldestVersion: floor };
     },
+    async block(version) {
+      return { hash: c.agreement?.hash === "other" ? HASH : AGREED_HASH, lastVersion: version };
+    },
   };
-  const ref: AptosRef = f.start === "none" ? REF : { ...REF, position: { number: after, hash: HASH } };
+  const stated = c.agreement;
+  const agreement: AptosRef["agreement"] = stated === undefined ? undefined : stated.transaction !== undefined ? { transaction: AGREED_TX } : { position: { number: BigInt(stated.at!), hash: AGREED_HASH } };
+  const ref: AptosRef = { ...REF, ...(f.start === "none" ? {} : { position: { number: after, hash: HASH } }), ...(agreement === undefined ? {} : { agreement }) };
   const a = await exactAptos.status(ref, reader, { act, finality: "committed" as const });
   const out: Record<string, unknown> = { ...a, foreign: a.foreign.map((x) => ({ ...x, transaction: names.get(x.transaction) ?? x.transaction })) };
   if ("transaction" in a && a.transaction !== undefined) out["transaction"] = names.get(a.transaction) ?? a.transaction;

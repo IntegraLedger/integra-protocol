@@ -526,5 +526,72 @@
     }
    }
   ]
+ },
+ "agreement": {
+  "about": "The agreement a stock session follows, as its challenge states it in its opaque's legalContextAgreement (read-status rule 7; the session profile's clause 2): one string holding the JSON text of the agreement's transaction signature in base58, or of the finalized slot it settled by, a decimal string, and that slot's blockhash. Each row names the agreement of agreements written into the challenge reference is given (option) and the one its credential echoes (echoed), none where it names none, and the agreement reference gives, its slot a bigint, or the code it refuses with. The signature and the blockhash are constructed.",
+  "agreements": {
+   "transaction": {
+    "transaction": "6pc4LiB8KHAPvbUbkozrTcPL5zXspYBdATv5raNDyVbhiKjrKokLb9o111kxTD5KkPVd7UBSCcFcnWFkrJ82Hu6"
+   },
+   "position": {
+    "position": {
+     "number": "399999990",
+     "hash": "8LJkE7phj7pgN9ZAbKib8DjD3JdJz2vxTUYxiXLPp9p9"
+    }
+   },
+   "malformed": {
+    "transaction": "6pc4LiB8KHAPvbUbkozrTcPL5zXspYBdATv5raND"
+   }
+  },
+  "rows": [
+   {
+    "case": "the challenge states the agreement's transaction: reference gives it",
+    "option": "transaction",
+    "echoed": "transaction",
+    "expect": "transaction"
+   },
+   {
+    "case": "the challenge states the slot the agreement settled by: reference gives it",
+    "option": "position",
+    "echoed": "position",
+    "expect": "position"
+   },
+   {
+    "case": "the echoed challenge states another agreement: refused",
+    "option": "transaction",
+    "echoed": "position",
+    "expect": {
+     "refused": true,
+     "code": "mpp/challenge-not-option"
+    }
+   },
+   {
+    "case": "the echoed challenge states no agreement where the challenge states one: refused",
+    "option": "transaction",
+    "echoed": null,
+    "expect": {
+     "refused": true,
+     "code": "mpp/challenge-not-option"
+    }
+   },
+   {
+    "case": "the echoed challenge states an agreement where the challenge states none: refused",
+    "option": null,
+    "echoed": "transaction",
+    "expect": {
+     "refused": true,
+     "code": "mpp/challenge-not-option"
+    }
+   },
+   {
+    "case": "the challenge states no signature of 64 bytes: refused",
+    "option": "malformed",
+    "echoed": "malformed",
+    "expect": {
+     "refused": true,
+     "code": "mpp/agreement-malformed"
+    }
+   }
+  ]
  }
 }

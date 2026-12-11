@@ -335,6 +335,57 @@
    }
   ]
  },
+ "HS9": {
+  "about": "The agreement a Hedera stock session follows, as its challenge states it in its opaque's legalContextAgreement (read-status rule 7; mpp-session-hedera-solana-xrpl.md, clause 1): one string holding the JSON text of the agreement's transaction id in the Mirror Node's form, or of the relay's block it settled by, its number as a decimal string and its hash. Each row gives the member of the challenge reference is given, SS1's as placed, its opaque in its RFC 8785 form, and the one its credential echoes, none where the row gives none, and what reference gives, the agreement and, where it names a transaction, H, which the challenge's id carries, or the code it refuses with.",
+  "rows": [
+   {
+    "case": "the challenge states the agreement's transaction: reference gives it, and H",
+    "member": "{\"transaction\":\"0.0.5005-1790000000-000000000\"}",
+    "echoed": "{\"transaction\":\"0.0.5005-1790000000-000000000\"}",
+    "expect": {
+     "agreement": {
+      "transaction": "0.0.5005-1790000000-000000000"
+     },
+     "h": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    }
+   },
+   {
+    "case": "the challenge states the block the agreement settled by: reference gives it, its number a bigint",
+    "member": "{\"position\":{\"number\":\"40845000\",\"hash\":\"0xabababababababababababababababababababababababababababababababab\"}}",
+    "echoed": "{\"position\":{\"number\":\"40845000\",\"hash\":\"0xabababababababababababababababababababababababababababababababab\"}}",
+    "expect": {
+     "agreement": {
+      "position": {
+       "number": "40845000",
+       "hash": "0xabababababababababababababababababababababababababababababababab"
+      }
+     }
+    }
+   },
+   {
+    "case": "the echoed challenge states another agreement: mpp/challenge-not-option",
+    "member": "{\"transaction\":\"0.0.5005-1790000000-000000000\"}",
+    "echoed": "{\"position\":{\"number\":\"40845000\",\"hash\":\"0xabababababababababababababababababababababababababababababababab\"}}",
+    "expect": "mpp/challenge-not-option"
+   },
+   {
+    "case": "the echoed challenge states no agreement where the challenge states one: mpp/challenge-not-option",
+    "member": "{\"transaction\":\"0.0.5005-1790000000-000000000\"}",
+    "expect": "mpp/challenge-not-option"
+   },
+   {
+    "case": "the echoed challenge states an agreement where the challenge states none: mpp/challenge-not-option",
+    "echoed": "{\"transaction\":\"0.0.5005-1790000000-000000000\"}",
+    "expect": "mpp/challenge-not-option"
+   },
+   {
+    "case": "the challenge states a transaction id in the SDK's form: mpp/agreement-malformed",
+    "member": "{\"transaction\":\"0.0.5005@1790000000.000000000\"}",
+    "echoed": "{\"transaction\":\"0.0.5005@1790000000.000000000\"}",
+    "expect": "mpp/agreement-malformed"
+   }
+  ]
+ },
  "SV1": {
   "case": "The salt of SV2's open: H's first 8 bytes read as a little-endian u64, so the salt's encoded bytes in the open instruction's data are exactly H's first 8 bytes. The draft leaves the salt to the client, a u64 written little-endian after the instruction discriminator (draft-solana-session-00 L447 and L455-459 at tempoxyz/mpp-specs 08e7dd87). expectSalt and expectSaltHex are computed with @solana/kit 8.4.0's getU64Decoder of H's first 8 bytes, Python 3.12.3's int.from_bytes(H[:8], \"little\") agreeing by hand; plants.solana.expectSaltH2 is the same of H2.",
   "expectSalt": "16919744041952114874",
@@ -811,6 +862,72 @@
    }
   ]
  },
+ "agreement": {
+  "about": "The agreement an XRPL stock session follows, as its challenge states it in its opaque's legalContextAgreement (read-status rule 7; the session profile's XRPL clause): one string holding the JSON text of the agreement's transaction hash, 64 hex digits in upper case, or of the validated ledger it settled by, its index as a decimal string and its ledger_hash. reference of XS6's voucher echoing its challenge with each stated row's opaque, beside that challenge, gives the row's expect: XS6's expectRef with the agreement and, where it names a transaction, H, which the challenge's id carries. Each refused row presents the same voucher echoing its challenge with the row's echoed opaque, beside its challenge with the row's option opaque, the first stated where the row gives none: an echoed challenge that is not the challenge given, mpp/challenge-not-option; a member out of its form (legal-context-agreement.json), mpp/agreement-malformed. Each opaque is base64url (RFC 4648 section 5, no padding) of the RFC 8785 form of XS6's opaque's members and the row's legalContextAgreement, written with Python 3 json and base64.",
+  "stated": [
+   {
+    "agreement": {
+     "transaction": "AA8394AA2A970CAA5765615E214A167D1D7CC85C7BE8642F15D70F063D7628BC"
+    },
+    "opaque": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dEFncmVlbWVudCI6IntcInRyYW5zYWN0aW9uXCI6XCJBQTgzOTRBQTJBOTcwQ0FBNTc2NTYxNUUyMTRBMTY3RDFEN0NDODVDN0JFODY0MkYxNUQ3MEYwNjNENzYyOEJDXCJ9IiwibGVnYWxDb250ZXh0VXJsIjoiaHR0cHM6Ly9hdHIuc2VsbGVyLmV4YW1wbGUvN2M4YWNmYTItZjgwMC00MTkyLTg5ZTktMWNlZjk4MzMxODBmIn0",
+    "expect": {
+     "network": "xrpl:1",
+     "channel": "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167",
+     "payer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "payee": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+     "agreement": {
+      "transaction": "AA8394AA2A970CAA5765615E214A167D1D7CC85C7BE8642F15D70F063D7628BC"
+     },
+     "h": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    }
+   },
+   {
+    "agreement": {
+     "position": {
+      "number": "950",
+      "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
+     }
+    },
+    "opaque": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dEFncmVlbWVudCI6IntcInBvc2l0aW9uXCI6e1wibnVtYmVyXCI6XCI5NTBcIixcImhhc2hcIjpcIjA4RUMzNUMyQjYzMDI5RTBCQzNCRjQ4NUVCRTYyRDk2RDJERkRGM0RFOTE3RUVDQUU5NTkwNkU3RjhEQzNFOTdcIn19IiwibGVnYWxDb250ZXh0VXJsIjoiaHR0cHM6Ly9hdHIuc2VsbGVyLmV4YW1wbGUvN2M4YWNmYTItZjgwMC00MTkyLTg5ZTktMWNlZjk4MzMxODBmIn0",
+    "expect": {
+     "network": "xrpl:1",
+     "channel": "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167",
+     "payer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "payee": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+     "agreement": {
+      "position": {
+       "number": 950,
+       "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
+      }
+     }
+    }
+   }
+  ],
+  "refused": [
+   {
+    "case": "the echoed challenge states another agreement than the challenge given",
+    "echoed": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dEFncmVlbWVudCI6IntcInBvc2l0aW9uXCI6e1wibnVtYmVyXCI6XCI5NTBcIixcImhhc2hcIjpcIjA4RUMzNUMyQjYzMDI5RTBCQzNCRjQ4NUVCRTYyRDk2RDJERkRGM0RFOTE3RUVDQUU5NTkwNkU3RjhEQzNFOTdcIn19IiwibGVnYWxDb250ZXh0VXJsIjoiaHR0cHM6Ly9hdHIuc2VsbGVyLmV4YW1wbGUvN2M4YWNmYTItZjgwMC00MTkyLTg5ZTktMWNlZjk4MzMxODBmIn0",
+    "expect": "mpp/challenge-not-option"
+   },
+   {
+    "case": "the echoed challenge states no agreement where the challenge given states one",
+    "echoed": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFVybCI6Imh0dHBzOi8vYXRyLnNlbGxlci5leGFtcGxlLzdjOGFjZmEyLWY4MDAtNDE5Mi04OWU5LTFjZWY5ODMzMTgwZiJ9",
+    "expect": "mpp/challenge-not-option"
+   },
+   {
+    "case": "the echoed challenge states an agreement where the challenge given states none",
+    "echoed": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dEFncmVlbWVudCI6IntcInRyYW5zYWN0aW9uXCI6XCJBQTgzOTRBQTJBOTcwQ0FBNTc2NTYxNUUyMTRBMTY3RDFEN0NDODVDN0JFODY0MkYxNUQ3MEYwNjNENzYyOEJDXCJ9IiwibGVnYWxDb250ZXh0VXJsIjoiaHR0cHM6Ly9hdHIuc2VsbGVyLmV4YW1wbGUvN2M4YWNmYTItZjgwMC00MTkyLTg5ZTktMWNlZjk4MzMxODBmIn0",
+    "option": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFVybCI6Imh0dHBzOi8vYXRyLnNlbGxlci5leGFtcGxlLzdjOGFjZmEyLWY4MDAtNDE5Mi04OWU5LTFjZWY5ODMzMTgwZiJ9",
+    "expect": "mpp/challenge-not-option"
+   },
+   {
+    "case": "the challenge given and the echoed challenge state a transaction hash in lower case",
+    "echoed": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dEFncmVlbWVudCI6IntcInRyYW5zYWN0aW9uXCI6XCJhYTgzOTRhYTJhOTcwY2FhNTc2NTYxNWUyMTRhMTY3ZDFkN2NjODVjN2JlODY0MmYxNWQ3MGYwNjNkNzYyOGJjXCJ9IiwibGVnYWxDb250ZXh0VXJsIjoiaHR0cHM6Ly9hdHIuc2VsbGVyLmV4YW1wbGUvN2M4YWNmYTItZjgwMC00MTkyLTg5ZTktMWNlZjk4MzMxODBmIn0",
+    "option": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dEFncmVlbWVudCI6IntcInRyYW5zYWN0aW9uXCI6XCJhYTgzOTRhYTJhOTcwY2FhNTc2NTYxNWUyMTRhMTY3ZDFkN2NjODVjN2JlODY0MmYxNWQ3MGYwNjNkNzYyOGJjXCJ9IiwibGVnYWxDb250ZXh0VXJsIjoiaHR0cHM6Ly9hdHIuc2VsbGVyLmV4YW1wbGUvN2M4YWNmYTItZjgwMC00MTkyLTg5ZTktMWNlZjk4MzMxODBmIn0",
+    "expect": "mpp/agreement-malformed"
+   }
+  ]
+ },
  "plants": {
   "hedera": {
    "case": "HS4's real receipt against SS1's placed C_H (H): the channel's salt is another agreement's hash",
@@ -1096,7 +1213,13 @@
  },
  "HS7": {
   "case": "status of mpp/session/hedera/stock, the stock client's opening read by its transaction hash through the relay, its payer and payee resolved through the mirror (mpp-session-hedera-solana-xrpl.md, clause 1)",
-  "about": "Each row gives the reference, the relay's eth_blockNumber answer (head, the newest block it serves, constructed), its eth_getTransactionReceipt answer (null for none) and, for a revert, its eth_getTransactionByHash answer and the mirror's answers: accounts, the account id GET /api/v1/accounts/{address} names for each address (absent for its 404); for a revert, contractResult, the answer of GET /api/v1/contracts/results/{transactionIdOrHash} for the hash, in the ContractResultDetails shape of the Mirror Node REST interface's OpenAPI description (hiero-ledger/hiero-mirror-node 77f437d8, rest/api/v1/openapi.yml:674-699 and :2603-2623: result, status, and nonce, the wrapped transaction's own), constructed, null for its 404; and oldestBlock, the number of its oldest block or archival. Only a transaction executed in the EVM takes the sender nonce it signed, one that failed the node's validations before the EVM leaving it as it was (HIP-844, hiero-ledger/hiero-improvement-proposals 0c4f195b, HIP/hip-844.md:27-29), and INSUFFICIENT_GAS comes both before and in the EVM (:69): a revert is read as executed in the EVM only where result is CONTRACT_REVERT_EXECUTED. HS4's receipt is the live testnet read the file names; every other receipt is constructed, marked so here: HS3's ChannelOpened log, whose channel id HS1 computes with eth-abi and eth-utils, behind the token's Transfer to the escrow, in block 40845556. The account ids are constructed. Positions are block numbers, in decimal; a failed answer states as through the newest block the read reached, the relay's head or the receipt's block where that is higher, and a position above it places no opening. A row whose reference states a position at issue, the bound the opening must come after, gives it as the challenge's opaque states it in legalContextPosition and reference reads it: number, the relay's block number as a decimal string, which the read takes as a bigint, and hash, constructed, as the relay writes a block's hash, 0x and 64 hex digits, which no read checks yet. Each expected answer was written by hand from read-status.md and mpp-session-hedera-solana-xrpl.md, clause 1; the asked act is payment at finalized.",
+  "about": "Each row gives the reference, the relay's eth_blockNumber answer (head, the newest block it serves, constructed), its eth_getTransactionReceipt answer (null for none) and, for a revert, its eth_getTransactionByHash answer and the mirror's answers: accounts, the account id GET /api/v1/accounts/{address} names for each address (absent for its 404); for a revert, contractResult, the answer of GET /api/v1/contracts/results/{transactionIdOrHash} for the hash, in the ContractResultDetails shape of the Mirror Node REST interface's OpenAPI description (hiero-ledger/hiero-mirror-node 77f437d8, rest/api/v1/openapi.yml:674-699 and :2603-2623: result, status, and nonce, the wrapped transaction's own), constructed, null for its 404; and oldestBlock, the number of its oldest block or archival. Only a transaction executed in the EVM takes the sender nonce it signed, one that failed the node's validations before the EVM leaving it as it was (HIP-844, hiero-ledger/hiero-improvement-proposals 0c4f195b, HIP/hip-844.md:27-29), and INSUFFICIENT_GAS comes both before and in the EVM (:69): a revert is read as executed in the EVM only where result is CONTRACT_REVERT_EXECUTED. HS4's receipt is the live testnet read the file names; every other receipt is constructed, marked so here: HS3's ChannelOpened log, whose channel id HS1 computes with eth-abi and eth-utils, behind the token's Transfer to the escrow, in block 40845556. The account ids are constructed. Positions are block numbers, in decimal; a failed answer states as through the newest block the read reached, the relay's head or the receipt's block where that is higher, and the opening is placed against the agreement the session follows, agreement where a row states none of its own, and none where it gives null (read-status rules 7 and 16): the position by which it settled, a block of the relay, whose hash relay.blockHash gives where a row does and the hash agreement states otherwise; or its transaction's id, which reference carries with fixed.H, mirror.agreed being the entries GET /api/v1/transactions/{id} lists for it, null for its 404, and mirror.agreedBlock the number of the block that holds it. A row whose reference states a position at issue, which places no opening, gives it as the challenge's opaque states it in legalContextPosition and reference reads it: number, the relay's block number as a decimal string, which the read takes as a bigint, and hash, constructed, as the relay writes a block's hash, 0x and 64 hex digits, which no read checks yet. Each expected answer was written by hand from read-status.md and mpp-session-hedera-solana-xrpl.md, clause 1; the asked act is payment at finalized.",
+  "agreement": {
+   "position": {
+    "number": "40845000",
+    "hash": "0xabababababababababababababababababababababababababababababababab"
+   }
+  },
   "rows": [
    {
     "case": "the opening's receipt holds one ChannelOpened from the escrow naming the channel, its payer resolving to 0.0.5005 and its payee the challenge's recipient: settled, the deposit what moved, by the log's place among the receipt's logs",
@@ -1702,10 +1825,12 @@
      "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
      "escrow": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
      "channel": "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
-     "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00",
+     "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00"
+    },
+    "agreement": {
      "position": {
       "number": "40845556",
-      "hash": "0x5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+      "hash": "0xabababababababababababababababababababababababababababababababab"
      }
     },
     "relay": {
@@ -1866,10 +1991,12 @@
      "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
      "escrow": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
      "channel": "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
-     "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00",
+     "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00"
+    },
+    "agreement": {
      "position": {
       "number": "40845556",
-      "hash": "0x5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+      "hash": "0xabababababababababababababababababababababababababababababababab"
      }
     },
     "relay": {
@@ -2016,7 +2143,7 @@
     }
    },
    {
-    "case": "the opening's receipt at block 40845556, the position the challenge states 40945556 above the newest block the relay serves, 40845560: a range the relay has not reached, pending, search-incomplete, with range left, never before-position, the receipt placing no opening (read-status rules 16 and 18)",
+    "case": "the opening's receipt at block 40845556, the position at issue the challenge states 40945556 above the newest block the relay serves, 40845560: the position places no opening, and the opening after its agreement is settled",
     "reference": {
      "network": "hedera:testnet",
      "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
@@ -2065,9 +2192,22 @@
      "oldestBlock": "archival"
     },
     "expect": {
-     "state": "pending",
-     "reason": "search-incomplete",
-     "rangeLeft": true,
+     "state": "settled",
+     "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+     "position": "40845556",
+     "finality": "finalized",
+     "moved": [
+      {
+       "asset": "0x0000000000000000000000000000000000001549",
+       "amount": "10000000",
+       "to": "0.0.6006",
+       "beneficiary": "0.0.6006",
+       "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+       "place": 1
+      }
+     ],
+     "signer": "0.0.5005",
+     "presented": "yes",
      "foreign": []
     }
    },
@@ -2099,6 +2239,923 @@
      "rangeLeft": true,
      "foreign": []
     }
+   },
+   {
+    "case": "no agreement stated: the opening found is pending, agreement-unshown, named, with no range left, never settled",
+    "reference": {
+     "network": "hedera:testnet",
+     "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+     "escrow": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
+     "channel": "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
+     "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00"
+    },
+    "agreement": null,
+    "relay": {
+     "head": "40845560",
+     "receipt": {
+      "status": 1,
+      "blockNumber": "40845556",
+      "logs": [
+       {
+        "address": "0x0000000000000000000000000000000000001549",
+        "topics": [
+         "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+         "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "0x0000000000000000000000008aaf6690c2a6397d595f97e224fc19759de6fdae"
+        ],
+        "data": "0x0000000000000000000000000000000000000000000000000000000000989680"
+       },
+       {
+        "address": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
+        "topics": [
+         "0xcd6e60364f8ee4c2b0d62afc07a1fb04fd267ce94693f93f8f85daaa099b5c94",
+         "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
+         "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "0x000000000000000000000000742d35cc6634c0532925a3b844bc9e7595f8fe00"
+        ],
+        "data": "0x00000000000000000000000000000000000000000000000000000000000015490000000000000000000000000000000000000000000000000000000000000000ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad0000000000000000000000000000000000000000000000000000000000989680"
+       }
+      ]
+     }
+    },
+    "mirror": {
+     "accounts": {
+      "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266": "0.0.5005",
+      "0x742d35cc6634c0532925a3b844bc9e7595f8fe00": "0.0.6006"
+     },
+     "oldestBlock": "archival"
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "agreement-unshown",
+     "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+     "position": "40845556",
+     "finality": "finalized",
+     "moved": [
+      {
+       "asset": "0x0000000000000000000000000000000000001549",
+       "amount": "10000000",
+       "to": "0.0.6006",
+       "beneficiary": "0.0.6006",
+       "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+       "place": 1
+      }
+     ],
+     "signer": "0.0.5005",
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
+    "case": "the block the agreement settled by above the newest block the relay serves: agreement-unshown",
+    "reference": {
+     "network": "hedera:testnet",
+     "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+     "escrow": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
+     "channel": "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
+     "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00"
+    },
+    "agreement": {
+     "position": {
+      "number": "40845561",
+      "hash": "0xabababababababababababababababababababababababababababababababab"
+     }
+    },
+    "relay": {
+     "head": "40845560",
+     "receipt": {
+      "status": 1,
+      "blockNumber": "40845556",
+      "logs": [
+       {
+        "address": "0x0000000000000000000000000000000000001549",
+        "topics": [
+         "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+         "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "0x0000000000000000000000008aaf6690c2a6397d595f97e224fc19759de6fdae"
+        ],
+        "data": "0x0000000000000000000000000000000000000000000000000000000000989680"
+       },
+       {
+        "address": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
+        "topics": [
+         "0xcd6e60364f8ee4c2b0d62afc07a1fb04fd267ce94693f93f8f85daaa099b5c94",
+         "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
+         "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "0x000000000000000000000000742d35cc6634c0532925a3b844bc9e7595f8fe00"
+        ],
+        "data": "0x00000000000000000000000000000000000000000000000000000000000015490000000000000000000000000000000000000000000000000000000000000000ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad0000000000000000000000000000000000000000000000000000000000989680"
+       }
+      ]
+     }
+    },
+    "mirror": {
+     "accounts": {
+      "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266": "0.0.5005",
+      "0x742d35cc6634c0532925a3b844bc9e7595f8fe00": "0.0.6006"
+     },
+     "oldestBlock": "archival"
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "agreement-unshown",
+     "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+     "position": "40845556",
+     "finality": "finalized",
+     "moved": [
+      {
+       "asset": "0x0000000000000000000000000000000000001549",
+       "amount": "10000000",
+       "to": "0.0.6006",
+       "beneficiary": "0.0.6006",
+       "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+       "place": 1
+      }
+     ],
+     "signer": "0.0.5005",
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
+    "case": "the relay serves the block the agreement settled by under another hash: unreadable, position-mismatch",
+    "reference": {
+     "network": "hedera:testnet",
+     "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+     "escrow": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
+     "channel": "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
+     "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00"
+    },
+    "agreement": {
+     "position": {
+      "number": "40845000",
+      "hash": "0xabababababababababababababababababababababababababababababababab"
+     }
+    },
+    "relay": {
+     "head": "40845560",
+     "receipt": {
+      "status": 1,
+      "blockNumber": "40845556",
+      "logs": [
+       {
+        "address": "0x0000000000000000000000000000000000001549",
+        "topics": [
+         "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+         "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "0x0000000000000000000000008aaf6690c2a6397d595f97e224fc19759de6fdae"
+        ],
+        "data": "0x0000000000000000000000000000000000000000000000000000000000989680"
+       },
+       {
+        "address": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
+        "topics": [
+         "0xcd6e60364f8ee4c2b0d62afc07a1fb04fd267ce94693f93f8f85daaa099b5c94",
+         "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
+         "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "0x000000000000000000000000742d35cc6634c0532925a3b844bc9e7595f8fe00"
+        ],
+        "data": "0x00000000000000000000000000000000000000000000000000000000000015490000000000000000000000000000000000000000000000000000000000000000ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad0000000000000000000000000000000000000000000000000000000000989680"
+       }
+      ]
+     },
+     "blockHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+    },
+    "mirror": {
+     "accounts": {
+      "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266": "0.0.5005",
+      "0x742d35cc6634c0532925a3b844bc9e7595f8fe00": "0.0.6006"
+     },
+     "oldestBlock": "archival"
+    },
+    "expect": {
+     "state": "unreadable",
+     "reason": "position-mismatch",
+     "foreign": []
+    }
+   },
+   {
+    "case": "the block the agreement settled by stated with the mirror's hash of 48 bytes, whose first 32 the relay gives: settled",
+    "reference": {
+     "network": "hedera:testnet",
+     "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+     "escrow": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
+     "channel": "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
+     "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00"
+    },
+    "agreement": {
+     "position": {
+      "number": "40845000",
+      "hash": "0xabababababababababababababababababababababababababababababababababababababababababababababababab"
+     }
+    },
+    "relay": {
+     "head": "40845560",
+     "receipt": {
+      "status": 1,
+      "blockNumber": "40845556",
+      "logs": [
+       {
+        "address": "0x0000000000000000000000000000000000001549",
+        "topics": [
+         "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+         "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "0x0000000000000000000000008aaf6690c2a6397d595f97e224fc19759de6fdae"
+        ],
+        "data": "0x0000000000000000000000000000000000000000000000000000000000989680"
+       },
+       {
+        "address": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
+        "topics": [
+         "0xcd6e60364f8ee4c2b0d62afc07a1fb04fd267ce94693f93f8f85daaa099b5c94",
+         "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
+         "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "0x000000000000000000000000742d35cc6634c0532925a3b844bc9e7595f8fe00"
+        ],
+        "data": "0x00000000000000000000000000000000000000000000000000000000000015490000000000000000000000000000000000000000000000000000000000000000ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad0000000000000000000000000000000000000000000000000000000000989680"
+       }
+      ]
+     }
+    },
+    "mirror": {
+     "accounts": {
+      "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266": "0.0.5005",
+      "0x742d35cc6634c0532925a3b844bc9e7595f8fe00": "0.0.6006"
+     },
+     "oldestBlock": "archival"
+    },
+    "expect": {
+     "state": "settled",
+     "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+     "position": "40845556",
+     "finality": "finalized",
+     "moved": [
+      {
+       "asset": "0x0000000000000000000000000000000000001549",
+       "amount": "10000000",
+       "to": "0.0.6006",
+       "beneficiary": "0.0.6006",
+       "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+       "place": 1
+      }
+     ],
+     "signer": "0.0.5005",
+     "presented": "yes",
+     "foreign": []
+    }
+   },
+   {
+    "case": "the agreement's own transaction, a transfer of the opener's whose memo is H's LCP string, in an earlier block: settled",
+    "reference": {
+     "network": "hedera:testnet",
+     "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+     "escrow": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
+     "channel": "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
+     "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00"
+    },
+    "agreement": {
+     "transaction": "0.0.5005-1790000000-000000000"
+    },
+    "relay": {
+     "head": "40845560",
+     "receipt": {
+      "status": 1,
+      "blockNumber": "40845556",
+      "logs": [
+       {
+        "address": "0x0000000000000000000000000000000000001549",
+        "topics": [
+         "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+         "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "0x0000000000000000000000008aaf6690c2a6397d595f97e224fc19759de6fdae"
+        ],
+        "data": "0x0000000000000000000000000000000000000000000000000000000000989680"
+       },
+       {
+        "address": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
+        "topics": [
+         "0xcd6e60364f8ee4c2b0d62afc07a1fb04fd267ce94693f93f8f85daaa099b5c94",
+         "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
+         "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "0x000000000000000000000000742d35cc6634c0532925a3b844bc9e7595f8fe00"
+        ],
+        "data": "0x00000000000000000000000000000000000000000000000000000000000015490000000000000000000000000000000000000000000000000000000000000000ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad0000000000000000000000000000000000000000000000000000000000989680"
+       }
+      ]
+     }
+    },
+    "mirror": {
+     "accounts": {
+      "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266": "0.0.5005",
+      "0x742d35cc6634c0532925a3b844bc9e7595f8fe00": "0.0.6006"
+     },
+     "oldestBlock": "archival",
+     "agreed": [
+      {
+       "transaction_id": "0.0.5005-1790000000-000000000",
+       "name": "CRYPTOTRANSFER",
+       "result": "SUCCESS",
+       "nonce": 0,
+       "scheduled": false,
+       "memo_base64": "bGNwOnNoYTI1NjoweGJhNzgxNmJmOGYwMWNmZWE0MTQxNDBkZTVkYWUyMjIzYjAwMzYxYTM5NjE3N2E5Y2I0MTBmZjYxZjIwMDE1YWQ=",
+       "consensus_timestamp": "1790000003.000000001",
+       "charged_tx_fee": 100000,
+       "transfers": [
+        {
+         "account": "0.0.5005",
+         "amount": -100001
+        },
+        {
+         "account": "0.0.3",
+         "amount": 5000
+        },
+        {
+         "account": "0.0.98",
+         "amount": 95000
+        },
+        {
+         "account": "0.0.6006",
+         "amount": 1
+        }
+       ],
+       "node": "0.0.3"
+      }
+     ],
+     "agreedBlock": "40845000"
+    },
+    "expect": {
+     "state": "settled",
+     "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+     "position": "40845556",
+     "finality": "finalized",
+     "moved": [
+      {
+       "asset": "0x0000000000000000000000000000000000001549",
+       "amount": "10000000",
+       "to": "0.0.6006",
+       "beneficiary": "0.0.6006",
+       "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+       "place": 1
+      }
+     ],
+     "signer": "0.0.5005",
+     "presented": "yes",
+     "foreign": []
+    }
+   },
+   {
+    "case": "the agreement's own transaction in a later block than the opening: failed, before-position",
+    "reference": {
+     "network": "hedera:testnet",
+     "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+     "escrow": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
+     "channel": "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
+     "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00"
+    },
+    "agreement": {
+     "transaction": "0.0.5005-1790000000-000000000"
+    },
+    "relay": {
+     "head": "40845560",
+     "receipt": {
+      "status": 1,
+      "blockNumber": "40845556",
+      "logs": [
+       {
+        "address": "0x0000000000000000000000000000000000001549",
+        "topics": [
+         "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+         "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "0x0000000000000000000000008aaf6690c2a6397d595f97e224fc19759de6fdae"
+        ],
+        "data": "0x0000000000000000000000000000000000000000000000000000000000989680"
+       },
+       {
+        "address": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
+        "topics": [
+         "0xcd6e60364f8ee4c2b0d62afc07a1fb04fd267ce94693f93f8f85daaa099b5c94",
+         "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
+         "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "0x000000000000000000000000742d35cc6634c0532925a3b844bc9e7595f8fe00"
+        ],
+        "data": "0x00000000000000000000000000000000000000000000000000000000000015490000000000000000000000000000000000000000000000000000000000000000ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad0000000000000000000000000000000000000000000000000000000000989680"
+       }
+      ]
+     }
+    },
+    "mirror": {
+     "accounts": {
+      "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266": "0.0.5005",
+      "0x742d35cc6634c0532925a3b844bc9e7595f8fe00": "0.0.6006"
+     },
+     "oldestBlock": "archival",
+     "agreed": [
+      {
+       "transaction_id": "0.0.5005-1790000000-000000000",
+       "name": "CRYPTOTRANSFER",
+       "result": "SUCCESS",
+       "nonce": 0,
+       "scheduled": false,
+       "memo_base64": "bGNwOnNoYTI1NjoweGJhNzgxNmJmOGYwMWNmZWE0MTQxNDBkZTVkYWUyMjIzYjAwMzYxYTM5NjE3N2E5Y2I0MTBmZjYxZjIwMDE1YWQ=",
+       "consensus_timestamp": "1790000003.000000001",
+       "charged_tx_fee": 100000,
+       "transfers": [
+        {
+         "account": "0.0.5005",
+         "amount": -100001
+        },
+        {
+         "account": "0.0.3",
+         "amount": 5000
+        },
+        {
+         "account": "0.0.98",
+         "amount": 95000
+        },
+        {
+         "account": "0.0.6006",
+         "amount": 1
+        }
+       ],
+       "node": "0.0.3"
+      }
+     ],
+     "agreedBlock": "40845557"
+    },
+    "expect": {
+     "state": "failed",
+     "reason": "before-position",
+     "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+     "position": "40845556",
+     "finality": "finalized",
+     "moved": [
+      {
+       "asset": "0x0000000000000000000000000000000000001549",
+       "amount": "10000000",
+       "to": "0.0.6006",
+       "beneficiary": "0.0.6006",
+       "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+       "place": 1
+      }
+     ],
+     "signer": "0.0.5005",
+     "through": "40845560",
+     "foreign": []
+    }
+   },
+   {
+    "case": "the agreement's own transaction in the opening's block, which the read does not order there: agreement-unshown",
+    "reference": {
+     "network": "hedera:testnet",
+     "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+     "escrow": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
+     "channel": "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
+     "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00"
+    },
+    "agreement": {
+     "transaction": "0.0.5005-1790000000-000000000"
+    },
+    "relay": {
+     "head": "40845560",
+     "receipt": {
+      "status": 1,
+      "blockNumber": "40845556",
+      "logs": [
+       {
+        "address": "0x0000000000000000000000000000000000001549",
+        "topics": [
+         "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+         "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "0x0000000000000000000000008aaf6690c2a6397d595f97e224fc19759de6fdae"
+        ],
+        "data": "0x0000000000000000000000000000000000000000000000000000000000989680"
+       },
+       {
+        "address": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
+        "topics": [
+         "0xcd6e60364f8ee4c2b0d62afc07a1fb04fd267ce94693f93f8f85daaa099b5c94",
+         "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
+         "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "0x000000000000000000000000742d35cc6634c0532925a3b844bc9e7595f8fe00"
+        ],
+        "data": "0x00000000000000000000000000000000000000000000000000000000000015490000000000000000000000000000000000000000000000000000000000000000ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad0000000000000000000000000000000000000000000000000000000000989680"
+       }
+      ]
+     }
+    },
+    "mirror": {
+     "accounts": {
+      "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266": "0.0.5005",
+      "0x742d35cc6634c0532925a3b844bc9e7595f8fe00": "0.0.6006"
+     },
+     "oldestBlock": "archival",
+     "agreed": [
+      {
+       "transaction_id": "0.0.5005-1790000000-000000000",
+       "name": "CRYPTOTRANSFER",
+       "result": "SUCCESS",
+       "nonce": 0,
+       "scheduled": false,
+       "memo_base64": "bGNwOnNoYTI1NjoweGJhNzgxNmJmOGYwMWNmZWE0MTQxNDBkZTVkYWUyMjIzYjAwMzYxYTM5NjE3N2E5Y2I0MTBmZjYxZjIwMDE1YWQ=",
+       "consensus_timestamp": "1790000003.000000001",
+       "charged_tx_fee": 100000,
+       "transfers": [
+        {
+         "account": "0.0.5005",
+         "amount": -100001
+        },
+        {
+         "account": "0.0.3",
+         "amount": 5000
+        },
+        {
+         "account": "0.0.98",
+         "amount": 95000
+        },
+        {
+         "account": "0.0.6006",
+         "amount": 1
+        }
+       ],
+       "node": "0.0.3"
+      }
+     ],
+     "agreedBlock": "40845556"
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "agreement-unshown",
+     "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+     "position": "40845556",
+     "finality": "finalized",
+     "moved": [
+      {
+       "asset": "0x0000000000000000000000000000000000001549",
+       "amount": "10000000",
+       "to": "0.0.6006",
+       "beneficiary": "0.0.6006",
+       "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+       "place": 1
+      }
+     ],
+     "signer": "0.0.5005",
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
+    "case": "the agreement's own transaction not found, the mirror's 404: agreement-unshown",
+    "reference": {
+     "network": "hedera:testnet",
+     "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+     "escrow": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
+     "channel": "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
+     "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00"
+    },
+    "agreement": {
+     "transaction": "0.0.5005-1790000000-000000000"
+    },
+    "relay": {
+     "head": "40845560",
+     "receipt": {
+      "status": 1,
+      "blockNumber": "40845556",
+      "logs": [
+       {
+        "address": "0x0000000000000000000000000000000000001549",
+        "topics": [
+         "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+         "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "0x0000000000000000000000008aaf6690c2a6397d595f97e224fc19759de6fdae"
+        ],
+        "data": "0x0000000000000000000000000000000000000000000000000000000000989680"
+       },
+       {
+        "address": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
+        "topics": [
+         "0xcd6e60364f8ee4c2b0d62afc07a1fb04fd267ce94693f93f8f85daaa099b5c94",
+         "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
+         "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "0x000000000000000000000000742d35cc6634c0532925a3b844bc9e7595f8fe00"
+        ],
+        "data": "0x00000000000000000000000000000000000000000000000000000000000015490000000000000000000000000000000000000000000000000000000000000000ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad0000000000000000000000000000000000000000000000000000000000989680"
+       }
+      ]
+     }
+    },
+    "mirror": {
+     "accounts": {
+      "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266": "0.0.5005",
+      "0x742d35cc6634c0532925a3b844bc9e7595f8fe00": "0.0.6006"
+     },
+     "oldestBlock": "archival",
+     "agreed": null,
+     "agreedBlock": "40845000"
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "agreement-unshown",
+     "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+     "position": "40845556",
+     "finality": "finalized",
+     "moved": [
+      {
+       "asset": "0x0000000000000000000000000000000000001549",
+       "amount": "10000000",
+       "to": "0.0.6006",
+       "beneficiary": "0.0.6006",
+       "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+       "place": 1
+      }
+     ],
+     "signer": "0.0.5005",
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
+    "case": "the agreement's own transaction whose memo is another sale's hash: agreement-unshown",
+    "reference": {
+     "network": "hedera:testnet",
+     "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+     "escrow": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
+     "channel": "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
+     "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00"
+    },
+    "agreement": {
+     "transaction": "0.0.5005-1790000000-000000000"
+    },
+    "relay": {
+     "head": "40845560",
+     "receipt": {
+      "status": 1,
+      "blockNumber": "40845556",
+      "logs": [
+       {
+        "address": "0x0000000000000000000000000000000000001549",
+        "topics": [
+         "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+         "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "0x0000000000000000000000008aaf6690c2a6397d595f97e224fc19759de6fdae"
+        ],
+        "data": "0x0000000000000000000000000000000000000000000000000000000000989680"
+       },
+       {
+        "address": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
+        "topics": [
+         "0xcd6e60364f8ee4c2b0d62afc07a1fb04fd267ce94693f93f8f85daaa099b5c94",
+         "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
+         "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "0x000000000000000000000000742d35cc6634c0532925a3b844bc9e7595f8fe00"
+        ],
+        "data": "0x00000000000000000000000000000000000000000000000000000000000015490000000000000000000000000000000000000000000000000000000000000000ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad0000000000000000000000000000000000000000000000000000000000989680"
+       }
+      ]
+     }
+    },
+    "mirror": {
+     "accounts": {
+      "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266": "0.0.5005",
+      "0x742d35cc6634c0532925a3b844bc9e7595f8fe00": "0.0.6006"
+     },
+     "oldestBlock": "archival",
+     "agreed": [
+      {
+       "transaction_id": "0.0.5005-1790000000-000000000",
+       "name": "CRYPTOTRANSFER",
+       "result": "SUCCESS",
+       "nonce": 0,
+       "scheduled": false,
+       "memo_base64": "bGNwOnNoYTI1NjoweGE1MmQxNTlmMjYyYjJjNmRkYjcyNGE2MTg0MGJlZmMzNmViMzBjODg4NzdhNDAzMGI2NWNiZTg2Mjk4NDQ5Yzk=",
+       "consensus_timestamp": "1790000003.000000001",
+       "charged_tx_fee": 100000,
+       "transfers": [
+        {
+         "account": "0.0.5005",
+         "amount": -100001
+        },
+        {
+         "account": "0.0.3",
+         "amount": 5000
+        },
+        {
+         "account": "0.0.98",
+         "amount": 95000
+        },
+        {
+         "account": "0.0.6006",
+         "amount": 1
+        }
+       ],
+       "node": "0.0.3"
+      }
+     ],
+     "agreedBlock": "40845000"
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "agreement-unshown",
+     "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+     "position": "40845556",
+     "finality": "finalized",
+     "moved": [
+      {
+       "asset": "0x0000000000000000000000000000000000001549",
+       "amount": "10000000",
+       "to": "0.0.6006",
+       "beneficiary": "0.0.6006",
+       "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+       "place": 1
+      }
+     ],
+     "signer": "0.0.5005",
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
+    "case": "the agreement's own transaction, a transfer of another account's than the one that opened the channel: agreement-unshown",
+    "reference": {
+     "network": "hedera:testnet",
+     "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+     "escrow": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
+     "channel": "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
+     "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00"
+    },
+    "agreement": {
+     "transaction": "0.0.5005-1790000000-000000000"
+    },
+    "relay": {
+     "head": "40845560",
+     "receipt": {
+      "status": 1,
+      "blockNumber": "40845556",
+      "logs": [
+       {
+        "address": "0x0000000000000000000000000000000000001549",
+        "topics": [
+         "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+         "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "0x0000000000000000000000008aaf6690c2a6397d595f97e224fc19759de6fdae"
+        ],
+        "data": "0x0000000000000000000000000000000000000000000000000000000000989680"
+       },
+       {
+        "address": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
+        "topics": [
+         "0xcd6e60364f8ee4c2b0d62afc07a1fb04fd267ce94693f93f8f85daaa099b5c94",
+         "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
+         "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "0x000000000000000000000000742d35cc6634c0532925a3b844bc9e7595f8fe00"
+        ],
+        "data": "0x00000000000000000000000000000000000000000000000000000000000015490000000000000000000000000000000000000000000000000000000000000000ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad0000000000000000000000000000000000000000000000000000000000989680"
+       }
+      ]
+     }
+    },
+    "mirror": {
+     "accounts": {
+      "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266": "0.0.5005",
+      "0x742d35cc6634c0532925a3b844bc9e7595f8fe00": "0.0.6006"
+     },
+     "oldestBlock": "archival",
+     "agreed": [
+      {
+       "transaction_id": "0.0.5005-1790000000-000000000",
+       "name": "CRYPTOTRANSFER",
+       "result": "SUCCESS",
+       "nonce": 0,
+       "scheduled": false,
+       "memo_base64": "bGNwOnNoYTI1NjoweGJhNzgxNmJmOGYwMWNmZWE0MTQxNDBkZTVkYWUyMjIzYjAwMzYxYTM5NjE3N2E5Y2I0MTBmZjYxZjIwMDE1YWQ=",
+       "consensus_timestamp": "1790000003.000000001",
+       "charged_tx_fee": 100000,
+       "transfers": [
+        {
+         "account": "0.0.5005",
+         "amount": -100000
+        },
+        {
+         "account": "0.0.3",
+         "amount": 5000
+        },
+        {
+         "account": "0.0.98",
+         "amount": 95000
+        },
+        {
+         "account": "0.0.8008",
+         "amount": -1
+        },
+        {
+         "account": "0.0.6006",
+         "amount": 1
+        }
+       ],
+       "node": "0.0.3"
+      }
+     ],
+     "agreedBlock": "40845000"
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "agreement-unshown",
+     "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+     "position": "40845556",
+     "finality": "finalized",
+     "moved": [
+      {
+       "asset": "0x0000000000000000000000000000000000001549",
+       "amount": "10000000",
+       "to": "0.0.6006",
+       "beneficiary": "0.0.6006",
+       "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+       "place": 1
+      }
+     ],
+     "signer": "0.0.5005",
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
+    "case": "the opening reverted in the EVM, the agreement stated by its own transaction: the receipt names no account that opened a channel, so nothing shows whose agreement it is, agreement-unshown, never failed",
+    "reference": {
+     "network": "hedera:testnet",
+     "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+     "escrow": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
+     "channel": "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
+     "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00"
+    },
+    "agreement": {
+     "transaction": "0.0.5005-1790000000-000000000"
+    },
+    "relay": {
+     "head": "40845560",
+     "receipt": {
+      "status": 0,
+      "blockNumber": "40845556",
+      "logs": []
+     },
+     "transaction": {
+      "to": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
+      "input": "0xc79ea485000000000000000000000000742d35cc6634c0532925a3b844bc9e7595f8fe0000000000000000000000000000000000000000000000000000000000000015490000000000000000000000000000000000000000000000000000000000989680ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad0000000000000000000000000000000000000000000000000000000000000000"
+     }
+    },
+    "mirror": {
+     "accounts": {
+      "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266": "0.0.5005",
+      "0x742d35cc6634c0532925a3b844bc9e7595f8fe00": "0.0.6006"
+     },
+     "contractResult": {
+      "hash": "0x2222222222222222222222222222222222222222222222222222222222222222",
+      "block_number": 40845556,
+      "result": "CONTRACT_REVERT_EXECUTED",
+      "status": "0x0",
+      "nonce": 0
+     },
+     "oldestBlock": "archival",
+     "agreed": [
+      {
+       "transaction_id": "0.0.5005-1790000000-000000000",
+       "name": "CRYPTOTRANSFER",
+       "result": "SUCCESS",
+       "nonce": 0,
+       "scheduled": false,
+       "memo_base64": "bGNwOnNoYTI1NjoweGJhNzgxNmJmOGYwMWNmZWE0MTQxNDBkZTVkYWUyMjIzYjAwMzYxYTM5NjE3N2E5Y2I0MTBmZjYxZjIwMDE1YWQ=",
+       "consensus_timestamp": "1790000003.000000001",
+       "charged_tx_fee": 100000,
+       "transfers": [
+        {
+         "account": "0.0.5005",
+         "amount": -100001
+        },
+        {
+         "account": "0.0.3",
+         "amount": 5000
+        },
+        {
+         "account": "0.0.98",
+         "amount": 95000
+        },
+        {
+         "account": "0.0.6006",
+         "amount": 1
+        }
+       ],
+       "node": "0.0.3"
+      }
+     ],
+     "agreedBlock": "40845000"
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "agreement-unshown",
+     "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+     "position": "40845556",
+     "finality": "finalized",
+     "rangeLeft": false,
+     "foreign": []
+    }
    }
   ]
  },
@@ -2124,14 +3181,23 @@
    "number": "950",
    "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
   },
-  "about": "The read of mpp/session/xrpl/stock's channel (the session profile's XRPL clause), each row on a constructed server holding ledgers 1 to 1000, all validated, its current ledger 1001, unless complete says otherwise (test/fixtures/xrpl-reader.ts): reference of XS6's voucher, its channelId the row's channel, under XS6's challenge stating XS8.position, ledger 950 and its ledger_hash, as its position at issue (opaque.legalContextPosition), beside that challenge, read for the act payment at the mark validated: the read searches from ledger 950, that ledger included, and a create at or before it is at or before the position (read-status rule 16). ledger_entry answers the row's PayChannel at the validated ledger, its previousTxn and previousLedger the transaction that last modified it and its ledger, or entryNotFound where the row names none; tx answers each of the row's creates by its hash, and any other transaction not found with no range searched; account_tx answers, within the ledgers asked, the row's creates for the row's opener alone, each validated with tesSUCCESS at its ledger, its metadata creating the row's channel, any other account's account_tx being empty. XS2's opening is the payer's create of XS2's channel; byOther, XS2's fields without the memo with Account rPPdduC9MRTrXZP1J7MQyEKKEYiFigWZ6Q (Ed25519 entropy 03x16) and Sequence 5, signed by that key; elsewhere, XS2's fields without the memo paying rfPaNmieF15VqV752Q8qAc6ugtkKhWsA2R, signed by the payer; each channel id by the PayChannel ID format, as XS1 computes it; blobs made with ripple-binary-codec 2.11.0 and @noble/curves' Ed25519.",
+  "agreement": {
+   "position": {
+    "number": "950",
+    "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
+   }
+  },
+  "about": "The read of mpp/session/xrpl/stock's channel (the session profile's XRPL clause), each row on a constructed server holding ledgers 1 to 1000, all validated, its current ledger 1001, unless complete says otherwise (test/fixtures/xrpl-reader.ts): reference of XS6's voucher, its channelId the row's channel, under XS6's challenge stating XS8.position, ledger 950 and its ledger_hash, as its position at issue (opaque.legalContextPosition), and the agreement the session follows (opaque.legalContextAgreement), the row's agreement, or XS8.agreement, that ledger, where the row gives none, and none where it gives null, beside that challenge, read for the act payment at the mark validated: the read searches from ledger 950, that ledger included, and places the create against the agreement alone (read-status rules 7 and 16). ledger_hash answers XS8.agreement's hash for every ledger the server holds. ledger_entry answers the row's PayChannel at the validated ledger, its previousTxn and previousLedger the transaction that last modified it and its ledger, or entryNotFound where the row names none; tx answers each of the row's creates, and its agreed, an agreement's Payment, by its hash, at its ledger and index, and any other transaction not found with no range searched; account_tx answers, within the ledgers asked, the row's creates for the row's opener alone, each validated with tesSUCCESS at its ledger, its metadata creating the row's channel, any other account's account_tx being empty. XS2's opening is the payer's create of XS2's channel; byOther, XS2's fields without the memo with Account rPPdduC9MRTrXZP1J7MQyEKKEYiFigWZ6Q (Ed25519 entropy 03x16) and Sequence 5, signed by that key; elsewhere, XS2's fields without the memo paying rfPaNmieF15VqV752Q8qAc6ugtkKhWsA2R, signed by the payer; agreement, agreementByOther and agreementOfAnother, Payments of 1 drop to XS2's destination at Sequence 6, the payer's and the other account's whose InvoiceID is the SHA-256 of H's LCP string, and the payer's whose InvoiceID is that of the hash of the ATR abd; each channel id by the PayChannel ID format, as XS1 computes it; blobs made with ripple-binary-codec 2.11.0 and @noble/curves' Ed25519.",
   "blobs": {
    "byOther": "12000D22000000002400000005201B000003E8202700000E106140000000000F424068400000000000000C7121ED06895BEC3FDE4090F06D840770D888D49E3089B3757C4285E3851BC33964E0F97321EDC1410EC4922A21B6F3CA7F376AD88074293F0F94119EB211FE83E75C7C7AC64374401E424A29E4A8AFAF098A23A2021BD4E0336FFC8B2E67B7EF32D4269E9B8EEB1A167FC46052BAFEF568CAAA6495F21CC34D83DACDE11B5F3081A3636CF07DBA0C8114F59A8039C40BF1A6ADF7CEC4374C6449CBD0F114831412EF6422DC22833EF13442F83E89FB113C01A65A",
-   "elsewhere": "12000D22000000002400000007201B000003E8202700000E106140000000000F424068400000000000000C7121ED06895BEC3FDE4090F06D840770D888D49E3089B3757C4285E3851BC33964E0F97321ED06895BEC3FDE4090F06D840770D888D49E3089B3757C4285E3851BC33964E0F97440F5C932118D03DBA86CD77FE956BE05359F1BA41E5EC13F1CCA0B6B51A3A5A933EB2D5EB28742A65071A73944ACB45EA955B8FFDDE99CC0D6EB96300D17A0600D81144D34F18EEBFD64C25996D2C5BD8C699DDEB94626831445FE4723604B77DB91D959DD0551CA67E0BFCB85"
+   "elsewhere": "12000D22000000002400000007201B000003E8202700000E106140000000000F424068400000000000000C7121ED06895BEC3FDE4090F06D840770D888D49E3089B3757C4285E3851BC33964E0F97321ED06895BEC3FDE4090F06D840770D888D49E3089B3757C4285E3851BC33964E0F97440F5C932118D03DBA86CD77FE956BE05359F1BA41E5EC13F1CCA0B6B51A3A5A933EB2D5EB28742A65071A73944ACB45EA955B8FFDDE99CC0D6EB96300D17A0600D81144D34F18EEBFD64C25996D2C5BD8C699DDEB94626831445FE4723604B77DB91D959DD0551CA67E0BFCB85",
+   "agreement": "12000022000000002400000006201B000003E85011FD9AF578DE2AF5DFC44BE5821EEF4EFE048BB2268AC8F59D58162E8310A3AB7361400000000000000168400000000000000C7321ED06895BEC3FDE4090F06D840770D888D49E3089B3757C4285E3851BC33964E0F97440C9F13AE7F38CFB7B2ED2414C9BFE26839AA2EE0808912B8E42063908010D9A9088AF015E60ED6CB80693A0B0AD78D0537CE43BC975EAE7CF58CFAE66A5C57F0681144D34F18EEBFD64C25996D2C5BD8C699DDEB94626831412EF6422DC22833EF13442F83E89FB113C01A65A",
+   "agreementByOther": "12000022000000002400000006201B000003E85011FD9AF578DE2AF5DFC44BE5821EEF4EFE048BB2268AC8F59D58162E8310A3AB7361400000000000000168400000000000000C7321EDC1410EC4922A21B6F3CA7F376AD88074293F0F94119EB211FE83E75C7C7AC6437440CA41EB4A0BBF963737FB7A09AAED939EDDCBB4912613BDC8ED7F0274BBA19DE057F6AF8B80B11B48E0BBA4CA79E6E5C20FF5A4837AC1C61ECA5F8395E72D0A018114F59A8039C40BF1A6ADF7CEC4374C6449CBD0F114831412EF6422DC22833EF13442F83E89FB113C01A65A",
+   "agreementOfAnother": "12000022000000002400000006201B000003E8501197875348C8D01908AB2532BC3C512AC7AB7C143C5544A52C630CFB2F83E0520761400000000000000168400000000000000C7321ED06895BEC3FDE4090F06D840770D888D49E3089B3757C4285E3851BC33964E0F97440AFE5D4EF3FB87BBA0AFE564A9B244EBC4D1BC04F5FD91D7DD5A487FE7597C7B74E93BB1401EB7193D16D18632A5A1CC8A78DE1CFC36F9262833C9FEBDAE8F00F81144D34F18EEBFD64C25996D2C5BD8C699DDEB94626831412EF6422DC22833EF13442F83E89FB113C01A65A"
   },
   "rows": [
    {
-    "case": "the payer's create after the position, the channel shown: settled on the create, presented yes, the create's Account being the payer the voucher's source names",
+    "case": "the payer's create after the ledger its agreement settled by, the channel shown: settled on the create, presented yes, the create's Account being the payer the voucher's source names",
     "channel": "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167",
     "entry": {
      "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
@@ -2275,7 +3341,7 @@
     }
    },
    {
-    "case": "a channel the ledger shows whose entry was last modified at ledger 940, before the position (its PreviousTxnLgrSeq): created at or before it, so failed, before-position, nothing looked up and account_tx not read",
+    "case": "a channel the ledger shows whose entry was last modified at ledger 940, before the ledger its agreement settled by (its PreviousTxnLgrSeq): created there or before it, so failed, before-position, nothing looked up and account_tx not read",
     "channel": "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167",
     "entry": {
      "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
@@ -2313,7 +3379,7 @@
     }
    },
    {
-    "case": "the payer's create at ledger 950, at the position, the channel's last modifier: failed, before-position, the create at or before the position read from the entry alone and not looked up",
+    "case": "the payer's create at ledger 950, the ledger its agreement settled by, the channel's last modifier: every transaction of that ledger is at or before the agreement, so failed, before-position, naming the create",
     "channel": "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167",
     "entry": {
      "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
@@ -2332,7 +3398,20 @@
     "expect": {
      "state": "failed",
      "reason": "before-position",
+     "transaction": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746",
+     "position": 950,
      "finality": "validated",
+     "moved": [
+      {
+       "asset": "XRP",
+       "amount": "1000000",
+       "to": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+       "contract": "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167",
+       "beneficiary": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+       "transaction": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746"
+      }
+     ],
+     "signer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
      "through": 1000,
      "foreign": []
     }
@@ -2346,6 +3425,385 @@
     "expect": {
      "state": "pending",
      "reason": "not-found",
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
+    "case": "no agreement stated: the create found is pending, agreement-unshown, named, with no range left, never settled",
+    "channel": "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167",
+    "entry": {
+     "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "destination": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+     "amount": "1000000",
+     "previousTxn": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746",
+     "previousLedger": 990
+    },
+    "opener": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+    "creates": [
+     {
+      "blob": "XS2",
+      "ledgerIndex": 990
+     }
+    ],
+    "agreement": null,
+    "expect": {
+     "state": "pending",
+     "reason": "agreement-unshown",
+     "transaction": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746",
+     "position": 990,
+     "finality": "validated",
+     "moved": [
+      {
+       "asset": "XRP",
+       "amount": "1000000",
+       "to": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+       "contract": "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167",
+       "beneficiary": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+       "transaction": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746"
+      }
+     ],
+     "signer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
+    "case": "the ledger the agreement settled by above the latest validated ledger: not shown, agreement-unshown",
+    "channel": "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167",
+    "entry": {
+     "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "destination": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+     "amount": "1000000",
+     "previousTxn": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746",
+     "previousLedger": 990
+    },
+    "opener": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+    "creates": [
+     {
+      "blob": "XS2",
+      "ledgerIndex": 990
+     }
+    ],
+    "agreement": {
+     "position": {
+      "number": "1001",
+      "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
+     }
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "agreement-unshown",
+     "transaction": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746",
+     "position": 990,
+     "finality": "validated",
+     "moved": [
+      {
+       "asset": "XRP",
+       "amount": "1000000",
+       "to": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+       "contract": "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167",
+       "beneficiary": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+       "transaction": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746"
+      }
+     ],
+     "signer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
+    "case": "the server holds the ledger the agreement settled by under another hash: unreadable, position-mismatch",
+    "channel": "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167",
+    "entry": {
+     "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "destination": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+     "amount": "1000000",
+     "previousTxn": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746",
+     "previousLedger": 990
+    },
+    "opener": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+    "creates": [
+     {
+      "blob": "XS2",
+      "ledgerIndex": 990
+     }
+    ],
+    "agreement": {
+     "position": {
+      "number": "950",
+      "hash": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB"
+     }
+    },
+    "expect": {
+     "state": "unreadable",
+     "reason": "position-mismatch",
+     "foreign": []
+    }
+   },
+   {
+    "case": "the agreement's own transaction, the payer's Payment whose InvoiceID is the SHA-256 of H's LCP string, at ledger 960: the create after it is settled",
+    "channel": "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167",
+    "entry": {
+     "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "destination": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+     "amount": "1000000",
+     "previousTxn": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746",
+     "previousLedger": 990
+    },
+    "opener": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+    "creates": [
+     {
+      "blob": "XS2",
+      "ledgerIndex": 990
+     }
+    ],
+    "agreement": {
+     "transaction": "AA8394AA2A970CAA5765615E214A167D1D7CC85C7BE8642F15D70F063D7628BC"
+    },
+    "agreed": {
+     "blob": "agreement",
+     "ledgerIndex": 960
+    },
+    "expect": {
+     "state": "settled",
+     "transaction": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746",
+     "position": 990,
+     "finality": "validated",
+     "moved": [
+      {
+       "asset": "XRP",
+       "amount": "1000000",
+       "to": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+       "contract": "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167",
+       "beneficiary": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+       "transaction": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746"
+      }
+     ],
+     "signer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "presented": "yes",
+     "foreign": []
+    }
+   },
+   {
+    "case": "the agreement's own transaction in the create's ledger at index 5, the create at index 3: failed, before-position",
+    "channel": "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167",
+    "entry": {
+     "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "destination": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+     "amount": "1000000",
+     "previousTxn": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746",
+     "previousLedger": 990
+    },
+    "opener": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+    "creates": [
+     {
+      "blob": "XS2",
+      "ledgerIndex": 990,
+      "index": 3
+     }
+    ],
+    "agreement": {
+     "transaction": "AA8394AA2A970CAA5765615E214A167D1D7CC85C7BE8642F15D70F063D7628BC"
+    },
+    "agreed": {
+     "blob": "agreement",
+     "ledgerIndex": 990,
+     "index": 5
+    },
+    "expect": {
+     "state": "failed",
+     "reason": "before-position",
+     "transaction": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746",
+     "position": 990,
+     "finality": "validated",
+     "moved": [
+      {
+       "asset": "XRP",
+       "amount": "1000000",
+       "to": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+       "contract": "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167",
+       "beneficiary": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+       "transaction": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746"
+      }
+     ],
+     "signer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "through": 1000,
+     "foreign": []
+    }
+   },
+   {
+    "case": "the agreement's own transaction in the create's ledger, the server giving neither's index: nothing orders the two, agreement-unshown",
+    "channel": "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167",
+    "entry": {
+     "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "destination": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+     "amount": "1000000",
+     "previousTxn": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746",
+     "previousLedger": 990
+    },
+    "opener": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+    "creates": [
+     {
+      "blob": "XS2",
+      "ledgerIndex": 990
+     }
+    ],
+    "agreement": {
+     "transaction": "AA8394AA2A970CAA5765615E214A167D1D7CC85C7BE8642F15D70F063D7628BC"
+    },
+    "agreed": {
+     "blob": "agreement",
+     "ledgerIndex": 990
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "agreement-unshown",
+     "transaction": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746",
+     "position": 990,
+     "finality": "validated",
+     "moved": [
+      {
+       "asset": "XRP",
+       "amount": "1000000",
+       "to": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+       "contract": "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167",
+       "beneficiary": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+       "transaction": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746"
+      }
+     ],
+     "signer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
+    "case": "the agreement's own transaction not found: agreement-unshown",
+    "channel": "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167",
+    "entry": {
+     "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "destination": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+     "amount": "1000000",
+     "previousTxn": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746",
+     "previousLedger": 990
+    },
+    "opener": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+    "creates": [
+     {
+      "blob": "XS2",
+      "ledgerIndex": 990
+     }
+    ],
+    "agreement": {
+     "transaction": "AA8394AA2A970CAA5765615E214A167D1D7CC85C7BE8642F15D70F063D7628BC"
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "agreement-unshown",
+     "transaction": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746",
+     "position": 990,
+     "finality": "validated",
+     "moved": [
+      {
+       "asset": "XRP",
+       "amount": "1000000",
+       "to": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+       "contract": "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167",
+       "beneficiary": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+       "transaction": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746"
+      }
+     ],
+     "signer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
+    "case": "the agreement's own transaction carrying another sale's hash: agreement-unshown",
+    "channel": "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167",
+    "entry": {
+     "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "destination": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+     "amount": "1000000",
+     "previousTxn": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746",
+     "previousLedger": 990
+    },
+    "opener": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+    "creates": [
+     {
+      "blob": "XS2",
+      "ledgerIndex": 990
+     }
+    ],
+    "agreement": {
+     "transaction": "7BED877C231E965C3FDC6D62F584C5FBE28A1E529CF61DE0C749305D0653C1F3"
+    },
+    "agreed": {
+     "blob": "agreementOfAnother",
+     "ledgerIndex": 960
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "agreement-unshown",
+     "transaction": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746",
+     "position": 990,
+     "finality": "validated",
+     "moved": [
+      {
+       "asset": "XRP",
+       "amount": "1000000",
+       "to": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+       "contract": "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167",
+       "beneficiary": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+       "transaction": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746"
+      }
+     ],
+     "signer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
+    "case": "the agreement's own transaction signed by another account than the payer: agreement-unshown",
+    "channel": "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167",
+    "entry": {
+     "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "destination": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+     "amount": "1000000",
+     "previousTxn": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746",
+     "previousLedger": 990
+    },
+    "opener": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+    "creates": [
+     {
+      "blob": "XS2",
+      "ledgerIndex": 990
+     }
+    ],
+    "agreement": {
+     "transaction": "A8F974D46C95E27AA9BA3D8CF34FC1A7721392162918B8FA4EF10EA557149C21"
+    },
+    "agreed": {
+     "blob": "agreementByOther",
+     "ledgerIndex": 960
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "agreement-unshown",
+     "transaction": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746",
+     "position": 990,
+     "finality": "validated",
+     "moved": [
+      {
+       "asset": "XRP",
+       "amount": "1000000",
+       "to": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+       "contract": "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167",
+       "beneficiary": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+       "transaction": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746"
+      }
+     ],
+     "signer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
      "rangeLeft": false,
      "foreign": []
     }

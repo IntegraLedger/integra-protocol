@@ -27,7 +27,9 @@ import {
   isAmount,
   isTimeoutSeconds,
   paymentWith,
+  agreementOf,
   positionOf,
+  withoutAgreement,
   presentedWith,
   readFor,
   x402Broadcaster,
@@ -78,10 +80,13 @@ import {
   writeBody,
   type Field,
 } from "./internal/hedera-wire.js";
+import { bigintAgreedAt, isAgreedAt, sameBlockHash, UNSHOWN, type Agreed, type AgreedAt } from "./internal/agreed.js";
+import { hederaAgreement } from "./internal/hedera-agreed.js";
 import { x402Payee } from "./internal/payee.js";
 import type { Entry } from "./internal/registry.js";
 import type { MppChallenge } from "./mpp-challenge.js";
 export type { Broadcaster } from "./internal/broadcaster.js";
+export type { AgreedAt } from "./internal/agreed.js";
 export type { AtIssue } from "./internal/position.js";
 
 export type HederaNetwork = "hedera:mainnet" | "hedera:testnet" | "hedera:previewnet" | "hedera:devnet";
@@ -189,6 +194,11 @@ export interface MirrorBlock {
    * rows (hiero-mirror-node 0.168.0, `RecordFileParser` and `EntityRecordItemListener`).
    */
   count: number;
+  /**
+   * The block's `hash`, `0x` and the hex of 48 bytes. Read only by the transfer-executor's read whose option states the
+   * position its agreement settled by; a block without it shows no such agreement.
+   */
+  hash?: string;
   /** The consensus timestamps of the block's first and last transactions; equal for a block that holds none. */
   timestamp: { from: string; to: string };
 }
@@ -406,10 +416,18 @@ export interface ExecutorRef {
    * The position at issue the option the payment answers states, as the seller issued it (read-status rule 4): a mirror
    * block's number and that block's hash as the option states it, `0x` and the hex of 48 bytes, as the mirror writes a
    * block's `hash`, or of 32. `reference` takes it from that option alone (`positionOf`); absent where it states none.
-   * The read takes the end of that block, as the mirror lists it, as the bound its answer uses (the profile
+   * The read takes it only where its lookup finds no transaction, for the history that shows (the profile
    * `x402/exact/hedera`, rule 15).
    */
   readonly position?: AtIssue<bigint, Hex>;
+  /**
+   * The agreement the payment must come after, as the option the payment answers states it, the seller's: its
+   * transaction's id on this network in the Mirror Node's form, or the mirror block it settled by and that block's hash.
+   * Without one, `status` answers a transaction found `pending`, `agreement-unshown`.
+   */
+  readonly agreement?: AgreedAt<bigint, Hex>;
+  /** Where `agreement` names a transaction, H, which that transaction's memo must carry. */
+  readonly h?: AtrHash;
   /** `hederaIdDigest` of the payer. */
   idDigest: Hex;
   /** Unix seconds: the time `reference` ran plus `maxTimeoutSeconds`. */
@@ -2098,12 +2116,14 @@ async function reference(presented: unknown, option: PaymentRequirements): Promi
 }
 
 /**
- * The option unchanged: neither Hedera x402 pairing carries the hash inside the option. An option that carries a
- * `refused` member is `x402/option-malformed`; a value that is not an object comes back as it is.
+ * The option as the ATR's binding slot holds it: neither Hedera x402 pairing carries the hash inside the option, and the
+ * agreement a transfer-executor's payment follows, which the seller writes after H, is left out (`withoutAgreement`).
+ * An option that carries a `refused` member is `x402/option-malformed`; a value that is not an object comes back as it
+ * is.
  */
 function unplaced(option: PaymentRequirements): PaymentRequirements | Refusal {
   if (isObject(option) && carriesRefused(option)) return refusal("x402/option-malformed");
-  return option;
+  return withoutAgreement(option);
 }
 
 const exactPattern: LcpPattern = deepFreeze({
@@ -2262,8 +2282,9 @@ async function boundExecutor(presented: unknown): Promise<AtrHash | Refusal> {
  * from the time `reference` runs: that time in Unix seconds plus the option's `maxTimeoutSeconds`. A sum that is not a
  * safe integer is `hedera/option-malformed`, as `build`'s `validBefore` is. The payee is the `payTo` of the option the
  * payment answers, and the position at issue the one it states in `extra.legalContextPosition`, where it states one
- * (`positionOf`): a mirror block's number and that block's hash. A presented `accepted` that is not that option,
- * compared by its RFC 8785 form, is `x402/accepted-not-option`, a position the buyer changed among it. The amount is not
+ * (`positionOf`): a mirror block's number and that block's hash; and the agreement the one it states its payment
+ * follows (`agreementOf`), with, where that names a transaction, the H the payment echoes. A presented `accepted` that
+ * is not that option, compared by its RFC 8785 form, is `x402/accepted-not-option`, a position the buyer changed among it. The amount is not
  * recorded: the facilitator builds the executor's transfer and reports what it moved.
  */
 async function referenceExecutor(presented: unknown, option: PaymentRequirements): Promise<ExecutorRef | Refusal> {
@@ -2275,6 +2296,9 @@ async function referenceExecutor(presented: unknown, option: PaymentRequirements
   if (canonicalJson(accepted as unknown as Json) !== canonicalJson(option as unknown as Json)) return refusal("x402/accepted-not-option");
   const position = positionOf(option);
   if (isRefusal(position)) return position;
+  const stated = agreementOf(option);
+  if (isRefusal(stated)) return stated;
+  const agreement = bigintAgreedAt<Hex>(stated);
   const settleBy = Math.floor(Date.now() / 1000) + accepted.maxTimeoutSeconds;
   if (!Number.isSafeInteger(settleBy)) return refusal("hedera/option-malformed");
   return {
@@ -2282,6 +2306,7 @@ async function referenceExecutor(presented: unknown, option: PaymentRequirements
     asset: accepted.asset,
     payee,
     ...(position === undefined ? {} : { position: bigintAtIssue(position) as AtIssue<bigint, Hex> }),
+    ...(agreement === undefined ? {} : { agreement, ...("transaction" in agreement ? { h } : {}) }),
     idDigest: await hederaIdDigest(payload.payer),
     settleBy,
   };
@@ -2300,14 +2325,14 @@ async function referenceExecutor(presented: unknown, option: PaymentRequirements
  * the answer is, where the reference states a position at issue, `pending`, `not-found`, where the mirror holds records
  * back to the id's valid start, else `unreadable`, `history-gap`, and where it states none, `pending`,
  * `absence-unproven`, no history asked (read-status rule 18); never `failed`. No search is made, the act being the
- * transaction named. The bound is the position at issue the reference states, which `reference` takes from the option
- * the payment answers (read-status rule 4), a mirror block's number, read as the end of that block, its last
- * transaction's consensus timestamp, as the mirror's `blocks` lists it; an `after` a caller writes into its query is not
- * read. Where the reference states one, the mirror's newest block is read first: a block past it, or one whose end is
- * after the newest block's end, the mirror's latest consensus timestamp, is one the mirror has not reached, `pending`,
- * `search-incomplete`, with range left, the lookup not made; one at or below the newest that the mirror does not list is
- * `unreadable`, `history-gap`. A `failed` answer states as `through` the later of the newest block's end, where it is
- * read, and the named entry's consensus timestamp. A ref whose `transaction` is not a Mirror Node transaction id, whose
+ * transaction named. The transaction found is placed against the agreement the reference states (`agreedOf`), which
+ * `reference` takes from the option the payment answers: after it, as above; at or before it, `failed`,
+ * `before-position`; with none stated, or one not shown, `pending`, `agreement-unshown`. The position at issue places
+ * nothing: where the lookup finds no entry that decides and the reference states one, the mirror's newest block is
+ * read, and a block past it, or one whose end is after the newest block's end, the mirror's latest consensus
+ * timestamp, is one the mirror has not reached, `pending`, `search-incomplete`, with range left; one at or below the
+ * newest that the mirror does not list is `unreadable`, `history-gap`. A `failed` answer states as `through` the named
+ * entry's consensus timestamp, or the agreement's where that is later. A ref whose `transaction` is not a Mirror Node transaction id, whose
  * `asset` is not `shard.realm.num` (it is read for nothing else), whose `idDigest` is not `0x` and 64 hex digits, or
  * whose position is not a block number and a hash, is `unparseable`, with nothing read; a record whose rows are not well
  * formed is `unparseable`, and more than 64 entries `too-large`.
@@ -2321,52 +2346,50 @@ export async function executorStatus(
   if (!isObject(ref)) return unreadable("unparseable");
   const id = typeof ref.transaction === "string" ? MIRROR_ID.exec(ref.transaction) : null;
   const idDigest = normalHash(ref.idDigest);
-  if (id === null || idDigest === null || !isEntity(ref.asset) || typeof ref.payee !== "string" || (ref.position !== undefined && !isAtIssue(ref.position, ref.network))) {
+  if (
+    id === null ||
+    idDigest === null ||
+    !isEntity(ref.asset) ||
+    typeof ref.payee !== "string" ||
+    (ref.position !== undefined && !isAtIssue(ref.position, ref.network)) ||
+    (ref.agreement !== undefined && !isAgreedAt(ref.agreement, ref.network))
+  ) {
     return unreadable("unparseable");
   }
   if (!isObject(reader) || reader.network !== ref.network) return unreadable("chain-mismatch");
   const ledger = hederaLedger(HEDERA[EXECUTOR].coverage);
-  // The bound is the end of the block the reference's position at issue names, as the mirror lists it (read-status rule
-  // 4), and an `after` the caller writes into its query is not read. With a position, the mirror's newest block is read
-  // first, whose end is its latest consensus timestamp: a block past it, or one whose end is after it, is one the mirror
-  // has not reached, which places no act and answers no `before-position` (read-status rules 16 and 18), so the answer is
-  // `pending`, `search-incomplete`, its range left whole, and the lookup is not made. A block at or below the newest that
-  // the mirror does not list is history it does not show, `history-gap`.
-  let latest: string | undefined;
-  let position: string | undefined;
-  if (ref.position !== undefined) {
-    const n = await newestOf(reader);
-    if (typeof n === "string") return unreadable(n);
-    latest = n.timestamp.to;
-    const above = (at: string | undefined) =>
-      decide({ seen: [], search: { whole: false }, history: true, start: "above-head" }, fromReference(query, at), ledger);
-    if (ref.position.number > BigInt(n.number)) return above(undefined);
-    const issued = await issuedBlock(reader, ref.position.number);
-    if (issued === null) return unreadable("history-gap");
-    if (typeof issued === "string") return unreadable(issued);
-    position = issued.timestamp.to;
-    if (consensusKey(position) > consensusKey(latest)) return above(position);
-  }
   const entries = await entriesOf(ref.network, ref.transaction, reader);
   if (entries !== "not-found" && typeof entries === "string") return unreadable(entries);
   const own = entries === "not-found" ? [] : counted(entries);
   const user = own.find((e) => e.result === SUCCESS) ?? own[0];
   if (user === undefined) {
     // No entry under the id that decides: a view behind the transaction, or one that left it out, answers so as well,
-    // so the read reads no value and no lapse (read-status rule 25). With no position the read states no absence it
-    // does not prove, `pending`, `absence-unproven` (read-status rule 18), and asks no history; with one, the history
-    // the transaction would be in begins at its valid start, the id's nanoseconds an integer, as `txIdMirror` writes
-    // them.
-    if (position === undefined) return decide({ seen: [], search: { whole: true }, history: false, start: "none" }, fromReference(query, undefined), ledger);
+    // so the read reads no value and no lapse (read-status rule 25). With no position at issue the read states no
+    // absence it does not prove, `pending`, `absence-unproven` (read-status rule 18), and asks no history. With one, the
+    // mirror's newest block is read: a block past it, or one whose end is after it, is one the mirror has not reached,
+    // `pending`, `search-incomplete`, its range left whole; one at or below it that the mirror does not list is history
+    // it does not show, `history-gap`. The history the transaction would be in begins at its valid start, the id's
+    // nanoseconds an integer, as `txIdMirror` writes them.
+    if (ref.position === undefined) return decide({ seen: [], search: { whole: true }, history: false, start: "none" }, fromReference(query, undefined), ledger);
+    const n = await newestOf(reader);
+    if (typeof n === "string") return unreadable(n);
+    const above = (): HederaStatus => decide({ seen: [], search: { whole: false }, history: true, start: "above-head" }, fromReference(query, undefined), ledger);
+    if (ref.position.number > BigInt(n.number)) return above();
+    const issued = await issuedBlock(reader, ref.position.number);
+    if (issued === null) return unreadable("history-gap");
+    if (typeof issued === "string") return unreadable(issued);
+    if (consensusKey(issued.timestamp.to) > consensusKey(n.timestamp.to)) return above();
     const held = await holds(reader, `${id[2]}.${id[3]!.padStart(9, "0")}`);
     if (typeof held === "string") return unreadable(held);
-    return decide({ seen: [], search: { whole: true }, history: held }, fromReference(query, position), ledger);
+    return decide({ seen: [], search: { whole: true }, history: held }, fromReference(query, issued.timestamp.to), ledger);
   }
   const merged = (entries as readonly MirrorEntry[]).filter((e) => e === user || (e.scheduled === false && !NOT_COUNTED.has(e.result) && e.nonce > 0));
   const facts = await entryFacts([{ ...user, transaction_id: ref.transaction }, ...merged.filter((e) => e !== user)], ref.payee, async (a) => (await hederaIdDigest(a)) === idDigest);
   if (facts === null) return unreadable("unparseable");
   const given = givenIds(isObject(query) ? query.others : undefined);
   const failed = user.result !== SUCCESS;
+  const agreed = await agreedOf(ref, reader, idDigest as Hex);
+  if ("unreadable" in agreed) return unreadable(agreed.unreadable);
   const { signer, debits: _debits, ...rest } = facts;
   const seen: HederaSeen = {
     ...rest,
@@ -2384,11 +2407,12 @@ export async function executorStatus(
     presented: "unshown",
     ...(given.has(ref.transaction) ? { given: true } : {}),
   };
-  // The head the read reached: the later of the newest block's end, where a position made the read take it, and the
-  // named entry's consensus timestamp, which the view that answered the lookup had reached. The read makes no search,
-  // and a `failed` answer states what the entry shows as of that head (read-status rule 25).
+  // The head the read reached: the named entry's consensus timestamp, or the agreement's where that is later, which the
+  // view that answered each had reached. The read makes no search, and a `failed` answer states what the entry shows
+  // as of that head (read-status rule 25).
   const at = user.consensus_timestamp;
-  const through = latest !== undefined && consensusKey(latest) > consensusKey(at) ? latest : at;
+  const after = "bound" in agreed ? agreed.bound.position : at;
+  const through = consensusKey(after) > consensusKey(at) ? after : at;
   return decide(
     {
       seen: [seen],
@@ -2396,11 +2420,35 @@ export async function executorStatus(
       search: { whole: true },
       history: true,
       through,
-      ...(position === undefined ? { start: "none" as const } : {}),
+      ...("bound" in agreed ? { bound: agreed.bound } : {}),
     },
-    fromReference(query, position),
+    fromReference(query, undefined),
     ledger,
   );
+}
+
+/**
+ * The place of the agreement a transfer-executor's reference states, as a consensus timestamp (read-status rule 7): its
+ * transaction's, where the mirror's record of it carries H and is the payer's (`hederaAgreement`), the payer the
+ * account whose digest the reference holds; or the end of the mirror block it settled by, where the mirror lists that
+ * block under the hash stated; under another, `position-mismatch`.
+ */
+async function agreedOf(ref: ExecutorRef, reader: HederaReader, idDigest: Hex): Promise<Agreed<string>> {
+  const a = ref.agreement;
+  if (a === undefined) return UNSHOWN;
+  if ("position" in a) {
+    const block = await issuedBlock(reader, a.position.number);
+    if (block === null) return UNSHOWN;
+    if (typeof block === "string") return { unreadable: block };
+    if (block.hash === undefined) return UNSHOWN;
+    if (typeof block.hash !== "string") return { unreadable: "unparseable" };
+    return sameBlockHash(block.hash, a.position.hash) ? { bound: { position: block.timestamp.to } } : { unreadable: "position-mismatch" };
+  }
+  const h = normalHash(ref.h);
+  if (h === null) return UNSHOWN;
+  const at = await hederaAgreement(ref.network, a.transaction, h, ref.payee, async (p) => (await hederaIdDigest(p)) === idDigest, (id) => reader.transactions(id));
+  if (at === undefined) return UNSHOWN;
+  return typeof at === "string" ? { bound: { position: at } } : at;
 }
 
 const executorPattern: LcpPattern = deepFreeze({

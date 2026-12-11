@@ -126,12 +126,12 @@ describe("x402/exact/hedera/transfer-executor: the read follows the reference's 
     transaction: `0.0.9000-1700000001-000000000`,
   });
 
-  it("a block above the mirror's newest, a query after below the head: pending, search-incomplete, range left, the lookup not made", async () => {
+  it("a block above the mirror's newest, a query after below the head: the lookup finds nothing: pending, search-incomplete, range left", async () => {
     const r = { ...(await ref()), ...at(200n) };
     const { given, none } = await both((m, q) => executorStatus(r, m, q as never), ts(5));
     expect(given.answer).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: true, foreign: [] });
     expect(given).toEqual(none);
-    expect(given.asked).toEqual(["newest block"]);
+    expect(given.asked).toEqual(["id", "newest block"]);
   });
 
   it("no position, a query after: the read has none at issue: pending, absence-unproven, no history asked", async () => {
