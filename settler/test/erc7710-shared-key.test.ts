@@ -7,7 +7,7 @@ import { createPublicClient, decodeFunctionData, http, parseTransaction, type He
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodePermissionContext } from "@integraledger/lcp/evm";
 import { chainOf, evmNode, profileLogs, transferLog, type EvmChain, type EvmLog } from "./evm-node.js";
-import { gasKey, lcpVector, pointer, settlerOf, type Settler } from "./evm-support.js";
+import { agreedPayment, gasKey, lcpVector, pointer, settlerOf, type Settler } from "./evm-support.js";
 import { until, type Stub } from "./support.js";
 
 const ANVIL_2 = "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a";
@@ -16,7 +16,8 @@ const NETWORK = "eip155:84532";
 const PERMIT2 = "0x000000000022d473030f116ddee9f6b43ac78ba3";
 const P2 = pointer<PaymentPayload>(lcpVector("x402-exact-eip155-permit2"), "/buyer/rows/1/input/presented");
 const E3009 = pointer<PaymentPayload>(lcpVector("x402-exact-eip155-eip3009"), "/buyer/rows/1/input/presented");
-const UNSALTED = pointer<PaymentPayload>(lcpVector("x402-exact-eip155-erc7710"), "/buyer/rows/1/input/presented");
+// The unsalted level is at coverage `none`: its option states the agreement its payment follows, as a sale needs to settle.
+const UNSALTED = agreedPayment(lcpVector("x402-exact-eip155-erc7710"));
 const SALTED = pointer<PaymentPayload>(lcpVector("x402-exact-eip155-erc7710-salt"), "/buyer/rows/1/input/presented");
 
 const REDEEM_ABI = [

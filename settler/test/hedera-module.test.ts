@@ -403,14 +403,14 @@ describe("the Hedera module, x402/exact/hedera/transfer-executor, given one exec
     expect(simulated?.body).toMatchObject({ from: `0x${(9000).toString(16).padStart(40, "0")}`, gas: sent[0]!.gas!.toNumber() });
   });
 
-  it("gives the executor's success where the option states no agreement, and keeps the row live: lcp's read shows the payment agreement-unshown, so a repeat is pending naming it and sends nothing", async () => {
+  it("gives no success for the executor's transaction where the option states no agreement: lcp's read shows it agreement-unshown, so it and a repeat are pending naming it, and nothing is sent again", async () => {
     node = await routes(exampleMirror(E.status.rows[0].entries));
     const sent: ContractExecuteTransaction[] = [];
     await startExecutor(sent);
     // x402's example payment as the vector gives it, its option stating no agreement.
     expect(B6.accepted.extra?.["legalContextAgreement"]).toBeUndefined();
     const answer = (await settler!.settle(body(B6))) as { transaction: string };
-    expect(answer).toEqual({ success: true, transaction: sent[0]!.transactionId!.toString(), network: NETWORK, payer: "0.0.5001" });
+    expect(answer).toEqual({ success: false, errorReason: "settlement_pending", transaction: sent[0]!.transactionId!.toString(), network: NETWORK });
     expect(await settler!.settle(body(B6))).toEqual({ success: false, errorReason: "settlement_pending", transaction: answer.transaction, network: NETWORK });
     expect(sent).toHaveLength(1);
   });

@@ -228,7 +228,7 @@ describe("x402/upto/xrpl through the XRPL module", () => {
 
   // The pairing is at coverage `none`: the claim that delivered the charge shows the money moved, and lcp's read of the
   // channel's create, against the agreement the option states, decides whether the sale is settled.
-  it("gives the claim's success where the option states no agreement, and keeps the row live: a repeat is pending naming the claim, never a refusal, lcp's read showing the create agreement-unshown", async () => {
+  it("gives no success for a claim that delivered where the option states no agreement: lcp's read shows the create agreement-unshown, so it and a repeat are pending naming the claim, never a refusal", async () => {
     const s = await serve();
     // The vector's own option, which states no agreement.
     const option = V.fixed.O as PaymentRequirements;
@@ -237,7 +237,7 @@ describe("x402/upto/xrpl through the XRPL module", () => {
     const blob = settlement(SERVER, settleTerms.amount);
     const paid = { ...V.fixed.P, accepted: option, payload: { ...P.payload, settlementTransaction: blob } } as PaymentPayload;
     const hash = hashes.hashSignedTx(blob);
-    expect(await s.settle(body(paid, settleTerms))).toEqual({ success: true, transaction: hash, network: NETWORK, payer: CREATE.Account, amount: settleTerms.amount });
+    expect(await s.settle(body(paid, settleTerms))).toEqual({ success: false, errorReason: "settlement_pending", transaction: hash, network: NETWORK });
     // Not final: lcp's read shows the payer's create, and no agreement before it.
     expect(await s.settle(body(paid, settleTerms))).toEqual({ success: false, errorReason: "settlement_pending", transaction: hash, network: NETWORK });
     expect(methods().filter((m) => m === "submit")).toHaveLength(1);

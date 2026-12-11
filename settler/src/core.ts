@@ -8,6 +8,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { BINDINGS } from "@integraledger/lcp";
 import { x402Facilitator } from "@x402/core/facilitator";
 import type { Network, PaymentPayload, PaymentRequirements, SettleResponse, VerifyResponse } from "@x402/core/types";
 import {
@@ -180,6 +181,12 @@ const AT_HEAD_READ_MS = 1_000;
 
 /** The reason of the settler's own failure (`unexpectedSettle`), which a repeat asks again: never a refusal. */
 const OWN_FAILURE = (unexpectedSettle(() => {}, { event: "", network: "" }) as { errorReason: string }).errorReason;
+
+/**
+ * The pairings at coverage `none`: nothing the payer signs carries H, and lcp's read settles a payment only once it shows
+ * it after the agreement its option states (read-status rule 7).
+ */
+const COVERAGE_NONE: ReadonlySet<string> = new Set(BINDINGS.filter((b) => b.data.coverage === "none").map((b) => b.id));
 
 /** A read the core could not make: nothing is known of the instrument. */
 const UNREAD: ChainRead = { outcome: "live", answer: { state: "unreadable", reason: "transport", foreign: [] } };
@@ -706,6 +713,10 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
       const named = s !== undefined && s.transaction !== "" ? s.transaction : undefined;
       if (s?.success === true) {
         const answerPayer = s.payer ?? payer;
+        // At coverage `none`, a success only where lcp's read places the payment after its agreement.
+        if (named !== undefined && a.module.record.successAtHead === true && COVERAGE_NONE.has(a.instrumented.pairing)) {
+          return givenOncePlaced(a, s, named, { fence, payer: answerPayer, atHead: repeat?.atHead, sent, search, claimed });
+        }
         // A success on a receipt at the head: given now, the row kept live naming it until a read shows it final.
         if (named !== undefined && a.module.record.successAtHead === true) {
           return givenAtHead(a, s, named, { fence, payer: answerPayer, atHead: repeat?.atHead, sent, search, claimed });
@@ -858,6 +869,61 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
       const row = await inTime(record.read(a.network, a.key), Infinity).catch(() => undefined);
       if (row?.final === true) return answerFinal(a, row);
       return pending(row?.transaction ?? transaction, a.network);
+    }
+
+    /**
+     * A success the class answered on a pairing at coverage `none`, naming `transaction`, which shows the payment landed:
+     * given only where lcp's read places the payment after the agreement its option states. The transaction is kept in
+     * the row, then read: `settled`, the row is made final with the class's success, and it is given; `pending`,
+     * `below-mark` naming it, placed and short only of finality, it is given as a success at the head is
+     * (`givenAtHead`); `failed`, the read's answer, as `byFinalRead` gives it. Any other read (`agreement-unshown`: no
+     * agreement stated or none shown yet; or a read that tells nothing) gives no success: the row stays open naming the
+     * transaction, and the answer is `settlement_pending` naming it, as every repeat's is until a read places it
+     * (`landedAt`). A repeat whose read settles it is answered the success then.
+     */
+    async function givenOncePlaced(
+      a: Attempt,
+      s: SettleResponse,
+      transaction: string,
+      at: {
+        readonly fence: number;
+        readonly payer: string | undefined;
+        readonly atHead: string | undefined;
+        readonly sent: readonly string[];
+        readonly search: unknown;
+        readonly claimed: number;
+      },
+    ): Promise<SettleAnswer | SettleResponse> {
+      await note(a, transaction);
+      const all = at.sent.some((t) => sameTransaction(t, transaction)) ? at.sent : [...at.sent, transaction];
+      const read = await readChain(a, { search: at.search, transaction });
+      if (read.outcome === "final") {
+        if (read.answer.state === "settled" && sameTransaction(read.answer.transaction, transaction)) {
+          // A success given before on another transaction, which the chain then did not hold, is stated as superseded.
+          const superseded = at.atHead !== undefined && !sameTransaction(at.atHead, transaction);
+          const answer: SettleResponse = superseded ? { ...s, extra: { ...(s.extra ?? {}), supersedes: at.atHead } } : s;
+          if (superseded) log({ ...about(a, { transaction }), event: "success-superseded", supersedes: at.atHead });
+          const wrote = await finish(a, {
+            outcome: "settled",
+            answer: answer as unknown as object,
+            transaction,
+            ...(at.payer === undefined ? {} : { payer: at.payer }),
+            claimed: at.claimed,
+          });
+          void countFee(a, transaction);
+          if (wrote === undefined) return pending(transaction, a.network);
+          return wrote ? answer : failed("invalid_transaction_state", transaction, a.network);
+        }
+        return byFinalRead(a, read, all, true, true, at.fence, at.payer, at.claimed, undefined, at.atHead);
+      }
+      const live = read.answer;
+      if (live.state === "pending" && live.reason === "below-mark" && live.transaction !== undefined && sameTransaction(live.transaction, transaction)) {
+        return givenAtHead(a, s, transaction, { ...at, search: learnt(live).search ?? at.search });
+      }
+      void countFee(a, transaction);
+      await release(a, at.fence, learnt(live));
+      log({ ...about(a, { transaction }), event: "success-withheld", reason: live.reason });
+      return pending(transaction, a.network);
     }
 
     /** The transaction of a success a row that is not final holds, given on a receipt the chain had not shown final. */

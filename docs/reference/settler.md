@@ -170,11 +170,12 @@ success, and the other answers `invalid_transaction_state` naming the transactio
 wait ends first. A success that cannot be stored is answered `settlement_pending` naming its transaction, and a later
 `/settle` reads the chain again.
 
-On `evm`, and on the pairings at coverage `none` (`erc7710`, `aptos`, the transfer-executor and `upto` on `xrpl`), the
-class's success is answered at once and the row stays open, naming its transaction, until lcp's read shows the payment
-final: on `evm` on the finalized chain, at coverage `none` after the agreement the option states
-([At coverage `none`](../guides/settler.md#at-coverage-none)). Until then a repeat is answered `settlement_pending`
-naming the transaction.
+On `evm`, the class's success is answered at once and the row stays open, naming its transaction, until lcp's read shows
+the payment on the finalized chain. On the pairings at coverage `none` (`erc7710`, `aptos`, the transfer-executor and
+`upto` on `xrpl`), the class's success is answered only where lcp's read places the payment after the agreement the
+option states (`settled`, or `pending`, `below-mark`); otherwise the row stays open naming the transaction and the
+answer is `settlement_pending`, as every repeat's is until a read places it
+([At coverage `none`](../guides/settler.md#at-coverage-none)).
 
 ## The record, and what a repeat answers
 

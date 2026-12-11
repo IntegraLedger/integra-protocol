@@ -221,10 +221,10 @@ describe("a payment on x402/exact/aptos through the module, read by lcp's read",
     expect(await s.settle(body(p))).toEqual(final(COMMITTED.hash));
   });
 
-  it("gives the class's success where the option states no agreement and keeps the row live: lcp's read shows the payment agreement-unshown, so a repeat is pending naming it", async () => {
+  it("gives no success for the class's committed transaction where the option states no agreement: lcp's read shows it agreement-unshown, so it and every repeat are pending naming it, the row open", async () => {
     const s = await start(committedClass);
     const p = paymentUnder(false);
-    expect(await s.settle(body(p))).toEqual({ success: true, transaction: COMMITTED.hash, network: NETWORK, payer: F.sender });
+    expect(await s.settle(body(p))).toEqual(pendingAt(COMMITTED.hash));
     expect(await s.settle(body(p))).toEqual(pendingAt(COMMITTED.hash));
   });
 });

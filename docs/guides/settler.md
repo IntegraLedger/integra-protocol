@@ -312,7 +312,7 @@ Each member, one entry per network unless it says otherwise:
   `extra.key` `none` and `/supported` names no signer for it, and an option that names an `extra.feePayer` is refused
   `invalid_payment_requirements` before the class is asked, since the class pays the gas of any payment whose option
   names one of the key's addresses. The pairing is at coverage `none`: the option states the agreement its payment
-  follows (`extra.legalContextAgreement`), and a success is final only once lcp's read shows the payment after it
+  follows (`extra.legalContextAgreement`), and a success is answered only where lcp's read places the payment after it
   ([At coverage `none`](#at-coverage-none)).
 - **`cardano`**: `network`; `signer`, the chain-query object `@x402/cardano`'s class takes over the seller's provider (a
   provider's project id is its configuration, not a key); `reader`, lcp's `CardanoReader` over the seller's indexer. The
@@ -911,12 +911,16 @@ rule 7), and lcp's read settles it only once it shows the payment after the agre
 answers what that read shows, never what the class's success alone says. The settler's such pairings are
 `x402/exact/eip155/erc7710`, `x402/exact/aptos`, `x402/exact/hedera/transfer-executor` and `x402/upto/xrpl`:
 
-- **The class's success** is answered at once, since the payment landed, and the row stays open naming its
-  transaction until lcp's read shows the payment final: `settled` after the agreement, and the row final; `failed`, a
-  payment at or before the agreement, which a repeat answers `invalid_transaction_state` naming it, the success
-  withdrawn (`success-withdrawn` in the operator log).
-- **Until the read shows the agreement** (`pending`, `agreement-unshown`: none stated, not yet final, or not yet shown),
-  every repeat is answered `settlement_pending` naming the transaction, and nothing is sent again.
+- **A success only once placed.** The class's success shows only that the payment landed, so the settler keeps its
+  transaction in the row and reads it. `/settle` answers `success` only where lcp's read places the payment after its
+  agreement: `settled`, and the row is final; or `pending`, `below-mark`, finality alone left, and the row stays open
+  as a success at the head does on every other pairing. `failed`, a payment at or before the agreement, is answered
+  `invalid_transaction_state` naming it.
+- **Until the read places it** (`pending`, `agreement-unshown`: no agreement stated, or none shown yet; or a read that
+  tells nothing), no success is answered: the row stays open naming the transaction, `/settle` and every repeat answer
+  `settlement_pending` naming it, nothing is sent again, and the operator log has `success-withheld`. The repeat whose
+  read settles it is answered the success. An option that states no agreement is never placed, so its payment is never
+  answered `success`.
 - **A payment the read shows landed is never refused**, at any coverage: where it is above the final mark
   (`below-mark`) or not yet shown after its agreement (`agreement-unshown`), `/settle` answers `settlement_pending`
   naming its transaction, whatever the class's checks answer, the payer's own broadcast among them, so that a buyer is

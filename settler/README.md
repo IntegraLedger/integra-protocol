@@ -356,7 +356,7 @@ Each member, one entry per network unless it says otherwise:
   `extra.key` `none` and `/supported` names no signer for it, and an option that names an `extra.feePayer` is refused
   `invalid_payment_requirements` before the class is asked, since the class pays the gas of any payment whose option
   names one of the key's addresses. The pairing is at coverage `none`: the option states the agreement its payment
-  follows (`extra.legalContextAgreement`), and a success is final only once lcp's read shows the payment after it
+  follows (`extra.legalContextAgreement`), and a success is answered only where lcp's read places the payment after it
   ([At coverage `none`](#at-coverage-none)).
 - **`cardano`**: `network`; `signer`, the chain-query object `@x402/cardano`'s class takes over the seller's provider (a
   provider's project id is its configuration, not a key); `reader`, lcp's `CardanoReader` over the seller's indexer. The
@@ -892,9 +892,9 @@ Each member, one entry per network unless it says otherwise:
   one, is answered `invalid_transaction_state` naming the claim, and the row is final. A repeat after a lost answer is
   judged by the charge of the claim the record holds, the `Balance` it carries, whoever presents the payment next; one
   that presents another claim is answered `invalid_transaction_state` naming the record's, and the row is left as it
-  was. `upto` is at coverage `none`: a claim that delivered the charge is answered success at once, and the row is made
-  final by lcp's read of the channel's create, placed against the agreement the option states
-  (`extra.legalContextAgreement`), as [at coverage `none`](#at-coverage-none) says.
+  was. `upto` is at coverage `none`: a claim that delivered the charge is answered success only where lcp's read of the
+  channel's create places it after the agreement the option states (`extra.legalContextAgreement`), as
+  [at coverage `none`](#at-coverage-none) says.
 
 The `cardano`, `concordium` and `ton` modules take an lcp reader in `reader` rather than a node's URL, and lcp ships the
 interface but no implementation: `CardanoReader` of `@integraledger/lcp/cardano`, `CcdReader` of
@@ -1074,12 +1074,16 @@ rule 7), and lcp's read settles it only once it shows the payment after the agre
 answers what that read shows, never what the class's success alone says. The settler's such pairings are
 `x402/exact/eip155/erc7710`, `x402/exact/aptos`, `x402/exact/hedera/transfer-executor` and `x402/upto/xrpl`:
 
-- **The class's success** is answered at once, since the payment landed, and the row stays open naming its
-  transaction until lcp's read shows the payment final: `settled` after the agreement, and the row final; `failed`, a
-  payment at or before the agreement, which a repeat answers `invalid_transaction_state` naming it, the success
-  withdrawn (`success-withdrawn` in the operator log).
-- **Until the read shows the agreement** (`pending`, `agreement-unshown`: none stated, not yet final, or not yet shown),
-  every repeat is answered `settlement_pending` naming the transaction, and nothing is sent again.
+- **A success only once placed.** The class's success shows only that the payment landed, so the settler keeps its
+  transaction in the row and reads it. `/settle` answers `success` only where lcp's read places the payment after its
+  agreement: `settled`, and the row is final; or `pending`, `below-mark`, finality alone left, and the row stays open
+  as a success at the head does on every other pairing. `failed`, a payment at or before the agreement, is answered
+  `invalid_transaction_state` naming it.
+- **Until the read places it** (`pending`, `agreement-unshown`: no agreement stated, or none shown yet; or a read that
+  tells nothing), no success is answered: the row stays open naming the transaction, `/settle` and every repeat answer
+  `settlement_pending` naming it, nothing is sent again, and the operator log has `success-withheld`. The repeat whose
+  read settles it is answered the success. An option that states no agreement is never placed, so its payment is never
+  answered `success`.
 - **A payment the read shows landed is never refused**, at any coverage: where it is above the final mark
   (`below-mark`) or not yet shown after its agreement (`agreement-unshown`), `/settle` answers `settlement_pending`
   naming its transaction, whatever the class's checks answer, the payer's own broadcast among them, so that a buyer is
@@ -1165,11 +1169,11 @@ wait ends first. A success that cannot be stored is answered `settlement_pending
 `/settle` reads the chain again.
 
 On `evm` and `erc7710` the class's success rests on one receipt at the chain's head, whose block a node on another
-fork can show and the chain then drop; on a pairing at coverage `none` (`erc7710`, `aptos`, the transfer-executor and
-`upto` on `xrpl`) it shows the payment landed, and lcp's read settles it only after the agreement the option states
-([At coverage `none`](#at-coverage-none)). That success is still answered at once, but the row is stored open, naming
-the transaction and holding the success given, and is made final only once lcp's read shows the payment final (a read
-made at once, for at most a second, or a later `/settle`'s). What a repeat is answered:
+fork can show and the chain then drop. That success is still answered at once, but the row is stored open, naming the
+transaction and holding the success given, and is made final only once lcp's read shows the payment on the finalized
+chain (a read made at once, for at most a second, or a later `/settle`'s). On a pairing at coverage `none` (`erc7710`,
+`aptos`, the transfer-executor and `upto` on `xrpl`) the success is answered only where lcp's read places the payment
+after its agreement ([At coverage `none`](#at-coverage-none)), and is then held so. What a repeat is answered:
 
 - **Between the receipt and finality:** `settlement_pending` naming the same transaction. Nothing is sent again while
   the read shows that transaction in a block above the finalized one.
@@ -1438,7 +1442,8 @@ CREATE TABLE IF NOT EXISTS module_state (
   `store-call-failed` (with the `call`), `store-connection-error` and `answer-not-stored`; `settle-deadline-passed`
   (with `before`, the step not started); `claim-unread` (a held claim whose read told nothing); `refusal-withheld`
   (with the `reason` a refusal was not answered: the row names a transaction that may still land, or the read shows the
-  payment landed); `success-not-stored`;
+  payment landed); `success-withheld` (with the read's `reason`: a class's success at coverage `none` the read does
+  not yet place after its agreement); `success-not-stored`;
   and `fee-not-counted`. Each module adds its own, such as `node-call-failed` and `settlement-failed`. Every
   `unexpected_verify_error` and `unexpected_settle_error` has an entry that names why, written when it is first given.
 
