@@ -369,8 +369,8 @@ const FUNGIBLE_STORE = `${FRAMEWORK}::fungible_asset::FungibleStore`;
  * `chain-mismatch`; a rejected read is `transport`, or by a `ReaderError`'s kind `too-large` or `unparseable`; an
  * answer of another shape, or a deposit whose store's owner the answer does not show, or a committed answer without its
  * events or its changes, is `unparseable`, never a transaction that deposited nothing; a ref or query that is not one,
- * a ref whose `position` is not a ledger version below 2^64 with a hash of 32 bytes as `0x` and 64 hex digits among
- * them, is `unparseable`, with nothing read. The transaction found is placed against the agreement the reference states
+ * a ref whose `position` is not a ledger version below 2^64 with a hash of 32 bytes as `0x` and 64 hex digits, and a
+ * query that gives a search position, which the read never makes, among them, is `unparseable`, with nothing read. The transaction found is placed against the agreement the reference states
  * (`agreedOf`): after it, as above; at or before it, `failed`, `before-position`; with none stated or shown, `pending`,
  * `agreement-unshown`, and so is a signed number whose validity passed unused.
  */
@@ -385,6 +385,8 @@ export async function aptosStatus(
   if (after === null) return bad;
   const q = fromReference(query, after);
   if (!isQuery(q, ["committed"])) return bad;
+  // The read makes no search position: a query that gives one gives what no read of this pairing made.
+  if (q.search !== undefined) return bad;
   if (!isObject(ref)) return bad;
   const chainId = chainOf(ref.network);
   if (chainId === undefined) return bad;

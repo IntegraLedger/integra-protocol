@@ -511,6 +511,19 @@ describe("the read takes its start from the reference, never from the query", ()
   });
 });
 
+// The read makes no search position: its lookups by hash and by sequence number leave no range for a later call to resume
+// from. A query that gives one gives what no read of this pairing made, and is unparseable, as any such input is.
+describe("a search position, which the read never makes", () => {
+  it("is unparseable, with nothing read, whatever the reference and the row", async () => {
+    for (const row of [V.V4.status[0], V.V4.status.find((r: { case: string }) => r.case.startsWith("the real answer by hash, its agreement settled by version 7351075180"))]) {
+      const r = reader(row);
+      const query = { ...queryOf(row.query), search: 7351075186n };
+      expect(plain(await exactAptos.status(refOf(row.ref), r, query))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+      expect(r.calls).toBe(0);
+    }
+  });
+});
+
 describe("plant", () => {
   it("an undocumented vm_status string on a successful commit is settled, never refused", async () => {
     expect(plain(await exactAptos.status(refOf(V.plant.ref), reader(V.plant), paymentAct))).toEqual(V.plant.expect);
