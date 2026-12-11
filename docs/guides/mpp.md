@@ -38,9 +38,11 @@ The package reads a challenge's `id`, `request` and `opaque` as base64url withou
 whose `id` or `opaque` is in such a form, as it passes over one that carries no hash.
 
 `issuedDigest(challenge)` is the digest of what the seller issued: SHA-256 over the RFC 8785 form of the bound
-members, with `request` decoded and its `CARRIER` member left out, and `opaque` without the LCP members,
-`legalContextAgreement` among them. The seller
-compares the echoed challenge's digest with the one it recorded at issue. On a pairing whose quote or invoice the
+members, with `request` decoded and its `CARRIER` member left out, and `opaque` without `legalContext`,
+`legalContextUrl` and `legalContextAgreementUrl`. The seller compares the echoed challenge's digest with the one it
+recorded at issue. A `legalContextAgreement` stays in the digest, so the one to record for a challenge that states it is
+that of the challenge as sent; to compare such a challenge with the ATR's, take it as the pairing's `unplaced` gives it,
+without the member. On a pairing whose quote or invoice the
 seller writes after H (`mpp/charge/nearintents`, `mpp/charge/lightning` and `mpp/session/lightning`), `issuedDigest`
 and `tie` read the challenge as the pairing's `unplaced` gives it, without the members written after H, so the
 challenge sent once they are written has the digest of the one the ATR binds. A credential whose echoed `opaque` is the
@@ -53,10 +55,12 @@ signs carries H, so the payment counts for the sale only if it came after an agr
 it issues the payment's challenge **after** the agreement is final, and states the agreement in
 `opaque.legalContextAgreement`, one string holding the JSON text of `{ transaction }`, the agreement's transaction on the
 challenge's own network, or of `{ position: { number, hash } }`, the final block of that network's ledger once an
-agreement on another network had settled. `withAgreement(challenge, agreement)` writes it, before `place`, and
+agreement on another network, or of a form the read does not show, had settled ([seller](./seller.md) says which form to
+state, and what to check beside it). `withAgreement(challenge, agreement)` writes it, before `place`, and
 `agreementOf(challenge)` reads it back; a member of any other form is refused `mpp/agreement-malformed`. It is written
-after H, so the ATR does not record it, and `issuedDigest` leaves it out. It is fixed per H: reproduce it exactly on the
-paid request, as a stock server that compares `opaque` also needs.
+after H, so the ATR does not record it, and `issuedDigest` covers it: record the digest of the challenge as you send it,
+since nothing else shows that an echo changed the agreement. It is fixed per H: reproduce it exactly on the paid request,
+as a stock server that compares `opaque` also needs.
 
 Without it, the payment stays `pending`, `agreement-unshown`, however long you wait. `@solana/pay-kit` gives a seller no
 way to set an `opaque` member, so a stock Solana session it issues cannot say which agreement it follows, and never
@@ -309,7 +313,8 @@ A resource server makes two checks a stock MPP server does not make, and makes t
    the echoed challenge's decoded request, where the echoed challenge's id and `opaque` name H and the id is, whole,
    `recorded`, the id the server recorded when it issued that challenge (else `mpp/id-not-ours`; a `recorded` that is
    not such an id is `mpp/input-malformed`); and `issuedDigest` of the echoed challenge equals the digest the server recorded
-   for H: from the ATR's binding slot (`tie`), or, for an agreement challenge, which no slot holds, the digest it
+   for H: from the ATR's binding slot (`tie`); or, for a challenge that states `legalContextAgreement`, which the slot
+   does not hold, the digest of the challenge as sent; or, for an agreement challenge, which no slot holds, the digest it
    recorded for its agreement option. `place(doc, h, link, option, position, "agreement", agreementUrl)`, and each
    pairing's `advertise` given the same arguments, composes an agreement challenge only where it states `expires` (else
    `mpp/expires-required`); composed anew once that `expires` has passed, in the position of the one it replaces, it
