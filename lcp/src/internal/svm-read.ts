@@ -1566,7 +1566,7 @@ function ordered(seen: readonly Classified[], ref: SvmRef): Classified[] {
  * the listing read whole reads again what it read; however many, each the payer's own act or one that used the value it
  * signed. A transaction another signed that carries H and consumed nothing decides nothing, and is named, as a foreign
  * item, only by the call that meets it: carried, a stranger's would lengthen every later call by a lookup that a rate
- * limit can fail, which would end the search at the position at issue (read-status rules 13, 15 and 19).
+ * limit can fail, which would end the search at the position the call began from (read-status rules 13, 15 and 19).
  */
 function metOf(seen: readonly Classified[], ref: SvmRef, query: SvmQuery): string[] {
   const givenTx = new Set(

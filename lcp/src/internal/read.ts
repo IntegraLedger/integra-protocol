@@ -427,12 +427,12 @@ const PENDING_ORDER: readonly PendingReason[] = [
  *
  * - **The act decides first** (rules 7, 15 and 16): the act asked about, identified by its binding and its parties,
  *   under whatever single-use value, and never one the caller gave, settled at or above the finality asked for and
- *   `below-mark` under it. At coverage `full` it decides wherever it lies, at or before the position given included,
+ *   `below-mark` under it. At coverage `full` it decides wherever it lies, at or before the position at issue included,
  *   and whatever the position at issue (`Facts.start`). Where several are found, the one settled on is, of those at the
  *   finality asked for, the transaction the reference names (`Seen.referenced`), then one whose `presented` is `yes`,
  *   then the first that landed, and with none at that finality the first in the same order below it, answered
  *   `below-mark`. At coverage `none`, where the act is the transaction the reference names and carries no H, the bound
- *   is the one its pairing's profile states, the position given or a transaction the read read (`Facts.bound`), and
+ *   is the one its pairing's profile states, the position at issue or a transaction the read read (`Facts.bound`), and
  *   every transaction is placed against it by `placeAgainst`: a transaction it names, or one that consumed the value, at
  *   or before it answers `failed`, `before-position`, before anything else, and an act the read cannot place against it
  *   is not settled on and holds every other `failed`, which answers `pending`, `search-incomplete` while it stands.
@@ -486,7 +486,7 @@ export function decide<Ref, Position, Mark, Cursor>(
 
 /**
  * Whether an answer stands whatever a read not made would show: an act found, `settled`, or below the mark asked for,
- * `pending`, `below-mark`, naming it; or, at coverage `none`, a transaction at or before the position given, `failed`,
+ * `pending`, `below-mark`, naming it; or, at coverage `none`, a transaction at or before the position at issue, `failed`,
  * `before-position`, which is decided there before anything else. At coverage `full`, `before-position` comes only
  * from a search read whole, which a read that ended it has not.
  */
@@ -560,7 +560,7 @@ function answerOf<Ref, Position, Mark, Cursor>(
   // Every transaction that would answer a failure by consuming the value: a consumer, or the act's own failed result.
   const consuming = facts.seen.filter((s) => consumer(s) || (ownFailed(s) && s.consumed));
   // The bound every transaction is placed against (rules 7 and 16): the transaction the read gives as its bound, or else
-  // the position given.
+  // the position at issue.
   const after = query.after;
   const bound = facts.bound ?? (after === undefined ? undefined : { position: after });
   const placeOf = (s: Seen<Position, Mark>): "at-or-before" | "after" | "unplaced" =>
@@ -605,7 +605,7 @@ function answerOf<Ref, Position, Mark, Cursor>(
     };
   };
 
-  // At coverage `none` the act carries no H, and the bound is the one its pairing's profile states, the position given or
+  // At coverage `none` the act carries no H, and the bound is the one its pairing's profile states, the position at issue or
   // a transaction the read read, which a transaction the reference names, or one that consumed the value, at or before
   // it does not meet: `before-position`, decided before anything else, from a bound the read holds to the ledger and has
   // reached (rule 16); read below the final mark, the same transaction answers `below-mark`, naming it, since `failed`
