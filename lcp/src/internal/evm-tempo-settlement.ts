@@ -7,7 +7,7 @@
  */
 import type { AtrHash } from "./core.js";
 import { addressWord, bytes32Word, concat, keccakHex, uintWord, type Hex } from "../evm-abi.js";
-import { chainIdOf, deepFreeze, isAddress, isObject, normalHash, sameJson, uint256Of } from "../fields.js";
+import { chainIdOf, checksumRefusal, deepFreeze, isAddress, isObject, normalHash, sameJson, uint256Of } from "../fields.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "../refusal.js";
 import { tie, type Eip3009Authorization, type LcpPattern, type PaymentPayload, type PaymentRequirements, type X402Choice } from "../x402.js";
 import { MAX_SIGNATURE_BYTES } from "./bounds.js";
@@ -85,14 +85,16 @@ export interface TempoSettlementRef extends Eip3009Ref {
  * `keccak256(abi.encode("tempo:x402:settlement:v1", chainId, tempoSettlement, h))`, the four encoded as `string`,
  * `uint256`, `address` and `bytes32`, as Tempo's facilitator and mppx 0.22.10 (`dist/x402/internal/TempoSettlement.js`)
  * compute it. The payer signs it as the EIP-3009 nonce, so a holder of the ATR recomputes it from H and the option and
- * finds the payment by it. A network that is not `eip155:<chain id>` is `evm/network-malformed`; an address or an H
- * that is not one is `evm/field-malformed`.
+ * finds the payment by it. A network that is not `eip155:<chain id>` is `evm/network-malformed`; an address whose
+ * letters mix cases and are not its EIP-55 checksum is `eip155/address-checksum`; any other address or H that is not
+ * one is `evm/field-malformed`.
  */
 export function tempoSettlementNonce(network: string, tempoSettlement: Hex, h: AtrHash): AtrHash | Refusal {
   const chainId = chainIdOf(network);
   if (chainId === undefined) return refusal("evm/network-malformed");
   const salt = normalHash(h);
-  if (!isAddress(tempoSettlement) || salt === null) return refusal("evm/field-malformed");
+  if (!isAddress(tempoSettlement)) return checksumRefusal(tempoSettlement) ?? refusal("evm/field-malformed");
+  if (salt === null) return refusal("evm/field-malformed");
   return nonceOf(chainId, tempoSettlement, salt);
 }
 
@@ -133,7 +135,8 @@ function memberOf(option: PaymentRequirements, key: string): boolean {
  * The option filter: `true` for an option that asks for Tempo's settlement binding (`asksTempoBinding`) where this
  * pairing can pay it, undefined for any other option. Of those, it refuses a non-empty `extra.splits`
  * (`x402/splits-not-carried`), and as `x402/option-malformed` one whose `extra.tempoSettlementBinding` is not
- * `nonce-v1`, the one binding this pairing signs; whose `extra.tempoSettlement`, `payTo` or `asset` is not an address;
+ * `nonce-v1`, the one binding this pairing signs; whose `extra.tempoSettlement`, `asset` or `payTo` is not an address,
+ * one whose letters mix cases and are not its EIP-55 checksum `eip155/address-checksum`, the first in that order;
  * that is not paid by EIP-3009 under the asset's own domain; or whose `amount` or `maxTimeoutSeconds` the payment cannot
  * carry.
  */
@@ -160,7 +163,9 @@ const filter: OptionFilter = (o) => {
     isAmount(o.amount) &&
     uint256Of(o.amount) !== undefined &&
     isTimeoutSeconds(o.maxTimeoutSeconds);
-  return payable ? true : refusal("x402/option-malformed");
+  if (payable) return true;
+  if (extra["tempoSettlementBinding"] !== BINDING) return refusal("x402/option-malformed");
+  return checksumRefusal(extra["tempoSettlement"], o.asset, o.payTo, ...(verifying === undefined ? [] : [verifying])) ?? refusal("x402/option-malformed");
 };
 
 /** Whether the `x402/exact/eip155/tempo-settlement` filter serves an option. */
@@ -194,7 +199,7 @@ async function build(choice: X402Choice, h: AtrHash, act?: Act): Promise<TempoSe
   if (act === "agreement") return refusal("x402/nonce-not-agreement");
   if (!isObject(choice)) return refusal("x402/not-v2");
   const { required, accepted, from, now } = choice;
-  if (!isAddress(from) || !Number.isSafeInteger(now) || now < VALID_BEFORE_SIGNING) return refusal("x402/option-malformed");
+  if (!isAddress(from) || !Number.isSafeInteger(now) || now < VALID_BEFORE_SIGNING) return checksumRefusal(from) ?? refusal("x402/option-malformed");
   const wrong = chosen(required, accepted, filter);
   if (wrong !== true) return wrong;
 
@@ -299,7 +304,7 @@ async function reference(
   const validBefore = uint256Of(a.validBefore);
   const value = uint256Of(a.value);
   if (!isAddress(a.from) || !isAddress(a.to) || value === undefined || validBefore === undefined) {
-    return refusal("x402/payload-malformed");
+    return checksumRefusal(a.from, a.to) ?? refusal("x402/payload-malformed");
   }
   const payee = x402Payee(option);
   if (isRefusal(payee)) return payee;
@@ -331,7 +336,7 @@ async function authorizer(presented: unknown): Promise<Hex | Refusal> {
   const h = await bound(presented);
   if (isRefusal(h)) return h;
   const from = (presented as TempoSettlementPayment).payload.authorization.from;
-  return isAddress(from) ? (from.toLowerCase() as Hex) : refusal("x402/payload-malformed");
+  return isAddress(from) ? (from.toLowerCase() as Hex) : (checksumRefusal(from) ?? refusal("x402/payload-malformed"));
 }
 
 function isRef(r: unknown): r is TempoSettlementRef {

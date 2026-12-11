@@ -266,7 +266,7 @@
         }
       },
       "expect": {
-        "x402/exact/eip155/tempo-settlement": "x402/option-malformed",
+        "x402/exact/eip155/tempo-settlement": "eip155/address-checksum",
         "x402/exact/eip155/eip3009": "x402/option-not-this-pairing",
         "x402/exact/eip155/permit2": "x402/option-not-this-pairing",
         "x402/exact/eip155/erc7710": "x402/option-not-this-pairing"
@@ -289,7 +289,7 @@
         }
       },
       "expect": {
-        "x402/exact/eip155/tempo-settlement": "x402/option-malformed",
+        "x402/exact/eip155/tempo-settlement": "eip155/address-checksum",
         "x402/exact/eip155/eip3009": "x402/option-not-this-pairing",
         "x402/exact/eip155/permit2": "x402/option-not-this-pairing",
         "x402/exact/eip155/erc7710": "x402/option-not-this-pairing"

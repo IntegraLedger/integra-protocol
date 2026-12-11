@@ -419,6 +419,7 @@ describe("a payment presented: each address of every payment the vectors hold on
     "x402/exact/eip155/erc7710": ["payload.delegationManager", "payload.delegator"],
     "x402/exact/eip155/erc7710-salt": ["payload.delegationManager", "payload.delegator"],
     "x402/exact/eip155/gateway-batched": ["payload.authorization.from", "payload.authorization.to"],
+    "x402/exact/eip155/tempo-settlement": ["payload.authorization.from", "payload.authorization.to"],
     "x402/auth-capture/eip155/eip3009": ["payload.authorization.from"],
     "x402/auth-capture/eip155/permit2": ["payload.permit2Authorization.from"],
     "x402/batch-settlement/eip155": [
@@ -501,7 +502,7 @@ describe("a build input, a reference and a function's argument", () => {
   const x402 = rowsOf(
     EVERY.filter((b) => /^x402\/.*eip155/.test(b.id) && b.build !== undefined).map((b) => [b.id, b] as const),
     "BINDINGS, the x402 EVM pairings that build",
-    { exact: 9 },
+    { exact: 10 },
   );
   it.each(x402)("%s's build: a payer's address that is the flip, whatever else the choice holds", async (_, b) => {
     expect(await b.build!({ required: {}, accepted: {}, from: FLIPPED, now: -1 }, H_)).toEqual(refusedChecksum);
