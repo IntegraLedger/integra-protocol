@@ -376,25 +376,22 @@ describe("B, testnet: an id that never landed, and no act carrying H", () => {
   });
 
   // The walk's head is the end of the block before the newest block the endpoint serves at the read (read-status rule
-  // 25). A call that resumed a walk at the block it carried, and read a newest block below it, took the carried block's
-  // head as its own and answered failed on a head no read of that call served. It now holds there.
-  it("a resumed call whose newest block is below the block the walk carries: the head carried from an earlier call decides nothing: pending, never failed", async () => {
-    // Every newest-block read after the first is refused, so the walk carries 43,220,851 to its end and stops there.
+  // 25), until the walk's end is fixed. A call that resumed a walk at the block it carried, and read a newest block
+  // below it, took the carried block's head as its own and answered on a head no read of that call served. It now holds
+  // there. Before the lapse, as here, a head carried would answer the id live.
+  it("a resumed call whose newest block is below the block the walk carries, the id still valid: the head carried from an earlier call decides nothing: pending, search-incomplete", async () => {
+    // Every newest-block read after the first is refused, so the walk carries 43,220,847 to its end and stops there.
+    const at847 = with_(V1, { newest: block(43220847) });
     let newest = 0;
-    const answers = await calls(x402, B, () => mirrorOf(V1, (r) => r !== "newest block" || ++newest === 1), ASKED);
-    const carried = answers.map((a) => (a as { search?: HederaCursor }).search).find((s) => s?.walk?.next === 43220851 && s.walk.target === 43220851);
-    expect(carried).toMatchObject({ at: HEAD });
+    const answers = await calls(x402, B, () => mirrorOf(at847, (r) => r !== "newest block" || ++newest === 1), ASKED);
+    const carried = answers.map((a) => (a as { search?: HederaCursor }).search).find((s) => s?.walk?.next === 43220847 && s.walk.target === 43220847);
+    expect(carried).toMatchObject({ at: block(43220846).timestamp.to });
+    expect(carried!.walk).not.toHaveProperty("fixed");
     // A view behind: its newest block is 43,220,840.
     const behind = await x402(B, mirrorOf(with_(V1, { newest: block(43220840) })), { ...ASKED, search: carried });
     expect(behind).toEqual({ state: "pending", reason: "search-incomplete", search: carried, rangeLeft: true, foreign: [] });
-    // The same call where the newest block is the one carried: failed, at the head carried, which this read served.
-    expect(await x402(B, mirrorOf(V1), { ...ASKED, search: carried })).toEqual({
-      state: "failed",
-      reason: "instrument-unused",
-      finality: "consensus",
-      through: HEAD,
-      foreign: [],
-    });
+    // The same call where the newest block is the one carried: live, at the head this read served.
+    expect(await x402(B, mirrorOf(at847), { ...ASKED, search: carried })).toMatchObject({ state: "pending", reason: "instrument-live", rangeLeft: false });
   });
 
   // A position in the newest block lies above the walk's head, the end of the block before it: the reader has not
@@ -409,6 +406,43 @@ describe("B, testnet: an id that never landed, and no act carrying H", () => {
       expect(await x402(ref, m, ASKED)).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: true, foreign: [] });
       expect(m.asked).toEqual(["newest block", "id"]);
     }
+  });
+
+  // The walk's end (read-status rule 25): the newest block read by the call that shows the id can land no more, whatever
+  // the mirror's newest block is at a later call. The walk followed the newest block at every call, so on a network that
+  // makes blocks faster than the calls read them it was never whole, and `through` moved with each call.
+  const movingTo = (first: number) => (i: number) => with_(V1, { newest: block(i === 0 ? first : 43220851) });
+  const THROUGH = block(43220847).timestamp.to;
+
+  it("the end, by the lapse: the first call's newest block 43,220,848, every later call's 43,220,851, the id lapsed in 43,220,847: failed, instrument-unused, through the end of 43,220,847", async () => {
+    const asked: string[] = [];
+    const answers = await calls(x402, B, (i) => mirrorOf(movingTo(43220848)(i), (r) => (asked.push(r), true)), ASKED);
+    expect(answers.length).toBeGreaterThan(1);
+    expect((answers[0] as { search: HederaCursor }).search.walk).toMatchObject({ target: 43220848, fixed: true });
+    expect(answers.at(-1)).toEqual({ state: "failed", reason: "instrument-unused", finality: "consensus", through: THROUGH, foreign: [] });
+    // The newest block is asked by the call that starts the walk, and by no other.
+    expect(asked.filter((r) => r === "newest block")).toEqual(["newest block"]);
+  });
+
+  it("the end, by the id met: the entry under the id, not the act, found by the lookup of the first call, its newest block 43,220,848: failed, instrument-consumed, through the end of 43,220,847", async () => {
+    const answers = await calls(x402, { ...V1_REF, expectMemo: B.expectMemo }, (i) => mirrorOf(movingTo(43220848)(i)), ASKED);
+    expect((answers[0] as { search: HederaCursor }).search.walk).toMatchObject({ target: 43220848, fixed: true });
+    expect(answers.at(-1)).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: PAYMENT, through: THROUGH });
+  });
+
+  it("the end, before the lapse: the first call's newest block 43,220,847, the id still valid at its head: the walk goes on to the newest block of the call that reaches it, and reads through the lapse", async () => {
+    const answers = await calls(x402, B, (i) => mirrorOf(movingTo(43220847)(i)), ASKED);
+    expect((answers[0] as { search: HederaCursor }).search.walk).not.toHaveProperty("fixed");
+    expect(answers.at(-1)).toEqual({ state: "failed", reason: "instrument-unused", finality: "consensus", through: HEAD, foreign: [] });
+  });
+
+  it("a walk whose end is fixed, given to a reference whose id is valid past every block it read: unparseable, nothing read", async () => {
+    const first = await x402(B, mirrorOf(with_(V1, { newest: block(43220848) })), ASKED);
+    const { search } = first as { search: HederaCursor };
+    expect(search.walk).toMatchObject({ fixed: true });
+    const m = mirrorOf(V1);
+    expect(await x402({ ...B, validDuration: 3600 }, m, { ...ASKED, search })).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+    expect(m.asked).toEqual([]);
   });
 
   it("one read a call: no transaction is listed twice, and a block page asks again only the last block the page before it listed, whose count waits for the block after it", async () => {
@@ -480,7 +514,7 @@ describe("B, testnet: an id that never landed, and no act carrying H", () => {
       return mirrorOf(V1, (r) => r !== "blocks" || ++read === 1);
     };
     const first = await x402(B, refusing(), ASKED);
-    const issued = { number: 43220787, at: block(43220787).timestamp.to };
+    const issued = { number: 43220787, hash: B.position!.hash, at: block(43220787).timestamp.to };
     expect(first).toEqual({
       state: "pending",
       reason: "search-incomplete",
@@ -741,5 +775,39 @@ describe("V3, previewnet: the walk across the cutover from record files to block
     const answers = await calls(x402, { ...ref, ...stated(endingBy(P.blocks, ref.validStart)) }, () => m, ASKED);
     expect(answers).toEqual([{ state: "failed", reason: "instrument-unused", finality: "consensus", through: b(8025).timestamp.to, foreign: [] }]);
     expect(m.asked).toEqual(["newest block", "id", "blocks", "blocks", "transactions"]);
+  });
+});
+
+// The position at issue held to the ledger (read-status rules 4 and 19): the mirror's block under the number the
+// position states must be the one whose hash it states. A read that held it to nothing proved absence from a position
+// that names another chain's block, or none.
+describe("the position's hash, held to the block the mirror lists under its number", () => {
+  const hash = V1_REF.position!.hash;
+  /** The position's hash, its last digit one more, the spelling kept. */
+  const other = (hash.slice(0, -1) + (hash.endsWith("8") ? "9" : "8")) as `0x${string}`;
+  const at = (h: `0x${string}`): Pick<HederaRef, "position"> => ({ position: { number: 43220787n, hash: h } });
+
+  it("another hash, the id lapsed and no act carrying H: unreadable, position-mismatch, at every call, never failed", async () => {
+    for (const status of [x402, mpp]) {
+      expect(await calls(status, { ...B, ...at(other) }, () => mirrorOf(V1), ASKED)).toEqual([{ state: "unreadable", reason: "position-mismatch", foreign: [] }]);
+    }
+  });
+
+  it("another hash, the lookup answering the mirror's 404: the walk of the call still looks for the act, and the one it meets stands: settled", async () => {
+    const answers = await calls(x402, { ...V1_REF, ...at(other) }, () => mirrorOf(with_(V1, { byId: NO_ID })), ASKED);
+    expect(answers).toHaveLength(1);
+    expect(answers[0]).toMatchObject({ state: "settled", transaction: PAYMENT, presented: "yes" });
+  });
+
+  it("the hash as a JSON-RPC relay gives it, the first 32 bytes of the mirror's: the position is held, failed, instrument-unused", async () => {
+    const answers = await calls(x402, { ...B, ...at(hash.slice(0, 66) as `0x${string}`) }, () => mirrorOf(V1), ASKED);
+    expect(answers.at(-1)).toMatchObject({ state: "failed", reason: "instrument-unused", through: HEAD });
+  });
+
+  it("a walk carried to a reference that names the same block by another hash: unparseable, nothing read", async () => {
+    const { search } = (await x402(B, mirrorOf(V1), ASKED)) as { search: HederaCursor };
+    const m = mirrorOf(V1);
+    expect(await x402({ ...B, ...at(other) }, m, { ...ASKED, search })).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+    expect(m.asked).toEqual([]);
   });
 });

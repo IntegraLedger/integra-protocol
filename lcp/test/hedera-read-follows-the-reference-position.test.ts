@@ -13,10 +13,10 @@ const ts = (s: number): string => `${1_700_000_000 + s}.000000000`;
 /** A block's hash as the mirror writes it: `0x` and the hex of 48 bytes. */
 const HASH = `0x${"ab".repeat(48)}` as const;
 /** The mirror's newest block, 102; the blocks it lists by number are 100, ending at second 10, 101 and 102. */
-const NEWEST: MirrorBlock = { number: 102, count: 1, timestamp: { from: ts(100), to: ts(100) } };
+const NEWEST: MirrorBlock = { number: 102, count: 1, timestamp: { from: ts(100), to: ts(100) }, hash: HASH };
 const LISTED: readonly MirrorBlock[] = [
-  { number: 100, count: 1, timestamp: { from: ts(10), to: ts(10) } },
-  { number: 101, count: 1, timestamp: { from: ts(50), to: ts(50) } },
+  { number: 100, count: 1, timestamp: { from: ts(10), to: ts(10) }, hash: HASH },
+  { number: 101, count: 1, timestamp: { from: ts(50), to: ts(50) }, hash: HASH },
   NEWEST,
 ];
 

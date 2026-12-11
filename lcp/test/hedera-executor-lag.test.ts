@@ -9,7 +9,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { executorStatus, type HederaReader, type MirrorEntry } from "../src/hedera.js";
-import { blockEndingAt, NO_WALK } from "./hedera-blocks.js";
+import { blockEndingAt, CONSTRUCTED_HASH, NO_WALK } from "./hedera-blocks.js";
 
 const X = JSON.parse(readFileSync(new URL("../vectors/x402-exact-hedera-transfer-executor.json", import.meta.url), "utf8"));
 const REF = X.status.reference as { transaction: string };
@@ -19,7 +19,7 @@ const ASKED = { act: "payment", finality: "consensus" } as const;
 const LATEST = "1755500280.000000000";
 
 /** Block 100 of the mirror, below the transaction, which the newest block, 101, follows. */
-const BLOCK_100 = { number: 100, count: 1, timestamp: { from: "1755498999.000000000", to: "1755499000.000000000" } };
+const BLOCK_100 = { number: 100, count: 1, timestamp: { from: "1755498999.000000000", to: "1755499000.000000000" }, hash: CONSTRUCTED_HASH };
 
 /** A mirror answering the named id's lookup with `byId`, holding every record since the network began. */
 function mirror(byId: MirrorEntry[] | null) {

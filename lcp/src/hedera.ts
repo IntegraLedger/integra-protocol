@@ -191,6 +191,14 @@ export interface MirrorBlock {
   count: number;
   /** The consensus timestamps of the block's first and last transactions; equal for a block that holds none. */
   timestamp: { from: string; to: string };
+  /**
+   * The block's hash as the mirror writes it, `0x` and hex (hiero-mirror-node 0.168.0, `rest/viewmodel/blockViewModel.js:17`):
+   * 48 bytes, the record file's running hash (`ProtoRecordFileReader.java:89`), or, for a block read from a block stream,
+   * the block's root hash (`BlockStreamReaderImpl.java:90`), 32 bytes on the network that has cut over to them
+   * (previewnet from block 8,021). A read whose reference states a position at issue takes it of the block the position
+   * names, and of no other.
+   */
+  hash: string;
 }
 
 /** The Mirror Node's `Transaction` entry: the fields read here. */
@@ -254,8 +262,8 @@ export interface HederaReader {
    * fewer a page answers fewer. The walk takes the count of each block the page lists but the last, a block's count
    * being taken only from a page that also lists the block after it, and asks the next page from the last. A read whose
    * reference states a position at issue asks, on the call that starts its walk, the block it names alone (`first` and
-   * `last` its number), whose end it takes as its start (the profile `x402/exact/hedera`, rule 13); the
-   * transfer-executor's read asks it on every call.
+   * `last` its number), which it holds to the hash the position states and whose end it takes as its start (the profile
+   * `x402/exact/hedera`, rule 13); the transfer-executor's read asks it on every call, for its end.
    */
   blocks(q: { first: number; last: number }): Promise<readonly MirrorBlock[]>;
   /**
@@ -321,10 +329,10 @@ export interface HederaRef {
   presented: HederaPresented;
   /**
    * The position at issue the option the payment answers states, as the seller issued it (read-status rule 4): a mirror
-   * block's number and that block's hash as the option states it, `0x` and the hex of 48 bytes, as the mirror writes a
-   * block's `hash`, or of 32. `reference` takes it from that option alone (`positionOf`); absent where it states none.
-   * The read takes the end of that block, its last transaction's consensus timestamp as the mirror lists it, as the start
-   * its walk and its answer use.
+   * block's number and that block's hash as the option states it, `0x` and hex: the mirror's `hash` of it, 48 bytes or
+   * 32, or a relay's, the first 32 bytes of the mirror's. `reference` takes it from that option alone (`positionOf`);
+   * absent where it states none. The read holds the hash to the block the mirror lists under that number, and takes the
+   * end of that block, its last transaction's consensus timestamp, as the start its walk and its answer use.
    */
   readonly position?: AtIssue<bigint, Hex>;
 }
@@ -337,9 +345,17 @@ export interface HederaWalk {
   /**
    * The newest block the walk has read. A call that shows every block below it whole reads the newest block, where it
    * has not read it yet: the walk is whole where that block is this one, a later one becomes the target, and an earlier
-   * one, from a view behind, holds the walk, the head being the one the endpoint serves at the read.
+   * one, from a view behind, holds the walk, the head being the one the endpoint serves at the read. Once it is the
+   * walk's end (`fixed`) no later block becomes it.
    */
   readonly target: number;
+  /**
+   * True once `target` is the walk's end, which no later block moves: a call showed that the presented id can land in no
+   * block past it, the walk having read a block below it that ends after the id's validity, or met the entry that
+   * consumed the id in one. The walk is whole once every block below `target` is shown whole, and every `failed` answer
+   * states the end of the block before `target` as `through`. Absent until then.
+   */
+  readonly fixed?: true;
   /** The first block not yet shown whole. */
   readonly next: number;
   /** The blocks read from `next` on and not yet shown whole, in order: each one's range and `count`. */
@@ -360,11 +376,12 @@ export interface HederaWalk {
    */
   readonly window?: true;
   /**
-   * The block the reference's position at issue names, by its number, and its end as the mirror listed it on the call
-   * that started the walk: the start the walk and the answer use, which each later call takes from here and reads no
-   * more. A walk carried to a read whose reference names another block is `unparseable`.
+   * The block the reference's position at issue names, by its number and the hash the position states, which the mirror's
+   * block was held to, and its end as the mirror listed it, on the call that started the walk: the start the walk and
+   * the answer use, which each later call takes from here and reads no more. A walk carried to a read whose reference
+   * names another block, by its number or its hash, is `unparseable`.
    */
-  readonly issued: { readonly number: number; readonly at: string };
+  readonly issued: { readonly number: number; readonly hash: string; readonly at: string };
 }
 
 /**
@@ -676,14 +693,14 @@ function isCount(n: unknown): n is number {
 }
 
 /**
- * Whether a walk carried is a `HederaWalk`: `target` and `next` block numbers, `issued` a block number and a consensus
- * timestamp, `blocks` a list of ranges with counts, `after` and `id` consensus timestamps, `listed` a count and `window`
- * true, each where present.
+ * Whether a walk carried is a `HederaWalk`: `target` and `next` block numbers, `issued` a block number, a hash and a
+ * consensus timestamp, `blocks` a list of ranges with counts, `after` and `id` consensus timestamps, `listed` a count and
+ * `window` and `fixed` true, each where present.
  */
 function isHederaWalk(w: unknown): w is HederaWalk {
   if (!isObject(w) || !isCount(w["target"]) || !isCount(w["next"])) return false;
   const issued = w["issued"];
-  if (!isObject(issued) || !isCount(issued["number"]) || consensusKey(issued["at"]) < 0n) return false;
+  if (!isObject(issued) || !isCount(issued["number"]) || typeof issued["hash"] !== "string" || consensusKey(issued["at"]) < 0n) return false;
   const b = w["blocks"];
   const blocks =
     b === undefined ||
@@ -693,8 +710,34 @@ function isHederaWalk(w: unknown): w is HederaWalk {
     (w["after"] === undefined || consensusKey(w["after"]) >= 0n) &&
     (w["listed"] === undefined || isCount(w["listed"])) &&
     (w["id"] === undefined || consensusKey(w["id"]) >= 0n) &&
-    (w["window"] === undefined || w["window"] === true)
+    (w["window"] === undefined || w["window"] === true) &&
+    (w["fixed"] === undefined || w["fixed"] === true)
   );
+}
+
+/** The end of a presented id's validity, in nanoseconds: a body under the id lands at a consensus time no later. */
+function validEndOf(ref: HederaRef): bigint {
+  return consensusKey(ref.validStart) + BigInt(ref.validDuration) * 1_000_000_000n;
+}
+
+/**
+ * Whether the end a walk carries is one a walk of this reference fixes (`HederaWalk.fixed`): the id met, or a block the
+ * walk has read, the block its position names among them, ending after the id's validity. One carried from a payment
+ * whose id was valid for less, whose end proves nothing of this one's, is not.
+ */
+function fixedFor(c: HederaCursor & { walk: HederaWalk }, ref: HederaRef): boolean {
+  const { walk } = c;
+  if (walk.fixed !== true || walk.id !== undefined) return true;
+  return [c.at, walk.issued.at, ...(walk.blocks ?? []).map((b) => b.to)].some((t) => consensusKey(t) > validEndOf(ref));
+}
+
+/**
+ * Whether the block the mirror lists is the one a position at issue names, by its hash: the mirror's `hash`, or, where the
+ * position states 32 bytes, the first 32 of it, which are the hash a JSON-RPC relay gives the same block.
+ */
+function isBlockHash(stated: string, listed: string): boolean {
+  const [a, b] = [stated.toLowerCase(), listed.toLowerCase()];
+  return a === b || (a.length === 66 && b.length > 66 && b.startsWith(a));
 }
 
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
@@ -1294,11 +1337,16 @@ function classifierOf(ref: HederaRef, query: HederaQuery<HederaRef>): Classifier
  * `reference` takes from the option the payment answers (read-status rule 4); an `after` a caller writes into its query
  * is not read.
  *
- * Where the reference states a position, a mirror block's number, the read takes the end of that block, its last
+ * Where the reference states a position, a mirror block's number and hash, the read takes the end of that block, its last
  * transaction's consensus timestamp, as the mirror's `blocks` lists it, as its start, and the search is the walk of the
  * mirror's blocks, which proves absence: from the block after the newest that ends at or before the earlier of the
  * start and the valid start (the block the position names, where the valid start is not earlier), to the end of the
- * block before the newest block the walk read, its head, which a `failed` answer states as `through`. A block the
+ * block before the newest block the walk read, its head, which a `failed` answer states as `through`. The walk follows
+ * the mirror's newest block until it shows that the id can land no more, having read a block that ends after the id's
+ * validity or met the entry that consumed the id: the newest block it had read by then is its end, which its position
+ * carries (`HederaWalk.fixed`), and no later block moves it. Where the mirror lists that block under another hash, the
+ * read proves nothing from the position: the call still looks for the act, and where it finds none answers `unreadable`,
+ * `position-mismatch` (read-status rules 4 and 19). A block the
  * mirror's newest block read first numbers or passes, or one whose end is at or after that block's start, lies above
  * that head: the read makes no walk, and answers `pending`, `search-incomplete`, with range left, an act the lookup by id
  * found standing; a block below the newest that the mirror does not list is `unreadable`, `history-gap`. The walk
@@ -1318,9 +1366,10 @@ function classifierOf(ref: HederaRef, query: HederaQuery<HederaRef>): Classifier
  * lies at or before the start, each once the walk is whole and found no act, an act found deciding first wherever it
  * lies; one after the head, as the lookup can find one in the newest block, answers `pending`, `search-incomplete`, with
  * no range left. A call makes at most 16 reader calls on the walk, and the search position, `walk`, carries it to the next
- * call, which reads on where this one stopped and reads the newest block again only once the walk reaches the block it
- * carries, holding where that newest block is an earlier one, since the head is the one the endpoint serves at the
- * read; an id's entry an earlier call met is read again by the lookup once the walk is whole, to name it.
+ * call, which reads on where this one stopped and, until the walk's end is fixed, reads the newest block again only once
+ * the walk reaches the block it carries, holding where that newest block is an earlier one, since the head is the one the
+ * endpoint serves at the read; an id's entry an earlier call met is read again by the lookup once the walk is whole, to
+ * name it.
  *
  * Where the reference states none, the read has no position at issue (read-status rule 18): it asks the mirror no
  * history and makes no walk,
@@ -1340,9 +1389,10 @@ function classifierOf(ref: HederaRef, query: HederaQuery<HederaRef>): Classifier
  * `unreadable` by its reason, `transport` for a refused read, unless what was read settles the act; where the search
  * moved on, the answer is `pending`, `search-incomplete`, at its position.
  * A search position given that is not a `HederaCursor`, one that carries `walk` given to a read whose reference states
- * no position, one that carries none given to a read whose reference states one, and one whose walk names another block
- * than the reference's position, are `unreadable`, `unparseable`, with nothing read, and so is a reference whose
- * position is not a block number and a hash. A `settled` answer states `presented`.
+ * no position, one that carries none given to a read whose reference states one, one whose walk names another block than
+ * the reference's position, by its number or its hash, and one whose walk's end is fixed before the id's validity has
+ * passed or the id is met, are `unreadable`, `unparseable`, with nothing read, and so is a reference whose position is
+ * not a block number and a hash. A `settled` answer states `presented`.
  */
 export async function hederaStatus(ref: HederaRef, reader: HederaReader, query: HederaQuery<HederaRef>): Promise<HederaStatus> {
   const unreadable = (reason: UnreadableReason): HederaStatus => ({ state: "unreadable", reason, foreign: [] });
@@ -1357,10 +1407,11 @@ export async function hederaStatus(ref: HederaRef, reader: HederaReader, query: 
   if (query.search !== undefined && (!isHederaCursor(query.search) || (walk !== undefined) !== (issued !== undefined))) {
     return unreadable("unparseable");
   }
-  if (walk !== undefined && BigInt(walk.issued.number) !== issued!.number) return unreadable("unparseable");
+  if (walk !== undefined && (BigInt(walk.issued.number) !== issued!.number || walk.issued.hash !== issued!.hash)) return unreadable("unparseable");
+  if (walk !== undefined && !fixedFor({ ...query.search!, walk }, ref)) return unreadable("unparseable");
   if (!isObject(reader) || reader.network !== ref.network) return unreadable("chain-mismatch");
   const c = classifierOf(ref, query);
-  return issued === undefined ? listingStatus(ref, reader, query, c) : walkStatus(ref, reader, query, issued.number, c);
+  return issued === undefined ? listingStatus(ref, reader, query, c) : walkStatus(ref, reader, query, issued, c);
 }
 
 /**
@@ -1385,7 +1436,7 @@ async function listingStatus(ref: HederaRef, reader: HederaReader, query: Hedera
     underSeen = s;
     seen.push(s);
   }
-  const validEnd = consensusKey(ref.validStart) + BigInt(ref.validDuration) * 1_000_000_000n;
+  const validEnd = validEndOf(ref);
   const lapsed = under === undefined && validEnd < consensusKey(head);
 
   let search: Search = { seen: [], undecoded: [], whole: false };
@@ -1447,8 +1498,10 @@ interface WalkState {
   at: string;
   /** Whether the walk reads the presented id's validity window, which ends before the position (`HederaWalk.window`). */
   window: boolean;
-  /** The block the position at issue names, and its end, the start (`HederaWalk.issued`). */
-  issued: { number: number; at: string };
+  /** Whether `target` is the walk's end (`HederaWalk.fixed`). */
+  fixed: boolean;
+  /** The block the position at issue names, by its number and hash, and its end, the start (`HederaWalk.issued`). */
+  issued: { number: number; hash: string; at: string };
 }
 
 /** The walk's place as the search position carries it: only the members that say something. */
@@ -1461,6 +1514,7 @@ function carriedOf(s: WalkState): HederaCursor {
     ...(s.listed === 0 ? {} : { listed: s.listed }),
     ...(s.id === undefined ? {} : { id: s.id }),
     ...(s.window ? { window: true as const } : {}),
+    ...(s.fixed ? { fixed: true as const } : {}),
     issued: { ...s.issued },
   };
   return { at: s.at, walk };
@@ -1485,20 +1539,22 @@ function windowEnd(next: string): string | undefined {
 }
 
 /**
- * The read whose reference states a position at issue, the mirror block `number` (`hederaStatus`, the profile
+ * The read whose reference states a position at issue, the mirror block `stated` (`hederaStatus`, the profile
  * `x402/exact/hedera`, rules 11 and 13): on the call that starts the walk, the mirror's newest block, the entries under
- * the id, the block the position names, whose end is the start, and, where the valid start is earlier, the block that
- * ends at or before the valid start; then the walk, block page by block page and transaction page by transaction page,
- * each block's listing held to its `count`, to the end of the block before the newest block read in the call, below the
- * position the id's validity window alone.
+ * the id, the block the position names, held to the hash the position states, whose end is the start, and, where the
+ * valid start is earlier, the block that ends at or before the valid start; then the walk, block page by block page and
+ * transaction page by transaction page, each block's listing held to its `count`, to the end of the block before the
+ * newest block read in the call, or before the walk's end, once it is fixed, below the position the id's validity
+ * window alone.
  */
 async function walkStatus(
   ref: HederaRef,
   reader: HederaReader,
   query: HederaQuery<HederaRef>,
-  number: bigint,
+  stated: NonNullable<HederaRef["position"]>,
   c: Classifier,
 ): Promise<HederaStatus> {
+  const number = stated.number;
   const ledger = hederaLedger(HEDERA[EXACT].coverage);
   const unreadable = (reason: UnreadableReason): HederaStatus => ({ state: "unreadable", reason, foreign: [] });
   const seen: HederaSeen[] = [];
@@ -1521,7 +1577,9 @@ async function walkStatus(
   // decides nothing alone: `before-position` waits for the walk read whole, as every other `failed` does.
   const decided = (): boolean => seen.some((s) => c.isAct(s));
   // The end of the id's validity window: a body under the id lands at a consensus time no later.
-  const validEnd = consensusKey(ref.validStart) + BigInt(ref.validDuration) * 1_000_000_000n;
+  const validEnd = validEndOf(ref);
+  // Whether the mirror lists the block the position names under another hash, so that the read proves nothing from it.
+  let mismatch = false;
 
   let state: WalkState;
   // The start: the end of the block the position at issue names, as the mirror lists it, read on the call that starts the
@@ -1556,6 +1614,10 @@ async function walkStatus(
     // A mirror that does not list a block below its newest does not show that it holds the history (read-status rule 18).
     if (issued === null) return unreadable("history-gap");
     if (typeof issued === "string") return unreadable(issued);
+    if (typeof issued.hash !== "string") return unreadable("unparseable");
+    // A block under another hash than the position states proves nothing from the position, at any call; the call still
+    // looks for the act, which stands where it finds it (read-status rules 4 and 19).
+    mismatch = !isBlockHash(stated.hash, issued.hash);
     position = issued.timestamp.to;
     if (consensusKey(position) >= consensusKey(n.timestamp.from)) return aboveHead(position);
     // The walk starts after the newest block that ends at or before the earlier of the position and the valid start,
@@ -1584,7 +1646,10 @@ async function walkStatus(
       id: under?.consensus_timestamp,
       at,
       window,
-      issued: { number: issued.number, at: position },
+      // The id can land in no later block than the newest read: its validity ended before the position, a block below
+      // it, or the lookup found the entry that consumed it in one.
+      fixed: window || (under !== null && consensusKey(under.consensus_timestamp) < consensusKey(n.timestamp.from)),
+      issued: { number: issued.number, hash: stated.hash, at: position },
     };
   } else {
     const w = given.walk;
@@ -1598,7 +1663,8 @@ async function walkStatus(
       id: w.id,
       at: given.at,
       window: w.window === true,
-      issued: { number: w.issued.number, at: w.issued.at },
+      fixed: w.fixed === true,
+      issued: { number: w.issued.number, hash: w.issued.hash, at: w.issued.at },
     };
   }
   const began = given?.walk === undefined ? undefined : placeOf(state);
@@ -1635,6 +1701,8 @@ async function walkStatus(
         return;
       }
       state.id = t;
+      // The entry that consumed the id lies in a block below the target: the id can land in no block past it.
+      state.fixed = true;
       if (idSeen !== undefined) return;
       const s = await c.classify([e], true, true);
       if (s === null) undecoded.push({ transaction: named });
@@ -1727,6 +1795,8 @@ async function walkStatus(
     // Reading the id's window below the position, the walk takes no block past the first that ends at or after it.
     const ends = state.window ? taken.findIndex((b) => consensusKey(b.to) >= validEnd) : -1;
     state.blocks = ends < 0 ? taken : taken.slice(0, ends + 1);
+    // A block below the target that ends after the id's validity: the id can land in no block past it.
+    if (taken.some((b) => consensusKey(b.to) > validEnd)) state.fixed = true;
     return undefined;
   };
 
@@ -1783,10 +1853,15 @@ async function walkStatus(
       if (ended !== undefined) break;
       continue;
     }
-    // Every block below the block the walk carries is shown whole. The newest block is read once a call: past the one
-    // the walk carries, the walk goes on to it. The head is the one the endpoint serves at this read (read-status rule
-    // 25): where this call's newest block is below the one the walk carries, the view that answered is behind the walk's
-    // place, a head carried from an earlier read decides nothing, and the walk holds where it is.
+    // Every block below the block the walk carries is shown whole. Where that block is the walk's end, fixed by a call
+    // that showed the id can land in no later block, the walk is whole (read-status rule 25). Otherwise the newest block
+    // is read once a call: past the one the walk carries, the walk goes on to it. The head is the one the endpoint serves
+    // at this read: where this call's newest block is below the one the walk carries, the view that answered is behind
+    // the walk's place, a head carried from an earlier read decides nothing, and the walk holds where it is.
+    if (state.fixed) {
+      whole = true;
+      break;
+    }
     if (newest === undefined) {
       const n = await newestOf(reader);
       reads++;
@@ -1838,9 +1913,11 @@ async function walkStatus(
     value: { consumed, lapsed: !consumed && validEnd < consensusKey(state.at), mark: "consensus", head: { consumed }, fromSearch: true },
     search: { whole, proven: true, at: carriedOf(state) },
     history: true,
-    // The head a walk read whole reached, the end of the block before the newest block it read, to which every `failed`
-    // answer's absence is proven (read-status rule 25). A walk not read whole answers no `failed`.
+    // The head a walk read whole reached, the end of the block before the newest block it read, or before its end once
+    // that is fixed, to which every `failed` answer's absence is proven (read-status rule 25). A walk not read whole
+    // answers no `failed`.
     ...(whole ? { through: state.at } : {}),
+    ...(mismatch ? { start: "mismatch" as const } : {}),
     ...(undecoded.length === 0 ? {} : { undecoded }),
     ...(ended === undefined || moved ? {} : { ended }),
   };
