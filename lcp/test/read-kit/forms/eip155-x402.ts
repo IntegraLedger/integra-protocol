@@ -101,9 +101,11 @@ function layout(c: ReadCase, lapse: CaseMark | "never"): Layout {
   const max = (xs: bigint[]): bigint | undefined => (xs.length === 0 ? undefined : xs.reduce((a, b) => (a > b ? a : b)));
   const min = (xs: bigint[]): bigint | undefined => (xs.length === 0 ? undefined : xs.reduce((a, b) => (a < b ? a : b)));
   const above = [...of("safe"), ...of("included")];
-  // A case whose answer states `through` reads to the head at its position `through`, the final and `safe` heads just
-  // below it; one whose position given is above the final head the reader serves (`start` `above-head`) through a reader
-  // whose three heads are at `through`, below that position.
+  // A case whose answer states `through` reads to the head at its position `through`, its final head there too, a
+  // `failed` answer stating as `through` a final block, the lower of the walk's end and the final head; but where the case
+  // places an act above the final mark, the final and `safe` heads just below it. One whose position given is above the
+  // final head the reader serves (`start` `above-head`) through a reader whose three heads are at `through`, below that
+  // position.
   const states = ACTS.some((a) => "through" in c.expect[a]);
   const headAt = f.through !== undefined && (states || f.start === "above-head") ? block(f.through) : undefined;
   const aboveHead = f.start === "above-head";
@@ -112,11 +114,11 @@ function layout(c: ReadCase, lapse: CaseMark | "never"): Layout {
   const undecodedAt = (f.undecoded ?? []).flatMap((u) => (u.at === undefined ? [] : [block(u.at)]));
   const finalized =
     headAt !== undefined
-      ? aboveHead
+      ? aboveHead || above.length === 0
         ? headAt
         : headAt - 200n
       : (max([...of("final"), ...(after === undefined ? [] : [BigInt(after) * 1000n, ...undecodedAt])]) ?? (min(above) ?? 40_300n) - 300n);
-  const safe = headAt !== undefined ? (aboveHead ? headAt : headAt - 100n) : (max(of("safe")) ?? finalized + 100n);
+  const safe = headAt !== undefined ? (aboveHead || above.length === 0 ? headAt : headAt - 100n) : (max(of("safe")) ?? finalized + 100n);
   const latest = headAt ?? max([...of("included"), safe + 100n, ...(at === undefined ? [] : [block(at) + 100n])])!;
   const time = (b: bigint): bigint => T0 + b;
   const headOf = { final: finalized, safe, included: latest } as const;
@@ -132,6 +134,9 @@ function layout(c: ReadCase, lapse: CaseMark | "never"): Layout {
   ]) {
     positions.set(block(p), p);
   }
+  // The position the search reached, where its pages stopped above the block after the final head: the read answers that
+  // block, from which the next call reads again whatever lies above the final mark (eip155-block-walk rule 13).
+  if (at !== undefined && block(at) > finalized + 1n && finalized + 1n >= start && !positions.has(finalized + 1n)) positions.set(finalized + 1n, at);
   return { block, posOf: (b) => positions.get(b) ?? b, heads: { finalized, safe, latest }, time, validBefore, start };
 }
 
@@ -1374,8 +1379,8 @@ export const forms: readonly DeclaredForm[] = [
   formOf("x402/exact/eip155/eip3009", EIP3009_DECLARED, (c, act) => arrangeEip3009(c, act), true, true),
   formOf("x402/exact/eip155/erc7710", ERC7710_DECLARED, arrangeErc7710, false),
   formOf("x402/exact/eip155/erc7710-salt", ERC7710_SALT_DECLARED, arrangeErc7710Salt, true, true),
-  formOf("x402/exact/eip155/permit2", PERMIT2_DECLARED, arrangePermit2("exact"), true, true),
-  formOf("x402/upto/eip155/permit2", PERMIT2_DECLARED, arrangePermit2("upto"), true, true),
+  formOf("x402/exact/eip155/permit2", PERMIT2_DECLARED, arrangePermit2("exact")),
+  formOf("x402/upto/eip155/permit2", PERMIT2_DECLARED, arrangePermit2("upto")),
   formOf("x402/auth-capture/eip155/eip3009", NARROWED_DECLARED, arrangeAuthCapture("eip3009")),
   formOf("x402/auth-capture/eip155/permit2", NARROWED_DECLARED, arrangeAuthCapture("permit2")),
   formOf("x402/batch-settlement/eip155", NARROWED_DECLARED, arrangeBatch()),

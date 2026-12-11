@@ -1,7 +1,8 @@
-// The reads on eip155 chains that make no block walk and hold the position at issue to the chain by a read of its block
-// (read-status rules 4 and 19): `x402/exact/eip155/permit2`, whose absence is the bitmap's own state and which holds the
-// position only where it would answer `failed`, and `x402/exact/eip155/erc7710-salt`, which shows its history by that
-// block. Constructed ledger (eip155-tempo-mpp-ledger.ts), its blocks' hashes evm-blocks.ts's.
+// The reads on eip155 chains that make no block walk, and the position at issue (read-status rules 4 and 19):
+// `x402/exact/eip155/permit2` and `x402/upto/eip155/permit2`, whose absence is the bitmap's own state, which rests on no
+// position, so that they read no block by its number, a node that no longer holds the position's block failing no read;
+// and `x402/exact/eip155/erc7710-salt`, which shows its history by that block and holds the position to it by its hash.
+// Constructed ledger (eip155-tempo-mpp-ledger.ts), its blocks' hashes evm-blocks.ts's.
 import { pad, toHex } from "viem";
 import { describe, expect, it } from "vitest";
 import { ReaderError, type Hex } from "../src/evm.js";
@@ -44,11 +45,17 @@ describe.each([
   ["x402/exact/eip155/permit2", permit2ExactRead],
   ["x402/upto/eip155/permit2", permit2UptoRead],
 ] as const)("%s", (_, status) => {
-  it("the bound passed, the position's block under another hash: position-mismatch, never failed, instrument-unused", async () => {
-    expect(await status(elsewhere(permit2(PASSED), 10n) as never, nothing().reader, query)).toEqual({ state: "unreadable", reason: "position-mismatch", foreign: [] });
-    const { reader, blocks } = nothing();
-    expect(await status(issuedAt(permit2(PASSED), 10n) as never, reader, query)).toMatchObject({ state: "failed", reason: "instrument-unused", through: 50n });
-    expect(blocks).toEqual([10n]);
+  // Before lcp 0.9.0's fix round the read held the position to the chain by a read of its block before a `failed`: a node
+  // that pruned that block answered `unreadable`, `history-gap`, though the bitmap alone proves the absence.
+  it("the bound passed, the position's block pruned or under another hash: failed, instrument-unused, through the final head, no block read by its number", async () => {
+    for (const ref of [issuedAt(permit2(PASSED), 10n), elsewhere(permit2(PASSED), 10n)]) {
+      for (const kind of [undefined, "history", "transport"] as const) {
+        const { reader, blocks } = nothing();
+        const pruned = kind === undefined ? reader : { ...reader, block: async (at: Parameters<typeof reader.block>[0]) => (at === 10n ? Promise.reject(new ReaderError(kind)) : reader.block(at)) };
+        expect(await status(ref as never, pruned, query)).toEqual({ state: "failed", reason: "instrument-unused", finality: "finalized", through: 40n, foreign: [] });
+        expect(blocks).toEqual([]);
+      }
+    }
   });
 
   it("the bound open: instrument-live, the position's block not read", async () => {
@@ -61,14 +68,6 @@ describe.each([
     const { reader, blocks } = nothing();
     expect(await status(permit2(PASSED) as never, reader, query)).toMatchObject({ state: "failed", reason: "instrument-unused" });
     expect(blocks).toEqual([]);
-  });
-
-  it("the bound passed, a read of the position's block that fails: unreadable by its reason, never failed", async () => {
-    for (const [kind, reason] of [["transport", "transport"], ["history", "history-gap"]] as const) {
-      const { reader } = nothing();
-      const failing = { ...reader, block: async (at: Parameters<typeof reader.block>[0]) => (at === 10n ? Promise.reject(new ReaderError(kind)) : reader.block(at)) };
-      expect(await status(issuedAt(permit2(PASSED), 10n) as never, failing, query)).toEqual({ state: "unreadable", reason, foreign: [] });
-    }
   });
 });
 

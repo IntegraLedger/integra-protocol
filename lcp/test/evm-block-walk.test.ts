@@ -10,6 +10,7 @@ import {
   EMPTY_TRIE_ROOT,
   logsBloom,
   receiptsRoot,
+  proofDigest,
   searchDigest,
   walkBlocks,
   type EvmBlockReader,
@@ -93,7 +94,7 @@ USES[1]!.nonce = USES[1]!.block.receipts
   .logs.find((l) => l.topics[0] === AUTHORIZATION_USED_TOPIC && l.topics[1] === USES[1]!.payer)!.topics[2] as Hex;
 
 const filterOf = (u: (typeof USES)[number], nonce = u.nonce!): WalkFilter => ({ topics: [AUTHORIZATION_USED_TOPIC, u.payer, nonce] });
-/** The digest of a walk whose position at issue is the block before the recorded one, by its recorded hash. */
+/** The digest of a walk's search whose position at issue is the block before the recorded one, by its recorded hash. */
 const digestOf = (b: RecordedBlock, filters: readonly WalkFilter[]): Hex => searchDigest(b.network, filters, [b.header.parentHash]);
 /** The walk of one recorded block, the position at issue the block before it. */
 const walkOne = (b: RecordedBlock, reader: EvmBlockReader, filters: readonly WalkFilter[]) =>
@@ -165,7 +166,7 @@ describe.each(USES.map((u) => [`${u.block.network} block ${u.block.header.number
     expect(w.at()).toEqual({
       from: b.header.number,
       end: b.header.number,
-      filters: digestOf(b, [filterOf(u)]),
+      filters: proofDigest(digestOf(b, [filterOf(u)]), b.header.number),
       next: b.header.number + 1n,
       parent: b.header.hash,
       settled: { block: b.header.number, hash: b.header.hash },
@@ -309,7 +310,7 @@ describe.each(USES.map((u) => [`${u.block.network} block ${u.block.header.number
     };
     const w = await walkOne(b, reader, [filterOf(u)]);
     expect(w).toMatchObject({ whole: false, failed: "transport", entries: [] });
-    expect(w.at()).toEqual({ from: b.header.number, end: b.header.number, filters: digestOf(b, [filterOf(u)]), next: b.header.number });
+    expect(w.at()).toEqual({ from: b.header.number, end: b.header.number, filters: proofDigest(digestOf(b, [filterOf(u)]), b.header.number), next: b.header.number });
   });
 });
 
@@ -347,7 +348,7 @@ describe("the transaction hash a receipt is named by, which the receipts root do
       const w = await walkOne(b, oneBlock(b.header, relabelled, undefined, byHash), [filterOf(u)]);
       expect(w).toMatchObject({ whole: false, failed: "unparseable", entries: [] });
       expect(w.receipts.size).toBe(0);
-      expect(w.at()).toEqual({ from: b.header.number, end: b.header.number, filters: digestOf(b, [filterOf(u)]), next: b.header.number });
+      expect(w.at()).toEqual({ from: b.header.number, end: b.header.number, filters: proofDigest(digestOf(b, [filterOf(u)]), b.header.number), next: b.header.number });
     });
 
     it("control, the receipt read by hash naming another block's hash: unparseable", async () => {
