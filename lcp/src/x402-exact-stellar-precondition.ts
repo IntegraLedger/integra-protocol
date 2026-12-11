@@ -193,7 +193,7 @@ async function bound(presented: unknown): Promise<AtrHash | Refusal> {
  * `extra.legalContextPosition`, a closed ledger's sequence and its hash), absent where it states none. A presented
  * `accepted` that is not the option given, compared as RFC 8785 JSON, one that states another position among them, is
  * `x402/accepted-not-option`; an option with no `payTo` string is `x402/option-malformed`. The position is read from
- * the option alone, after that compare; one malformed there is `x402/position-malformed`.
+ * the option alone, after that compare; one malformed there is `x402/issue-position-malformed`.
  */
 async function reference(presented: unknown, option: PaymentRequirements): Promise<StellarRef | Refusal> {
   const r = carried(presented);

@@ -233,7 +233,7 @@ async function stockBound(input: unknown, _given?: { act: Act; h: AtrHash }): Pr
  * The read keys of an opening (`HederaStockRef`): the network; the payload's `txHash` and `channelId`, each a 32-byte
  * hash, else `mpp/credential-malformed`; the challenge's `methodDetails.escrowContract`; the `recipient` of `option`,
  * the challenge the payment answers, an address, else `mpp/request-malformed`; and the position at issue `option`
- * states in its `opaque`, where it states one (`positionOf`; malformed, `mpp/position-malformed`): a block number of the
+ * states in its `opaque`, where it states one (`positionOf`; malformed, `mpp/issue-position-malformed`): a block number of the
  * relay and that block's hash. Another action is `mpp/session-action`. `option` is held to the challenge the credential
  * echoes by its `id` and each member MPP binds the id to (`echoesOption`), its `opaque` among them: one that is not it
  * is `mpp/challenge-not-option`, a position the buyer changed among it, since the payee the read tests and the position

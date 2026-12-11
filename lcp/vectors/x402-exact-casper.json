@@ -4114,7 +4114,7 @@
   }
  },
  "position": {
-  "about": "The position at issue (read-status rule 4) as the seller's option states it, in extra.legalContextPosition: number, a block height as a decimal string, and hash, the block's hash in Casper's spelling, 64 hex digits in lower case, constructed as C4's are. Each row gives reference two values: fixed.O, stating the row's option member as its position, or none where the row gives none; and C2's payment whose accepted is fixed.O stating the row's accepted member, or none. reference reads the position from the option it is given alone (positionOf), after it holds the payment's accepted to that option: it gives the option's position as the reference's position, its number a block height, beside the members C3.expect holds; an accepted that states another position, drops the option's or adds one is not the option, x402/accepted-not-option; and a member out of the ledger's spelling is x402/position-malformed.",
+  "about": "The position at issue (read-status rule 4) as the seller's option states it, in extra.legalContextPosition: number, a block height as a decimal string, and hash, the block's hash in Casper's spelling, 64 hex digits in lower case, constructed as C4's are. Each row gives reference two values: fixed.O, stating the row's option member as its position, or none where the row gives none; and C2's payment whose accepted is fixed.O stating the row's accepted member, or none. reference reads the position from the option it is given alone (positionOf), after it holds the payment's accepted to that option: it gives the option's position as the reference's position, its number a block height, beside the members C3.expect holds; an accepted that states another position, drops the option's or adds one is not the option, x402/accepted-not-option; and a member out of the ledger's spelling is x402/issue-position-malformed.",
   "rows": [
    {
     "case": "the option states a position and the payment's accepted is that option: reference gives it as the reference's position",
@@ -4171,7 +4171,7 @@
     }
    },
    {
-    "case": "the option and the payment's accepted state a position whose hash carries a 0x, which Casper's spelling does not write: x402/position-malformed",
+    "case": "the option and the payment's accepted state a position whose hash carries a 0x, which Casper's spelling does not write: x402/issue-position-malformed",
     "option": {
      "number": "4000",
      "hash": "0x09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
@@ -4182,7 +4182,7 @@
     },
     "expect": {
      "refused": true,
-     "code": "x402/position-malformed"
+     "code": "x402/issue-position-malformed"
     }
    }
   ]

@@ -495,7 +495,7 @@ function acceptedIs(presented: unknown, option: PaymentRequirements): Refusal | 
  * 8785 form, is `x402/accepted-not-option`, so that an `accepted` whose `extra.legalContextPosition` the buyer changed,
  * dropped or added is refused as one with any other member changed; then the position at issue `option` states, where
  * it states one, from its `extra.legalContextPosition` (`positionOf`), as a block number and that block's hash, from
- * which `status` reads, a malformed one `x402/position-malformed`. The position is the seller's, never `accepted`'s.
+ * which `status` reads, a malformed one `x402/issue-position-malformed`. The position is the seller's, never `accepted`'s.
  */
 function fromOption(presented: unknown, option: PaymentRequirements): { payee: string; position?: AtIssue<bigint, Hex> } | Refusal {
   const payee = x402Payee(option);
@@ -511,7 +511,7 @@ function fromOption(presented: unknown, option: PaymentRequirements): { payee: s
  * (`from`), `validBefore`, H, and the members of the payment presented, which `status` compares with what landed; and,
  * from `option`, the issued option the payment answers, its payee and the position at issue it states (`fromOption`). A
  * refusal of the payment comes first, then the option's payee's, then a presented `accepted` that is not `option`
- * (`x402/accepted-not-option`), then a malformed position (`x402/position-malformed`).
+ * (`x402/accepted-not-option`), then a malformed position (`x402/issue-position-malformed`).
  */
 async function reference(
   presented: unknown,

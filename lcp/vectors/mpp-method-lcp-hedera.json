@@ -915,10 +915,10 @@
     "expect": "mpp/challenge-not-option"
    },
    {
-    "case": "the challenge and the echoed challenge state a hash of 31 bytes, which is no block hash of the ledger: mpp/position-malformed",
+    "case": "the challenge and the echoed challenge state a hash of 31 bytes, which is no block hash of the ledger: mpp/issue-position-malformed",
     "member": "{\"number\":\"43220787\",\"hash\":\"0xababababababababababababababababababababababababababababababab\"}",
     "echoed": "{\"number\":\"43220787\",\"hash\":\"0xababababababababababababababababababababababababababababababab\"}",
-    "expect": "mpp/position-malformed"
+    "expect": "mpp/issue-position-malformed"
    }
   ]
  }

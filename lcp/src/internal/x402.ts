@@ -111,7 +111,7 @@ export interface X402Forms {
  * values into it leaves it as it is. Other extensions are kept and `accepts` is untouched. It refuses a `doc`, or an
  * option in its `accepts`, that carries a `refused` member, as `x402/option-malformed`, before any other check, since
  * the copy keeps every option; an `offer` outside `doc.accepts` or refused by the filter; an `offer` whose position at
- * issue is malformed, as `x402/position-malformed` (`positionOf`), an `offer` stating one being placed with it as it
+ * issue is malformed, as `x402/issue-position-malformed` (`positionOf`), an `offer` stating one being placed with it as it
  * states it; a link or an agreement URL
  * that is not an `https` link, as `x402/link-not-https` (LCP §8.1), and an `https` one over 2048 characters, as
  * `x402/legal-context-malformed`; and a legal context already present with other values.
@@ -154,32 +154,32 @@ export function advertiseFor(filter: OptionFilter): X402Advertise {
  * The position at issue an x402 option states (read-status rule 4): `extra.legalContextPosition`, an object of exactly
  * `number`, the block's position in the pairing's own spelling as a decimal string with no sign and no leading zero,
  * and `hash`, that block's hash as the ledger the option's `network` names writes it (`issuePositionIn`). Undefined where
- * the option states none, `extra` absent or not an object among them. `x402/position-malformed` where the member is
+ * the option states none, `extra` absent or not an object among them. `x402/issue-position-malformed` where the member is
  * present and is not such an object, or where the option is not an object or names no network. Every x402 pairing's
  * `reference` reads the position from the option it is given, the seller's, through this one function, and never from
  * the payment's `accepted`; its `advertise`, `read`, `build`, `bound` and `reference` refuse an option whose member is
  * malformed with this code, and `read` passes over it.
  */
 export function positionOf(option: unknown): IssuePosition | undefined | Refusal {
-  if (!isObject(option)) return refusal("x402/position-malformed");
+  if (!isObject(option)) return refusal("x402/issue-position-malformed");
   const extra = option["extra"];
   if (!isObject(extra) || !Object.hasOwn(extra, LEGAL_CONTEXT_POSITION)) return undefined;
   const network = option["network"];
-  if (typeof network !== "string") return refusal("x402/position-malformed");
-  return issuePositionIn(extra[LEGAL_CONTEXT_POSITION], namespaceOf(network)) ?? refusal("x402/position-malformed");
+  if (typeof network !== "string") return refusal("x402/issue-position-malformed");
+  return issuePositionIn(extra[LEGAL_CONTEXT_POSITION], namespaceOf(network)) ?? refusal("x402/issue-position-malformed");
 }
 
 /**
  * A copy of an x402 option that states `position` as its position at issue, in `extra.legalContextPosition`, every
  * other member kept: the seller writes it before `tie`, so that the option the ATR's binding slot holds states it.
- * `x402/position-malformed` where `position` is not one in the spelling of the option's network (`positionOf`), or the
+ * `x402/issue-position-malformed` where `position` is not one in the spelling of the option's network (`positionOf`), or the
  * option is not an object.
  */
 export function withPosition(option: PaymentRequirements, position: IssuePosition): PaymentRequirements | Refusal {
-  if (!isObject(option) || (option.extra !== undefined && !isObject(option.extra))) return refusal("x402/position-malformed");
+  if (!isObject(option) || (option.extra !== undefined && !isObject(option.extra))) return refusal("x402/issue-position-malformed");
   const written = withExtra(option, LEGAL_CONTEXT_POSITION, { number: position?.number, hash: position?.hash } as Json);
-  const read = isObject(position) && Object.keys(position).length === 2 ? positionOf(written) : refusal("x402/position-malformed");
-  return read === undefined || isRefusal(read) ? refusal("x402/position-malformed") : written;
+  const read = isObject(position) && Object.keys(position).length === 2 ? positionOf(written) : refusal("x402/issue-position-malformed");
+  return read === undefined || isRefusal(read) ? refusal("x402/issue-position-malformed") : written;
 }
 
 /**
@@ -252,7 +252,7 @@ export function legalContextOf(extensions: unknown): { h: AtrHash; link: string 
 /**
  * The checks `build` makes on the buyer's choice before anything pairing-specific: the document is x402 v2 with at
  * most 32 options, the chosen option is one it offers, the filter serves it, and its position at issue, where it
- * states one, is well formed (`positionOf`, else `x402/position-malformed`). Every x402 `build` that reads H checks
+ * states one, is well formed (`positionOf`, else `x402/issue-position-malformed`). Every x402 `build` that reads H checks
  * it before these, then the form of each choice member the caller passes that needs neither the document nor the
  * rail's peer: those are the caller's own arguments, so a malformed one gets one code whatever the document holds.
  * Checks that compare a member with the option come after these.
@@ -275,7 +275,7 @@ export function chosen(required: unknown, accepted: unknown, filter: OptionFilte
  * A presented payment's `accepted`, held to the option filter the pairing's `read` applies. Every x402 pairing's
  * `bound` takes the presented `accepted` through this one step, passing that filter, so it binds no payment whose
  * option its own `read` would not offer: an option the filter serves comes back, one it refuses gives the filter's
- * refusal, one whose position at issue is malformed `x402/position-malformed` (`positionOf`), and one that is not the
+ * refusal, one whose position at issue is malformed `x402/issue-position-malformed` (`positionOf`), and one that is not the
  * pairing's `x402/option-not-this-pairing`, as `advertise` and `build` answer for the same option. An `accepted` that is
  * not an object is `x402/payload-malformed`.
  */

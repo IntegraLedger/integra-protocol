@@ -481,7 +481,7 @@
     ]
   },
   "positionAtIssue": {
-    "about": "The position at issue (read-status rule 4) rides in the merchant's x402 payment method as legalContextPosition, an object of number, a block's number as a decimal string, and hash, that block's hash, 0x and 64 hex digits in lower case. reference takes it from the method it is given and gives it as position, the number a bigint, from which status reads; a malformed one is ap2/position-malformed. The credential carries no method, so no buyer can change the position. Each row's credential is fixed.bundle's, and reference is given the row's method. expect is the reference's position, its number as a decimal string, or the refusal.",
+    "about": "The position at issue (read-status rule 4) rides in the merchant's x402 payment method as legalContextPosition, an object of number, a block's number as a decimal string, and hash, that block's hash, 0x and 64 hex digits in lower case. reference takes it from the method it is given and gives it as position, the number a bigint, from which status reads; a malformed one is ap2/issue-position-malformed. The credential carries no method, so no buyer can change the position. Each row's credential is fixed.bundle's, and reference is given the row's method. expect is the reference's position, its number as a decimal string, or the refusal.",
     "rows": [
       {
         "case": "the method states the position: the reference carries it",
@@ -504,7 +504,7 @@
         }
       },
       {
-        "case": "the method states its block's hash in upper case: ap2/position-malformed",
+        "case": "the method states its block's hash in upper case: ap2/issue-position-malformed",
         "method": {
           "type": "x402",
           "address": "0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1",
@@ -518,7 +518,7 @@
         },
         "expect": {
           "refused": true,
-          "code": "ap2/position-malformed"
+          "code": "ap2/issue-position-malformed"
         }
       }
     ]

@@ -1618,7 +1618,7 @@ async function bound(presented: unknown): Promise<AtrHash | Refusal> {
  * delegate action whole, its signature apart: the payer (its sender), the token (its receiver), its key, nonce and
  * `max_block_height`, and its one `ft_transfer`'s arguments by their SHA-256, with its gas and deposit, and the hash the
  * memo carries; and the position at issue the option states, where it states one, from its
- * `extra.legalContextPosition` (`positionOf`; malformed, `x402/position-malformed`), the block height as a bigint and
+ * `extra.legalContextPosition` (`positionOf`; malformed, `x402/issue-position-malformed`), the block height as a bigint and
  * its hash as stated, never read from the payment's `accepted`. A presented `accepted` that is not the option given,
  * compared as RFC 8785 JSON, is `x402/accepted-not-option`; an option with no `payTo` string is `x402/option-malformed`.
  */

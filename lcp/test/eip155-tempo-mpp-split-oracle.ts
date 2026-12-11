@@ -210,7 +210,7 @@ const POSITION_AT_ISSUE = {
     "the one the payment answers, the seller's, never from the challenge the credential echoes, and gives it as " +
     "position, the number a bigint, from which status reads; a credential whose echoed challenge is not that " +
     "challenge, a position the buyer changed, dropped or added among its opaque members, is " +
-    "mpp/challenge-not-option, and a malformed position mpp/position-malformed. Each row's credential is buyer " +
+    "mpp/challenge-not-option, and a malformed position mpp/issue-position-malformed. Each row's credential is buyer " +
     "B6's presented with its echoed challenge stating echoed, and reference is given B6's challenge stating " +
     "option: an object written by withPosition, null for none, a string for the member's text as it stands. " +
     "expect is the reference's position, its number as a decimal string, or the refusal.",
@@ -219,7 +219,7 @@ const POSITION_AT_ISSUE = {
     { case: "the echoed challenge states a later position than the challenge: mpp/challenge-not-option", option: STATED, echoed: LATER, expect: { refused: true, code: "mpp/challenge-not-option" } },
     { case: "the echoed challenge drops the position the challenge states: mpp/challenge-not-option", option: STATED, echoed: null, expect: { refused: true, code: "mpp/challenge-not-option" } },
     { case: "the echoed challenge adds a position the challenge does not state: mpp/challenge-not-option", option: null, echoed: STATED, expect: { refused: true, code: "mpp/challenge-not-option" } },
-    { case: "the challenge states a number with a leading zero, the credential echoing it: mpp/position-malformed", option: MALFORMED, echoed: MALFORMED, expect: { refused: true, code: "mpp/position-malformed" } },
+    { case: "the challenge states a number with a leading zero, the credential echoing it: mpp/issue-position-malformed", option: MALFORMED, echoed: MALFORMED, expect: { refused: true, code: "mpp/issue-position-malformed" } },
   ],
 };
 

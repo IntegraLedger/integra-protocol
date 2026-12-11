@@ -1113,7 +1113,7 @@
   ]
  },
  "position": {
-  "about": "The position at issue an option of the pairing states (read-status rule 4; the profile x402-upto-xrpl.md, rule 7), in extra.legalContextPosition: a validated ledger's index as a decimal string and its ledger_hash, 64 hex digits in upper case as rippled writes it, the ledger the channel's create must come after. reference of fixed.P with its accepted fixed.O stating it, beside fixed.O stating it, gives reference.expect with position, the index as a number and the hash as stated. Each refused row presents fixed.P with its accepted fixed.O stating the member accepted gives, none where accepted is null, beside fixed.O with the member option gives, stated where the row gives no option and none where option is null; and is refused with the row's code: a presented accepted that is not the option, compared as RFC 8785 JSON, x402/accepted-not-option; a member that is not a position in the XRP Ledger's spelling, x402/position-malformed (position-at-issue.json).",
+  "about": "The position at issue an option of the pairing states (read-status rule 4; the profile x402-upto-xrpl.md, rule 7), in extra.legalContextPosition: a validated ledger's index as a decimal string and its ledger_hash, 64 hex digits in upper case as rippled writes it, the ledger the channel's create must come after. reference of fixed.P with its accepted fixed.O stating it, beside fixed.O stating it, gives reference.expect with position, the index as a number and the hash as stated. Each refused row presents fixed.P with its accepted fixed.O stating the member accepted gives, none where accepted is null, beside fixed.O with the member option gives, stated where the row gives no option and none where option is null; and is refused with the row's code: a presented accepted that is not the option, compared as RFC 8785 JSON, x402/accepted-not-option; a member that is not a position in the XRP Ledger's spelling, x402/issue-position-malformed (position-at-issue.json).",
   "stated": {
    "number": "950",
    "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
@@ -1161,7 +1161,7 @@
      "number": "950",
      "hash": "08ec35c2b63029e0bc3bf485ebe62d96d2dfdf3de917eecae95906e7f8dc3e97"
     },
-    "expect": "x402/position-malformed"
+    "expect": "x402/issue-position-malformed"
    }
   ]
  },

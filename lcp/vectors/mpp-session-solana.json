@@ -474,13 +474,13 @@
     }
    },
    {
-    "case": "the challenge and the echoed challenge state a position whose number has a leading zero: mpp/position-malformed (mpp/session/solana/memo)",
+    "case": "the challenge and the echoed challenge state a position whose number has a leading zero: mpp/issue-position-malformed (mpp/session/solana/memo)",
     "pairing": "mpp/session/solana/memo",
     "option": "malformed",
     "echoed": "malformed",
     "expect": {
      "refused": true,
-     "code": "mpp/position-malformed"
+     "code": "mpp/issue-position-malformed"
     }
    },
    {
@@ -516,13 +516,13 @@
     }
    },
    {
-    "case": "the challenge and the echoed challenge state a position whose number has a leading zero: mpp/position-malformed (mpp/session/solana/stock)",
+    "case": "the challenge and the echoed challenge state a position whose number has a leading zero: mpp/issue-position-malformed (mpp/session/solana/stock)",
     "pairing": "mpp/session/solana/stock",
     "option": "malformed",
     "echoed": "malformed",
     "expect": {
      "refused": true,
-     "code": "mpp/position-malformed"
+     "code": "mpp/issue-position-malformed"
     }
    }
   ]

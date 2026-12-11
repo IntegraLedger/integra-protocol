@@ -2960,7 +2960,7 @@ async function bound(presented: unknown): Promise<AtrHash | Refusal> {
  * from `option` and never from the presented `accepted`, absent where it states none. A payment whose `accepted` is not
  * that option, compared by RFC 8785 with `extra.forwardPayload` dropped from both as `unplaced` drops it, and so with
  * its position at issue kept, is `x402/accepted-not-option`; an option whose position at issue is malformed is
- * `x402/position-malformed`.
+ * `x402/issue-position-malformed`.
  */
 async function reference(presented: unknown, option: PaymentRequirements): Promise<TvmRef | Refusal> {
   const r = carried(presented);

@@ -1477,7 +1477,7 @@ async function bound(presented: unknown, given?: { readonly act: Act; readonly h
  * as that value (`messageFelt`: hex, a decimal string or a safe integer), and given back as felts in their shortest
  * spelling. The `Nonce`, `Caller` and `Selector` `bound` reads are hex: SNIP-12 hashes a `Selector` that is not hex as
  * a name. The position at issue is the option's, where it states one, from its `extra.legalContextPosition`
- * (`positionOf`; malformed, `x402/position-malformed`): the block number as a bigint and its `block_hash` as stated,
+ * (`positionOf`; malformed, `x402/issue-position-malformed`): the block number as a bigint and its `block_hash` as stated,
  * never read from the payment's `accepted`.
  */
 async function reference(

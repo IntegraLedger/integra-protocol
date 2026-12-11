@@ -10200,7 +10200,7 @@
     }
    },
    {
-    "case": "the option states a position whose block_hash has a leading zero: x402/position-malformed",
+    "case": "the option states a position whose block_hash has a leading zero: x402/issue-position-malformed",
     "option": {
      "scheme": "exact",
      "network": "starknet:SN_SEPOLIA",
@@ -10233,7 +10233,7 @@
     },
     "expectReference": {
      "refused": true,
-     "code": "x402/position-malformed"
+     "code": "x402/issue-position-malformed"
     }
    },
    {

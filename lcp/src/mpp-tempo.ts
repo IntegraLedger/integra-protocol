@@ -345,7 +345,7 @@ async function pushBound(presented: unknown): Promise<AtrHash | Refusal> {
  * answers: its request's `recipient`; and the position at issue `option` states, where it states one, from its
  * `opaque.legalContextPosition` (`positionOf`), a block number and that block's hash. An option that is not the echoed
  * challenge, by its `id` and each member MPP binds the id to (`echoesOption`), is `mpp/challenge-not-option`; its
- * refusal comes after the payment's, and a position at issue `option` states malformed, `mpp/position-malformed`,
+ * refusal comes after the payment's, and a position at issue `option` states malformed, `mpp/issue-position-malformed`,
  * after it.
  */
 async function referenceOf(

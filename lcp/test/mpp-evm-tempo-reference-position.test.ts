@@ -2,7 +2,7 @@
 // takes it from the challenge it is given as the one the payment answers, the seller's, out of that challenge's
 // `opaque.legalContextPosition`, and gives it as `position`, from which `status` reads; a credential whose echoed
 // challenge states another position, none, or one the challenge does not state is `mpp/challenge-not-option`, as one
-// with any other member changed is, and a malformed position `mpp/position-malformed`. Each file's positionAtIssue
+// with any other member changed is, and a malformed position `mpp/issue-position-malformed`. Each file's positionAtIssue
 // rows, over its buyer B6 credential, the stock client's credential as each file records it.
 import canonicalize from "canonicalize";
 import { describe, expect, it } from "vitest";

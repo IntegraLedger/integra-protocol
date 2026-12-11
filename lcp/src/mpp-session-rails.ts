@@ -374,7 +374,7 @@ async function xrplRecover(input: RecoverInput<XrplNetwork, MppChallenge>, reade
  * `opaque.legalContextPosition`, a validated ledger's index and its `ledger_hash`), absent where it states none. The
  * issued challenge is held as `bound` holds an echoed one (`issuedFor`), with its code for each fault: the challenge's
  * shape and size, its intent and method, which must be the pairing's, and the pairing's filter; a position at issue
- * malformed there is `mpp/position-malformed`.
+ * malformed there is `mpp/issue-position-malformed`.
  */
 function xrplCloseRef(chosen: MppChallenge, channel: string): Omit<XrplCloseRef, "transaction"> | Refusal {
   const checked = issuedFor(chosen, XRPL);

@@ -5169,7 +5169,7 @@
   ]
  },
  "position": {
-  "about": "The position at issue (read-status rule 4) as the seller's option states it, in extra.legalContextPosition: number, a finalized block height as a decimal string, and hash, the block's hash in Concordium's spelling, 64 hex digits in lower case, constructed as D5's are. Each row gives reference two values: fixed.O, stating the row's option member as its position, or none where the row gives none; and D3's CCD payment whose accepted is fixed.O stating the row's accepted member, or none. reference reads the position from the option it is given alone (positionOf), after it holds the payment's accepted to that option: it gives the option's position as the reference's position, its number a finalized block height, beside the members D4.ccd.expect holds; an accepted that states another position, drops the option's or adds one is not the option, x402/accepted-not-option; and a member out of the ledger's spelling is x402/position-malformed.",
+  "about": "The position at issue (read-status rule 4) as the seller's option states it, in extra.legalContextPosition: number, a finalized block height as a decimal string, and hash, the block's hash in Concordium's spelling, 64 hex digits in lower case, constructed as D5's are. Each row gives reference two values: fixed.O, stating the row's option member as its position, or none where the row gives none; and D3's CCD payment whose accepted is fixed.O stating the row's accepted member, or none. reference reads the position from the option it is given alone (positionOf), after it holds the payment's accepted to that option: it gives the option's position as the reference's position, its number a finalized block height, beside the members D4.ccd.expect holds; an accepted that states another position, drops the option's or adds one is not the option, x402/accepted-not-option; and a member out of the ledger's spelling is x402/issue-position-malformed.",
   "rows": [
    {
     "case": "the option states a position and the payment's accepted is that option: reference gives it as the reference's position",
@@ -5226,7 +5226,7 @@
     }
    },
    {
-    "case": "the option and the payment's accepted state a position whose hash is in upper case, which Concordium's spelling does not write: x402/position-malformed",
+    "case": "the option and the payment's accepted state a position whose hash is in upper case, which Concordium's spelling does not write: x402/issue-position-malformed",
     "option": {
      "number": "50",
      "hash": "8954EE86C9C8064913F183302D77DD637CF668CDDAA6124D2EFAC7D888FEA449"
@@ -5237,7 +5237,7 @@
     },
     "expect": {
      "refused": true,
-     "code": "x402/position-malformed"
+     "code": "x402/issue-position-malformed"
     }
    }
   ]

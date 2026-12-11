@@ -1037,7 +1037,7 @@ async function bound(presented: unknown): Promise<AtrHash | Refusal> {
  * The read keys for this payment: network, digest and the epoch bound, null for a transaction that sets none; the
  * sender; the payee, the `payTo` of the option the payment answers, which must be the option the payment presents,
  * compared by RFC 8785 form, else `x402/accepted-not-option`; and the position at issue that option states, where it
- * states one, from its `extra.legalContextPosition` (`positionOf`; malformed, `x402/position-malformed`): the
+ * states one, from its `extra.legalContextPosition` (`positionOf`; malformed, `x402/issue-position-malformed`): the
  * checkpoint's sequence number as a bigint and its digest as stated, never read from the payment's `accepted`.
  */
 async function reference(presented: unknown, option: PaymentRequirements): Promise<SuiRef | Refusal> {

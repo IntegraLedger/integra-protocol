@@ -150,7 +150,7 @@ async function bound(presented: unknown, _given?: { act: Act; h: AtrHash }): Pro
  * `extra.legalContextPosition`, a validated ledger's index and its `ledger_hash`), the ledger the channel's create must
  * come after, absent where it states none. The presented `accepted` must be `option`, compared as canonical JSON;
  * another, one that states another position among them, is `x402/accepted-not-option`. The position is read from
- * `option` alone, after that compare; one malformed there is `x402/position-malformed`.
+ * `option` alone, after that compare; one malformed there is `x402/issue-position-malformed`.
  */
 async function reference(
   presented: unknown,

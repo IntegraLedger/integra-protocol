@@ -2104,7 +2104,7 @@
   ]
  },
  "positionAtIssue": {
-  "about": "The position at issue (read-status rule 4) rides in the option as extra.legalContextPosition: the number of a block as a decimal string and that block's hash, 0x and 64 hex digits in lower case. reference takes it from the option it is given, the seller's, never from the payment's accepted, and gives it as position, the number a bigint, from which status reads; a payment whose accepted is not that option, a position the buyer changed, dropped or added among its members, is x402/accepted-not-option, and a malformed position x402/position-malformed. Each row's payment is V2.expectPayload with accepted as the row states it; reference is given the row's option. expect is the reference's position, its number as a decimal string, or the refusal.",
+  "about": "The position at issue (read-status rule 4) rides in the option as extra.legalContextPosition: the number of a block as a decimal string and that block's hash, 0x and 64 hex digits in lower case. reference takes it from the option it is given, the seller's, never from the payment's accepted, and gives it as position, the number a bigint, from which status reads; a payment whose accepted is not that option, a position the buyer changed, dropped or added among its members, is x402/accepted-not-option, and a malformed position x402/issue-position-malformed. Each row's payment is V2.expectPayload with accepted as the row states it; reference is given the row's option. expect is the reference's position, its number as a decimal string, or the refusal.",
   "rows": [
    {
     "case": "the option states the position, and the payment's accepted is that option: the reference carries it",
@@ -2257,7 +2257,7 @@
     }
    },
    {
-    "case": "the option states its block's hash in upper case, the accepted echoing it: x402/position-malformed",
+    "case": "the option states its block's hash in upper case, the accepted echoing it: x402/issue-position-malformed",
     "accepted": {
      "scheme": "exact",
      "network": "eip155:84532",
@@ -2292,7 +2292,7 @@
     },
     "expect": {
      "refused": true,
-     "code": "x402/position-malformed"
+     "code": "x402/issue-position-malformed"
     }
    }
   ]

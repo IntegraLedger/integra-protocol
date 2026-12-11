@@ -6141,7 +6141,7 @@
   ]
  },
  "position": {
-  "about": "The position at issue (read-status rule 4): the option states it, as issued, in extra.legalContextPosition, an object of exactly number, the round as a decimal string, and hash, that round's block hash, the base32 of its 32 bytes with no padding; reference reads it from the option it is given, the seller's, and never from the payment's accepted, and gives it as position, the round a bigint. Each row presents V2's payment (V3) with its accepted replaced by the row's accepted, and gives reference the row's option: expect is the reference, V3.expectReference with position (rounds as decimal strings), or the refusal's code. The payment's accepted must be the option, compared as RFC 8785 JSON, so a position the buyer changed, added or left out is x402/accepted-not-option; a malformed position, in the option and the payment's accepted alike, is x402/position-malformed, which bound gives as well. The round and hashes are constructed: no row reads a block.",
+  "about": "The position at issue (read-status rule 4): the option states it, as issued, in extra.legalContextPosition, an object of exactly number, the round as a decimal string, and hash, that round's block hash, the base32 of its 32 bytes with no padding; reference reads it from the option it is given, the seller's, and never from the payment's accepted, and gives it as position, the round a bigint. Each row presents V2's payment (V3) with its accepted replaced by the row's accepted, and gives reference the row's option: expect is the reference, V3.expectReference with position (rounds as decimal strings), or the refusal's code. The payment's accepted must be the option, compared as RFC 8785 JSON, so a position the buyer changed, added or left out is x402/accepted-not-option; a malformed position, in the option and the payment's accepted alike, is x402/issue-position-malformed, which bound gives as well. The round and hashes are constructed: no row reads a block.",
   "rows": [
    {
     "case": "the option states a position at issue in extra.legalContextPosition, and the payment's accepted is that option: reference gives it as position, the round and its block hash as the option states them",
@@ -6319,7 +6319,7 @@
     "expect": "x402/accepted-not-option"
    },
    {
-    "case": "the option and the payment's accepted state a position whose hash carries the blk- prefix of a block header: x402/position-malformed",
+    "case": "the option and the payment's accepted state a position whose hash carries the blk- prefix of a block header: x402/issue-position-malformed",
     "option": {
      "scheme": "exact",
      "network": "algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe",
@@ -6350,10 +6350,10 @@
       }
      }
     },
-    "expect": "x402/position-malformed"
+    "expect": "x402/issue-position-malformed"
    },
    {
-    "case": "the option and the payment's accepted state a position whose round is a JSON number: x402/position-malformed",
+    "case": "the option and the payment's accepted state a position whose round is a JSON number: x402/issue-position-malformed",
     "option": {
      "scheme": "exact",
      "network": "algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe",
@@ -6384,7 +6384,7 @@
       }
      }
     },
-    "expect": "x402/position-malformed"
+    "expect": "x402/issue-position-malformed"
    }
   ]
  }

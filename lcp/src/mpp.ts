@@ -520,7 +520,7 @@ async function authorizationBound(input: unknown): Promise<AtrHash | Refusal> {
  * The read keys of an EIP-3009 charge, with the payee of `option`, the issued challenge the payment answers
  * (`mppPayee`), and the position at issue it states (`optionHeld`): a refusal of the payment first, then the
  * challenge's, then `mpp/challenge-not-option` where `option` is not the challenge the credential echoes
- * (`echoesOption`), then `mpp/position-malformed`.
+ * (`echoesOption`), then `mpp/issue-position-malformed`.
  */
 async function authorizationReference(input: unknown, option: MppChallenge): Promise<(EvmRef & MppEip3009Ref) | Refusal> {
   return optionHeld(input, option, withPayee(await authorizationKeys(input), mppPayee(option)));
@@ -530,7 +530,7 @@ async function authorizationReference(input: unknown, option: MppChallenge): Pro
  * `ref` where `option` is the challenge the presented credential echoes, with the position at issue `option` states,
  * where it states one, from its `opaque.legalContextPosition` (`positionOf`), a block number and that block's hash,
  * from which `status` reads; else the refusal of `ref`, then `mpp/challenge-not-option` (`echoesOption`), then
- * `mpp/position-malformed` for a malformed position. The position is the challenge's as the seller issued it, never one
+ * `mpp/issue-position-malformed` for a malformed position. The position is the challenge's as the seller issued it, never one
  * the echoed challenge states.
  */
 function optionHeld<R extends object>(input: unknown, option: MppChallenge, ref: R | Refusal): R | Refusal {
@@ -666,7 +666,7 @@ async function permit2Bound(input: unknown): Promise<AtrHash | Refusal> {
 /**
  * The read keys of a Permit2 charge, with the payee of `option`, the issued challenge the payment answers (`mppPayee`),
  * and the position at issue it states (`optionHeld`): a refusal of the payment first, then the challenge's, then
- * `mpp/challenge-not-option` and `mpp/position-malformed`. `issue`, which the caller gives beside the chosen challenge,
+ * `mpp/challenge-not-option` and `mpp/issue-position-malformed`. `issue`, which the caller gives beside the chosen challenge,
  * holds the other challenges of the sale's issue: the charge challenges as the ATR's `mpp` slots hold them and the
  * agreement challenges as the resource server issued them for H. `witnesses` names the witness word of each one on this
  * pairing and chain (`issueWitnesses`), the chosen one's first, so that the search counts a permit of the payer's under

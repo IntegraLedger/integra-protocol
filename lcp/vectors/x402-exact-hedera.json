@@ -5637,7 +5637,7 @@
     "expect": "x402/accepted-not-option"
    },
    {
-    "case": "the option and the payment's accepted state a hash of 47 bytes, which is no Hedera block hash: x402/position-malformed, from bound and from reference",
+    "case": "the option and the payment's accepted state a hash of 47 bytes, which is no Hedera block hash: x402/issue-position-malformed, from bound and from reference",
     "option": {
      "scheme": "exact",
      "network": "hedera:testnet",
@@ -5668,7 +5668,7 @@
       }
      }
     },
-    "expect": "x402/position-malformed"
+    "expect": "x402/issue-position-malformed"
    }
   ]
  }

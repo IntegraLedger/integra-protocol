@@ -1971,7 +1971,7 @@ function withoutDynamic(o: unknown, mayDiffer: readonly string[]): unknown {
  * request (the stock server's `dynamicExtraFields` for that scheme), are left out of that comparison on both sides,
  * present or absent; every other member must be equal, `extra.legalContextPosition` among them, which no such list
  * names. The position is read from `option`, the seller's, after that comparison, never from `accepted`; a malformed
- * one is `x402/position-malformed`.
+ * one is `x402/issue-position-malformed`.
  */
 export async function x402SvmReference(
   accepted: PaymentRequirements,
@@ -1997,7 +1997,7 @@ export async function x402SvmReference(
  * blockhash (`positionOf`), absent where it states none. A credential whose echoed challenge is not `option`, by its
  * `id` and each member MPP binds the id to (`echoesOption`), `opaque` among them, is `mpp/challenge-not-option`. The
  * position is read from `option`, the challenge as issued, after that comparison, never from the echoed challenge; a
- * malformed one is `mpp/position-malformed`.
+ * malformed one is `mpp/issue-position-malformed`.
  */
 export async function mppSvmReference(
   echoed: unknown,

@@ -716,12 +716,12 @@
      }
     },
     {
-     "case": "the option and accepted state a position whose number has a leading zero: x402/position-malformed",
+     "case": "the option and accepted state a position whose number has a leading zero: x402/issue-position-malformed",
      "option": "malformed",
      "accepted": "malformed",
      "expect": {
       "refused": true,
-      "code": "x402/position-malformed"
+      "code": "x402/issue-position-malformed"
      }
     }
    ]

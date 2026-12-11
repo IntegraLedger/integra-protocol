@@ -1687,7 +1687,7 @@
     }
    },
    {
-    "case": "the option states a position whose hash is not the base58 of 32 bytes (0x and 64 hex digits): x402/position-malformed",
+    "case": "the option states a position whose hash is not the base58 of 32 bytes (0x and 64 hex digits): x402/issue-position-malformed",
     "option": {
      "scheme": "exact",
      "network": "sui:testnet",
@@ -1716,7 +1716,7 @@
       }
      }
     },
-    "expectReference": "x402/position-malformed"
+    "expectReference": "x402/issue-position-malformed"
    },
    {
     "case": "the payment's accepted states another position than the option: x402/accepted-not-option, the buyer's never replacing the seller's",

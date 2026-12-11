@@ -1608,7 +1608,7 @@ async function bound(presented: unknown): Promise<AtrHash | Refusal> {
  * the position at issue that option states in `extra.legalContextPosition` (`positionOf`), read from `option` and never
  * from the presented `accepted`, absent where it states none. A presented `accepted` that is not `option`, its position
  * at issue among its members, is `x402/accepted-not-option`, and an option whose position at issue is malformed
- * `x402/position-malformed`.
+ * `x402/issue-position-malformed`.
  */
 async function reference(presented: unknown, option: PaymentRequirements): Promise<TronRef | Refusal> {
   const c = await carried(presented);

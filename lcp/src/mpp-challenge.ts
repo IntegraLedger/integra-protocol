@@ -621,7 +621,7 @@ export function pairingsOfPlaced(c: MppChallenge): readonly MppPairingId[] {
 
 /**
  * The checks of `pairingsOf`. A position at issue the challenge's `opaque` states (`positionOf`) must be well formed, else
- * `mpp/position-malformed`. With `placed`, `opaque` may carry the LCP members `place` writes. With `carried`, the
+ * `mpp/issue-position-malformed`. With `placed`, `opaque` may carry the LCP members `place` writes. With `carried`, the
  * carrier the seller writes after `place`, which `pairingsOf` takes absent (the Lightning invoice), is required. With
  * `landed`, a filter names, beside what the challenge offers, the forms by which a payment that already moved under it
  * is read: the Tempo charge's push form under every challenge it takes whose amount is above zero.
@@ -642,7 +642,7 @@ export function checkChallenge(c: unknown, placed: boolean, carried = false, lan
   const md = request["methodDetails"];
   const details = md === undefined ? {} : isObject(md) ? (md as { [k: string]: Json }) : undefined;
   if (details === undefined) return refusal("mpp/request-malformed");
-  if (positionIn(map, c.method, details) === null) return refusal("mpp/position-malformed");
+  if (positionIn(map, c.method, details) === null) return refusal("mpp/issue-position-malformed");
   const named = check(request, details, c, carried, landed);
   if (isRefusal(named)) return named;
   const pairings = expires === undefined ? named.filter((p) => !NEEDS_EXPIRES.has(p)) : named;
@@ -1147,10 +1147,10 @@ function positionIn(map: { [k: string]: string }, method: string, details: { [k:
  * `{"number":"…","hash":"…"}`. Undefined where the challenge states none. A challenge that is not one, or whose
  * `opaque` or `request` does not decode, is `mpp/challenge-malformed`, `mpp/opaque-malformed` or
  * `mpp/request-malformed`; a member that is present and is not such a text, at most 256 characters, is
- * `mpp/position-malformed`. An `opaque` echoed as the object of its members is read by those members. Every MPP
+ * `mpp/issue-position-malformed`. An `opaque` echoed as the object of its members is read by those members. Every MPP
  * pairing's `reference` reads the position from the challenge it is given as the one the payment answers, the seller's,
  * through this one function, and `pairingsOf`, `advertise`, `place`, `build`, `bound` and `reference` refuse a challenge
- * whose member is malformed with `mpp/position-malformed`.
+ * whose member is malformed with `mpp/issue-position-malformed`.
  */
 export function positionOf(challenge: unknown): IssuePosition | undefined | Refusal {
   if (!isEchoedShape(challenge)) return refusal("mpp/challenge-malformed");
@@ -1160,14 +1160,14 @@ export function positionOf(challenge: unknown): IssuePosition | undefined | Refu
   const request = decodeObject(challenge.request);
   const md = request?.["methodDetails"];
   if (request === undefined || (md !== undefined && !isObject(md))) return refusal("mpp/request-malformed");
-  return positionIn(map, challenge.method, (md ?? {}) as { [k: string]: Json }) ?? refusal("mpp/position-malformed");
+  return positionIn(map, challenge.method, (md ?? {}) as { [k: string]: Json }) ?? refusal("mpp/issue-position-malformed");
 }
 
 /**
  * A copy of an MPP challenge whose `opaque` states `position` as its position at issue, `legalContextPosition` holding
  * the JSON text `{"number":"…","hash":"…"}`, every other member of `opaque` and of the challenge kept, `opaque` written
  * as base64url of its RFC 8785 form: the seller writes it before `tie`, so that the challenge the ATR's binding slot
- * holds states it, and `place` keeps it in the `opaque` it writes. `mpp/position-malformed` where `position` is not one
+ * holds states it, and `place` keeps it in the `opaque` it writes. `mpp/issue-position-malformed` where `position` is not one
  * in the spelling of the ledger the challenge pays on (`positionOf`); a challenge that is not one, or whose `opaque` does
  * not decode or would pass 8 KiB, is `mpp/challenge-malformed` or `mpp/opaque-malformed`.
  */
@@ -1175,7 +1175,7 @@ export function withPosition(challenge: MppChallenge, position: IssuePosition): 
   if (!isChallengeShape(challenge)) return refusal("mpp/challenge-malformed");
   const present = challenge.opaque === undefined ? {} : decodeStringMap(challenge.opaque);
   if (present === undefined) return refusal("mpp/opaque-malformed");
-  if (!isObject(position) || Object.keys(position).length !== 2) return refusal("mpp/position-malformed");
+  if (!isObject(position) || Object.keys(position).length !== 2) return refusal("mpp/issue-position-malformed");
   const member = JSON.stringify({ number: position.number, hash: position.hash });
   const text = canonicalJson({ ...present, [LEGAL_CONTEXT_POSITION]: member });
   if (typeof text !== "string") return refusal("mpp/opaque-malformed");
@@ -1183,7 +1183,7 @@ export function withPosition(challenge: MppChallenge, position: IssuePosition): 
   if (bytes.length > MAX_CHALLENGE_MEMBER_BYTES) return refusal("mpp/opaque-malformed");
   const written: MppChallenge = { ...challenge, opaque: toBase64Url(bytes) };
   const read = positionOf(written);
-  return read === undefined || isRefusal(read) ? refusal("mpp/position-malformed") : written;
+  return read === undefined || isRefusal(read) ? refusal("mpp/issue-position-malformed") : written;
 }
 
 // ── The seller's placement and the buyer's reading.
@@ -1192,7 +1192,7 @@ export function withPosition(challenge: MppChallenge, position: IssuePosition): 
  * A copy of `doc` in which the challenge whose bound members equal `option` carries the id derived from H at
  * `position` and an `opaque` holding the seller's map, the position at issue `legalContextPosition` among its members
  * where the challenge states one (`positionOf`), plus `legalContext`, `legalContextUrl` and, when given,
- * `legalContextAgreementUrl`. A position at issue that is malformed is `mpp/position-malformed`. The caller gives each challenge of a sale its own position, 0 to 31, the charge and
+ * `legalContextAgreementUrl`. A position at issue that is malformed is `mpp/issue-position-malformed`. The caller gives each challenge of a sale its own position, 0 to 31, the charge and
  * agreement challenges of the sale together; a Tempo subscription challenge takes `null`, its id being the bare
  * base64url of H. A position out of that range, a number for a Tempo subscription challenge or `null` for any other is
  * `mpp/challenge-malformed`, and a position whose id another challenge of `doc` already carries is

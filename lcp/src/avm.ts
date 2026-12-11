@@ -532,7 +532,7 @@ async function bound(presented: unknown): Promise<AtrHash | Refusal> {
  * states one: `extra.legalContextPosition`, a round and that round's block hash, read by `positionOf` from that option
  * alone and never from the payment's `accepted` (read-status rule 4). A payment whose `accepted` is not that option,
  * compared as RFC 8785 JSON, is `x402/accepted-not-option`, a position changed or added by the buyer among them; an
- * option whose position is malformed is `x402/position-malformed`.
+ * option whose position is malformed is `x402/issue-position-malformed`.
  */
 async function reference(presented: unknown, option: PaymentRequirements): Promise<AvmRef | Refusal> {
   const carried = carriedOf(presented);

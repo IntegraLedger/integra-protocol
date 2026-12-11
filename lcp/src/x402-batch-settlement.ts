@@ -832,7 +832,7 @@ async function evmBoundWithin(presented: unknown): Promise<AtrHash | Refusal> {
  * that option is `x402/accepted-not-option`, a changed `extra.legalContextPosition` among its members; then the
  * position at issue `option` states, the opening's option as the seller issued it, where it states one, from its
  * `extra.legalContextPosition` (`positionOf`), as a block number and that block's hash, from which `status` reads, a
- * malformed one `x402/position-malformed`.
+ * malformed one `x402/issue-position-malformed`.
  */
 async function evmReference(presented: unknown, option: PaymentRequirements): Promise<BatchEvmRef | Refusal> {
   const ref = withPayee(await evmKeys(presented), x402Payee(option));

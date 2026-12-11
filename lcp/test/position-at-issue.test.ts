@@ -96,7 +96,7 @@ describe("the checks every x402 pairing shares, on a position at issue", () => {
   it("advertise keeps a well-formed position in the option, and refuses a malformed one", () => {
     const placed = exactEip3009.advertise(doc(stated), H, LINK, stated);
     expect(isRefusal(placed) ? placed.code : placed.accepts[0]).toEqual(stated);
-    expect(codeOf(exactEip3009.advertise(doc(malformed), H, LINK, malformed))).toBe("x402/position-malformed");
+    expect(codeOf(exactEip3009.advertise(doc(malformed), H, LINK, malformed))).toBe("x402/issue-position-malformed");
   });
 
   it("read passes over an option whose position is malformed", () => {
@@ -117,7 +117,7 @@ describe("the checks every MPP pairing shares, on a position at issue", () => {
     const placed = place([stated!.challenge], H, LINK, stated!.challenge, 0);
     if (isRefusal(placed)) throw new Error(placed.code);
     expect(mppPositionOf(placed[0])).toEqual(V.mpp[0].expect);
-    expect(codeOf(place([malformed], H, LINK, malformed, 0))).toBe("mpp/position-malformed");
+    expect(codeOf(place([malformed], H, LINK, malformed, 0))).toBe("mpp/issue-position-malformed");
   });
 
   it("tie and issuedDigest bind the position: two challenges that differ in it alone are two challenges", async () => {

@@ -685,7 +685,7 @@ async function bound(presented: unknown): Promise<AtrHash | Refusal> {
  * states in `extra.legalContextPosition` (`positionOf`), read from `option` and never from the presented `accepted`,
  * absent where it states none. `polkadotStatus` holds the signer, era and nonce to the extrinsic as the runtime decodes
  * it. A presented `accepted` that is not `option`, its position at issue among its members, is
- * `x402/accepted-not-option`, an option whose position at issue is malformed `x402/position-malformed`, and an
+ * `x402/accepted-not-option`, an option whose position at issue is malformed `x402/issue-position-malformed`, and an
  * extrinsic whose era or nonce does not decode `polkadot/extrinsic-malformed`.
  */
 async function reference(presented: unknown, option: PaymentRequirements): Promise<PolkadotRef | Refusal> {

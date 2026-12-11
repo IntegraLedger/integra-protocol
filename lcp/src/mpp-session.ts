@@ -2460,7 +2460,7 @@ async function evmBound(input: unknown): Promise<AtrHash | Refusal> {
  * `ref` where `option` is the challenge the presented credential echoes (`echoesOption`: its `id` and each member MPP
  * binds the id to), with the position at issue `option` states, where it states one, from its
  * `opaque.legalContextPosition` (`positionOf`), a block number and that block's hash, from which `status` reads; else
- * the refusal of `ref`, then `echoesOption`'s, then `mpp/position-malformed` for a malformed position: the payee the
+ * the refusal of `ref`, then `echoesOption`'s, then `mpp/issue-position-malformed` for a malformed position: the payee the
  * read tests and the position it starts from are the option's, the opening's challenge as the seller issued it.
  */
 function optionHeld(input: unknown, option: MppChallenge, ref: SessionRef | Refusal): SessionRef | Refusal {

@@ -639,7 +639,7 @@ describe("x402-exact-algorand.json", () => {
       const ref = await exactAvm.reference(presented, row.option);
       if (typeof row.expect === "string") {
         expect(ref, row.case).toEqual({ refused: true, code: row.expect });
-        if (row.expect === "x402/position-malformed") expect(await exactAvm.bound(presented), row.case).toEqual({ refused: true, code: row.expect });
+        if (row.expect === "x402/issue-position-malformed") expect(await exactAvm.bound(presented), row.case).toEqual({ refused: true, code: row.expect });
       } else {
         expect(typeof (ref as AvmRef).position?.number, row.case).toBe("bigint");
         expect(withStrings(ref), row.case).toEqual(row.expect);

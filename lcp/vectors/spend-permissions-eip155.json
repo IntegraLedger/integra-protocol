@@ -1515,7 +1515,7 @@
     ]
   },
   "positionAtIssue": {
-    "about": "The position at issue (read-status rule 4) rides in the offer as its top-level member legalContextPosition, an object of number, a block's number as a decimal string, and hash, that block's hash, 0x and 64 hex digits in lower case. reference takes it from the offer it is given and gives it as position, the number a bigint, from which status reads; a malformed one is spend-permissions/position-malformed. The return carries no position, so no buyer can change it. Each row's return is header.signature.return, and reference is given the row's offer. expect is the reference's position, its number as a decimal string, or the refusal.",
+    "about": "The position at issue (read-status rule 4) rides in the offer as its top-level member legalContextPosition, an object of number, a block's number as a decimal string, and hash, that block's hash, 0x and 64 hex digits in lower case. reference takes it from the offer it is given and gives it as position, the number a bigint, from which status reads; a malformed one is spend-permissions/issue-position-malformed. The return carries no position, so no buyer can change it. Each row's return is header.signature.return, and reference is given the row's offer. expect is the reference's position, its number as a decimal string, or the refusal.",
     "rows": [
       {
         "case": "the offer states the position: the reference carries it",
@@ -1554,7 +1554,7 @@
         }
       },
       {
-        "case": "the offer states its block's hash in upper case: spend-permissions/position-malformed",
+        "case": "the offer states its block's hash in upper case: spend-permissions/issue-position-malformed",
         "offer": {
           "network": "eip155:84532",
           "manager": "0xf85210b21cc50302f477ba56686d2019dc9b67ad",
@@ -1584,7 +1584,7 @@
         },
         "expect": {
           "refused": true,
-          "code": "spend-permissions/position-malformed"
+          "code": "spend-permissions/issue-position-malformed"
         }
       }
     ]

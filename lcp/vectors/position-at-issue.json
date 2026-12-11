@@ -425,7 +425,7 @@
      }
     }
    },
-   "expect": "x402/position-malformed"
+   "expect": "x402/issue-position-malformed"
   },
   {
    "case": "a number as a JSON number, which loses digits above 2^53",
@@ -443,7 +443,7 @@
      }
     }
    },
-   "expect": "x402/position-malformed"
+   "expect": "x402/issue-position-malformed"
   },
   {
    "case": "a number with a sign",
@@ -461,7 +461,7 @@
      }
     }
    },
-   "expect": "x402/position-malformed"
+   "expect": "x402/issue-position-malformed"
   },
   {
    "case": "a number of 2^64",
@@ -479,7 +479,7 @@
      }
     }
    },
-   "expect": "x402/position-malformed"
+   "expect": "x402/issue-position-malformed"
   },
   {
    "case": "an XRP Ledger index of 2^32",
@@ -497,7 +497,7 @@
      }
     }
    },
-   "expect": "x402/position-malformed"
+   "expect": "x402/issue-position-malformed"
   },
   {
    "case": "a Stellar ledger of 2^32",
@@ -515,7 +515,7 @@
      }
     }
    },
-   "expect": "x402/position-malformed"
+   "expect": "x402/issue-position-malformed"
   },
   {
    "case": "a member beside number and hash",
@@ -534,7 +534,7 @@
      }
     }
    },
-   "expect": "x402/position-malformed"
+   "expect": "x402/issue-position-malformed"
   },
   {
    "case": "no hash",
@@ -551,7 +551,7 @@
      }
     }
    },
-   "expect": "x402/position-malformed"
+   "expect": "x402/issue-position-malformed"
   },
   {
    "case": "a hash that is not a string",
@@ -569,7 +569,7 @@
      }
     }
    },
-   "expect": "x402/position-malformed"
+   "expect": "x402/issue-position-malformed"
   },
   {
    "case": "an EVM hash in upper case, which no node writes",
@@ -587,7 +587,7 @@
      }
     }
    },
-   "expect": "x402/position-malformed"
+   "expect": "x402/issue-position-malformed"
   },
   {
    "case": "an EVM hash of 31 bytes",
@@ -605,7 +605,7 @@
      }
     }
    },
-   "expect": "x402/position-malformed"
+   "expect": "x402/issue-position-malformed"
   },
   {
    "case": "an EVM hash without 0x",
@@ -623,7 +623,7 @@
      }
     }
    },
-   "expect": "x402/position-malformed"
+   "expect": "x402/issue-position-malformed"
   },
   {
    "case": "an XRP Ledger hash in lower case",
@@ -641,7 +641,7 @@
      }
     }
    },
-   "expect": "x402/position-malformed"
+   "expect": "x402/issue-position-malformed"
   },
   {
    "case": "a Solana blockhash with a character base58 does not have",
@@ -659,7 +659,7 @@
      }
     }
    },
-   "expect": "x402/position-malformed"
+   "expect": "x402/issue-position-malformed"
   },
   {
    "case": "a Solana blockhash that is the base58 of 31 bytes",
@@ -677,7 +677,7 @@
      }
     }
    },
-   "expect": "x402/position-malformed"
+   "expect": "x402/issue-position-malformed"
   },
   {
    "case": "a Hedera hash of 47 bytes",
@@ -695,7 +695,7 @@
      }
     }
    },
-   "expect": "x402/position-malformed"
+   "expect": "x402/issue-position-malformed"
   },
   {
    "case": "an Algorand hash with the blk- prefix of a block header",
@@ -713,7 +713,7 @@
      }
     }
    },
-   "expect": "x402/position-malformed"
+   "expect": "x402/issue-position-malformed"
   },
   {
    "case": "a Starknet hash with a leading zero digit",
@@ -731,7 +731,7 @@
      }
     }
    },
-   "expect": "x402/position-malformed"
+   "expect": "x402/issue-position-malformed"
   },
   {
    "case": "a Cardano hash in upper case, on a network named by its CIP-34 alias",
@@ -749,7 +749,7 @@
      }
     }
    },
-   "expect": "x402/position-malformed"
+   "expect": "x402/issue-position-malformed"
   },
   {
    "case": "an array",
@@ -767,7 +767,7 @@
      ]
     }
    },
-   "expect": "x402/position-malformed"
+   "expect": "x402/issue-position-malformed"
   },
   {
    "case": "a string",
@@ -782,7 +782,7 @@
      "legalContextPosition": "{\"number\":\"23904051\",\"hash\":\"0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b\"}"
     }
    },
-   "expect": "x402/position-malformed"
+   "expect": "x402/issue-position-malformed"
   }
  ],
  "mpp": [
@@ -856,7 +856,7 @@
     "expires": "2026-12-31T00:00:00Z",
     "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IjIzOTA0MDUxIn0"
    },
-   "expect": "mpp/position-malformed"
+   "expect": "mpp/issue-position-malformed"
   },
   {
    "case": "evm: the JSON text of an object with a numeric number",
@@ -869,7 +869,7 @@
     "expires": "2026-12-31T00:00:00Z",
     "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcIm51bWJlclwiOjIzOTA0MDUxLFwiaGFzaFwiOlwiMHg1ZDhhM2IxZTBjMmY0YTZiOWQ3ZTFmM2E1YzdiOWQxZTNmNWE3YzliMWQzZTVmN2E5YzFiM2Q1ZTdmOWExYzNiXCJ9In0"
    },
-   "expect": "mpp/position-malformed"
+   "expect": "mpp/issue-position-malformed"
   },
   {
    "case": "evm: the hash of another ledger's spelling",
@@ -882,7 +882,7 @@
     "expires": "2026-12-31T00:00:00Z",
     "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcIm51bWJlclwiOlwiOTkxMjM0NTZcIixcImhhc2hcIjpcIjA4RUMzNUMyQjYzMDI5RTBCQzNCRjQ4NUVCRTYyRDk2RDJERkRGM0RFOTE3RUVDQUU5NTkwNkU3RjhEQzNFOTdcIn0ifQ"
    },
-   "expect": "mpp/position-malformed"
+   "expect": "mpp/issue-position-malformed"
   },
   {
    "case": "evm: a text over 256 characters",
@@ -895,7 +895,7 @@
     "expires": "2026-12-31T00:00:00Z",
     "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcIm51bWJlclwiOlwiMjM5MDQwNTFcIixcImhhc2hcIjpcIjB4NWQ4YTNiMWUwYzJmNGE2YjlkN2UxZjNhNWM3YjlkMWUzZjVhN2M5YjFkM2U1ZjdhOWMxYjNkNWU3ZjlhMWMzYlwifSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIn0"
    },
-   "expect": "mpp/position-malformed"
+   "expect": "mpp/issue-position-malformed"
   }
  ],
  "spendPermissions": [
@@ -970,7 +970,7 @@
      "hash": "0x5D8A3B1E0C2F4A6B9D7E1F3A5C7B9D1E3F5A7C9B1D3E5F7A9C1B3D5E7F9A1C3B"
     }
    },
-   "expect": "spend-permissions/position-malformed"
+   "expect": "spend-permissions/issue-position-malformed"
   },
   {
    "case": "a number with a leading zero",
@@ -994,7 +994,7 @@
      "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
     }
    },
-   "expect": "spend-permissions/position-malformed"
+   "expect": "spend-permissions/issue-position-malformed"
   }
  ],
  "ap2": [
@@ -1040,7 +1040,7 @@
      "slot": "1"
     }
    },
-   "expect": "ap2/position-malformed"
+   "expect": "ap2/issue-position-malformed"
   }
  ],
  "endToEnd": {

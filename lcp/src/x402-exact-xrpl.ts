@@ -291,7 +291,7 @@ function declaredMethodOut(accepted: PaymentRequirements, issued: PaymentRequire
  * the seller writes after the option is issued, and without an `extra.assetTransferMethod` of `"ticketSequence"` that
  * the payment declares where the option names no method; another, one that states another position among them, is
  * `x402/accepted-not-option`. The position is read from `option` alone, after that compare; one malformed there is
- * `x402/position-malformed`. A blob whose sequence, ticket or body does not read is `xrpl/blob-malformed`.
+ * `x402/issue-position-malformed`. A blob whose sequence, ticket or body does not read is `xrpl/blob-malformed`.
  */
 async function reference(
   presented: unknown,

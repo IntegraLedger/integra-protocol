@@ -306,7 +306,7 @@ async function evmBound(input: unknown): Promise<AtrHash | Refusal> {
  * payee of `option`, the issued challenge the payment answers (`mppPayee`), whose refusal comes after the payment's,
  * then `mpp/challenge-not-option` where `option` is not the challenge the credential echoes (`echoesOption`); and the
  * position at issue `option` states, where it states one, from its `opaque.legalContextPosition` (`positionOf`), a
- * block number and that block's hash, from which `status` reads, a malformed one `mpp/position-malformed`.
+ * block number and that block's hash, from which `status` reads, a malformed one `mpp/issue-position-malformed`.
  */
 async function evmReference(input: unknown, option: MppChallenge): Promise<(EvmRef & MppEip3009Ref) | Refusal> {
   const ref = withPayee(await evmKeys(input), mppPayee(option));

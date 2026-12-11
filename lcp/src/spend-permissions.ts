@@ -196,12 +196,12 @@ interface OfferRead {
 
 /**
  * The position at issue an offer states, in its member `legalContextPosition`: undefined where it holds none,
- * `spend-permissions/position-malformed` where the member is not a block of the offer's EVM network, its number and its
+ * `spend-permissions/issue-position-malformed` where the member is not a block of the offer's EVM network, its number and its
  * hash (`issuePositionIn`).
  */
 function statedPosition(v: Record<string, unknown>): IssuePosition | undefined | Refusal {
   if (!Object.hasOwn(v, LEGAL_CONTEXT_POSITION)) return undefined;
-  return issuePositionIn(v[LEGAL_CONTEXT_POSITION], "eip155") ?? refusal("spend-permissions/position-malformed");
+  return issuePositionIn(v[LEGAL_CONTEXT_POSITION], "eip155") ?? refusal("spend-permissions/issue-position-malformed");
 }
 
 /**
@@ -455,7 +455,7 @@ function fixedAtIssue(v: unknown): { network: Eip155; manager: Hex; permission: 
  * the account's, and `accepts` and the position at issue, which a return does not carry, so the offer as issued, as
  * placed and as returned has one digest, and an offer that differs in a member it covers has another. The position at
  * issue is bound to H as `salt` is: the offer the ATR's binding slot holds states it (`unplaced`). An offer whose
- * position at issue is malformed is `spend-permissions/position-malformed`; any other value is
+ * position at issue is malformed is `spend-permissions/issue-position-malformed`; any other value is
  * `spend-permissions/option-malformed`.
  */
 export async function issuedDigest(
@@ -474,7 +474,7 @@ export async function issuedDigest(
  * The `402` body: the offer with `salt` = H and `legalContext` placed, its position at issue as it states it where it
  * states one, and, where given, `error`, one of the codes a refused return is answered with. `salt` absent from the
  * offer is written; one present must already be H (`not-bound`). An offer the manager refuses, or not of the profile's
- * form, `account` among its members, is `offer-malformed`; one whose position at issue is malformed `position-malformed`;
+ * form, `account` among its members, is `offer-malformed`; one whose position at issue is malformed `issue-position-malformed`;
  * a link that is not `https` is `link-not-https`; an invalid H or a link over 2048 characters is
  * `legal-context-malformed`.
  */
@@ -614,28 +614,28 @@ async function reference(
  * The position at issue a spend-permissions offer states (read-status rule 4): its top-level member
  * `legalContextPosition`, an object of exactly `number`, a block number as a decimal string with no sign and no leading
  * zero, and `hash`, that block's hash as `0x` and 64 hex digits in lower case. It takes the offer as `advertise` takes it
- * and as the `402` body places it. Undefined where the offer states none; `spend-permissions/position-malformed` where
+ * and as the `402` body places it. Undefined where the offer states none; `spend-permissions/issue-position-malformed` where
  * the member is present and is not such an object, or the offer is not an object. `reference` reads the position from
  * the offer it is given, the resource server's, through this one function, and never from the return.
  */
 export function positionOf(offer: SpendPermissionOfferInput | SpendPermissionOffer): IssuePosition | undefined | Refusal {
-  if (!isObject(offer)) return refusal("spend-permissions/position-malformed");
+  if (!isObject(offer)) return refusal("spend-permissions/issue-position-malformed");
   return statedPosition(offer);
 }
 
 /**
  * A copy of an offer, as `advertise` takes it, that states `position` as its position at issue in its top-level member
  * `legalContextPosition`, every other member kept: the resource server writes it before `tie`, so that the offer the
- * ATR's binding slot holds states it, and `advertise` places it as stated. `spend-permissions/position-malformed` where
+ * ATR's binding slot holds states it, and `advertise` places it as stated. `spend-permissions/issue-position-malformed` where
  * `position` is not a block of an EVM network (`positionOf`), or the offer is not an object.
  */
 export function withPosition(offer: SpendPermissionOfferInput, position: IssuePosition): SpendPermissionOfferInput | Refusal {
   if (!isObject(offer) || !isObject(position) || Object.keys(position).length !== 2) {
-    return refusal("spend-permissions/position-malformed");
+    return refusal("spend-permissions/issue-position-malformed");
   }
   const written = { ...offer, [LEGAL_CONTEXT_POSITION]: { number: position.number, hash: position.hash } };
   const read = statedPosition(written);
-  return read === undefined || isRefusal(read) ? refusal("spend-permissions/position-malformed") : written;
+  return read === undefined || isRefusal(read) ? refusal("spend-permissions/issue-position-malformed") : written;
 }
 
 const QUERY_UNPARSEABLE: EvmStatus = Object.freeze({ state: "unreadable", reason: "unparseable", foreign: [] });

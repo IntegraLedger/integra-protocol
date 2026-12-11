@@ -14,7 +14,7 @@ This pairing serves x402's `exact` scheme with `assetTransferMethod` `erc7710`, 
 
 **The reference**
 
-8. `reference` gives the network, the token, H, the payer (the root delegator, the last delegation's delegator, whose account the manager executes the transfer from), the leaf delegation presented, as its EIP-712 hash (rule 13), the option's payee, the position at issue the option states, where it states one (`read-status.md` rule 4), from its `extra.legalContextPosition`, its block number a bigint and that block's hash, `0x` and 64 hex digits in lower case, from which `status` reads, and the transaction a settler names, a hint. It refuses a payment whose `accepted` is not the option it is given, compared by RFC 8785 form, a position at issue the buyer changed, dropped or added among its members (`x402/accepted-not-option`), and then an option whose position at issue is malformed (`x402/position-malformed`).
+8. `reference` gives the network, the token, H, the payer (the root delegator, the last delegation's delegator, whose account the manager executes the transfer from), the leaf delegation presented, as its EIP-712 hash (rule 13), the option's payee, the position at issue the option states, where it states one (`read-status.md` rule 4), from its `extra.legalContextPosition`, its block number a bigint and that block's hash, `0x` and 64 hex digits in lower case, from which `status` reads, and the transaction a settler names, a hint. It refuses a payment whose `accepted` is not the option it is given, compared by RFC 8785 form, a position at issue the buyer changed, dropped or added among its members (`x402/accepted-not-option`), and then an option whose position at issue is malformed (`x402/issue-position-malformed`).
 
 **The read**
 

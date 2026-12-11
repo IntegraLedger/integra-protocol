@@ -342,7 +342,7 @@ async function validate(input: unknown, now: number, _reader?: HederaReader): Pr
  * `hedera/transfer-mismatch`, and a payer that does not stand to the transaction id's account as `feePayer` states
  * `hedera/payer-not-buyer`), and each body's node, the maximum fee and the transfer rows; and, from `option`, the
  * challenge the payment answers, the payee, its `recipient`, and the position at issue it states in its `opaque`, where
- * it states one (`positionOf`; malformed, `mpp/position-malformed`): a mirror block's number and that block's hash. A
+ * it states one (`positionOf`; malformed, `mpp/issue-position-malformed`): a mirror block's number and that block's hash. A
  * credential whose echoed challenge is not `option`, by its `id` whole or by a member MPP binds the id to
  * (`echoesOption`), its `opaque` among them, is `mpp/challenge-not-option`, a position the buyer changed among it, and an
  * `option` that is no challenge `mpp/challenge-malformed`. For a `hash` credential the same members come from the landed

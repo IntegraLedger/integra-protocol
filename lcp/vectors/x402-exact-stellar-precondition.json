@@ -485,7 +485,7 @@
   ]
  },
  "position": {
-  "about": "The position at issue an option of the pairing states (read-status rule 4; the profile x402-exact-stellar-precondition.md, rule 7), in extra.legalContextPosition: a closed ledger's sequence as a decimal string and its hash, 64 hex digits in lower case, the hash position-at-issue.json's stellar row states. reference of build.expectEnvelope under fixed.option stating it, beside fixed.option stating it, gives build.expectReference with position, the sequence as a number and the hash as stated. Each refused row presents build.expectEnvelope under fixed.option with extra.legalContextPosition as accepted gives it, none where accepted is null, beside fixed.option with the member option gives, stated where the row gives no option and none where option is null; and is refused with the row's code: a presented accepted that is not the option, compared as RFC 8785 JSON, x402/accepted-not-option; a member that is not a position in Stellar's spelling, x402/position-malformed (position-at-issue.json).",
+  "about": "The position at issue an option of the pairing states (read-status rule 4; the profile x402-exact-stellar-precondition.md, rule 7), in extra.legalContextPosition: a closed ledger's sequence as a decimal string and its hash, 64 hex digits in lower case, the hash position-at-issue.json's stellar row states. reference of build.expectEnvelope under fixed.option stating it, beside fixed.option stating it, gives build.expectReference with position, the sequence as a number and the hash as stated. Each refused row presents build.expectEnvelope under fixed.option with extra.legalContextPosition as accepted gives it, none where accepted is null, beside fixed.option with the member option gives, stated where the row gives no option and none where option is null; and is refused with the row's code: a presented accepted that is not the option, compared as RFC 8785 JSON, x402/accepted-not-option; a member that is not a position in Stellar's spelling, x402/issue-position-malformed (position-at-issue.json).",
   "stated": {
    "number": "988",
    "hash": "0082d6a511fc57476b13cafa51d82238a521ddc78d4b387f596d9b6e60d498ed"
@@ -538,7 +538,7 @@
      "number": "988",
      "hash": "0082D6A511FC57476B13CAFA51D82238A521DDC78D4B387F596D9B6E60D498ED"
     },
-    "expect": "x402/position-malformed"
+    "expect": "x402/issue-position-malformed"
    }
   ]
  },

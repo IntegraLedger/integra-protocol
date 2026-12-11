@@ -3278,7 +3278,7 @@
   ]
  },
  "position": {
-  "about": "The position at issue (read-status rule 4) as the seller's option states it, in extra.legalContextPosition: number, a ledger version as a decimal string, and hash, a 32-byte hash as 0x and 64 hex digits in lower case, Aptos's spelling, which of the ledger's hashes it is (the block's, or the accumulator root at the version) being not yet settled, constructed as V4's are. Each row gives reference two values: fixed.O, stating the row's option member as its position, or none where the row gives none; and V2's payment, fixture F signed in the scheme's BCS form, whose accepted is fixed.O stating the row's accepted member, or none. reference reads the position from the option it is given alone (positionOf), after it holds the payment's accepted to that option: it gives the option's position as the reference's position, its number a ledger version, beside the members V2.expectReference holds; an accepted that states another position, drops the option's or adds one is not the option, x402/accepted-not-option; and a member out of the ledger's spelling is x402/position-malformed.",
+  "about": "The position at issue (read-status rule 4) as the seller's option states it, in extra.legalContextPosition: number, a ledger version as a decimal string, and hash, a 32-byte hash as 0x and 64 hex digits in lower case, Aptos's spelling, which of the ledger's hashes it is (the block's, or the accumulator root at the version) being not yet settled, constructed as V4's are. Each row gives reference two values: fixed.O, stating the row's option member as its position, or none where the row gives none; and V2's payment, fixture F signed in the scheme's BCS form, whose accepted is fixed.O stating the row's accepted member, or none. reference reads the position from the option it is given alone (positionOf), after it holds the payment's accepted to that option: it gives the option's position as the reference's position, its number a ledger version, beside the members V2.expectReference holds; an accepted that states another position, drops the option's or adds one is not the option, x402/accepted-not-option; and a member out of the ledger's spelling is x402/issue-position-malformed.",
   "rows": [
    {
     "case": "the option states a position and the payment's accepted is that option: reference gives it as the reference's position",
@@ -3335,7 +3335,7 @@
     }
    },
    {
-    "case": "the option and the payment's accepted state a position whose hash lacks the 0x Aptos's spelling writes: x402/position-malformed",
+    "case": "the option and the payment's accepted state a position whose hash lacks the 0x Aptos's spelling writes: x402/issue-position-malformed",
     "option": {
      "number": "7351070000",
      "hash": "982e6962d4a625a9127f1d18c9f5641accc1a1a6f7a9421bb2977035fdf647aa"
@@ -3346,7 +3346,7 @@
     },
     "expect": {
      "refused": true,
-     "code": "x402/position-malformed"
+     "code": "x402/issue-position-malformed"
     }
    }
   ]

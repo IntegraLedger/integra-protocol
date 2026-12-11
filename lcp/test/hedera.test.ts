@@ -483,7 +483,7 @@ describe("x402-exact-hedera.json", () => {
       const presented = presentedOf(V.V2.expectTransactionBase64, row.accepted);
       const ref = await exactHedera.reference(presented, row.option);
       expect(positionAnswer(ref as never)).toEqual(row.expect);
-      if (row.expect === "x402/position-malformed") expect(await exactHedera.bound(presented)).toEqual({ refused: true, code: row.expect });
+      if (row.expect === "x402/issue-position-malformed") expect(await exactHedera.bound(presented)).toEqual({ refused: true, code: row.expect });
       if (typeof row.expect !== "string" && row.expect.position !== null) expect(typeof (ref as { position: { number: unknown } }).position.number).toBe("bigint");
     });
   }
@@ -699,7 +699,7 @@ describe("x402-exact-hedera-transfer-executor.json", () => {
       if ("refused" in payment) throw new Error(payment.code);
       const presented = { ...payment, accepted: row.accepted };
       expect(positionAnswer((await exactHederaExecutor.reference(presented, row.option)) as never)).toEqual(row.expect);
-      if (row.expect === "x402/position-malformed") expect(await exactHederaExecutor.bound(presented)).toEqual({ refused: true, code: row.expect });
+      if (row.expect === "x402/issue-position-malformed") expect(await exactHederaExecutor.bound(presented)).toEqual({ refused: true, code: row.expect });
     });
   }
 

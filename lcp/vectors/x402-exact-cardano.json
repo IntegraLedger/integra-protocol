@@ -198,7 +198,7 @@
   ]
  },
  "positionAtIssue": {
-  "about": "The position at issue (read-status rule 4), which an option states in extra.legalContextPosition: a block height, not a slot, as a decimal string, and that block's hash, 64 hex digits in lower case. reference gives it as the reference's position, its height a bigint, from the option it is given and never from the presented accepted; it refuses a malformed one x402/position-malformed, and a presented accepted that changes, adds or drops it x402/accepted-not-option, as any other member. A Masumi lock's option as its stock software issues it states none, since that software rebuilds extra and its facilitator refuses a member it does not know: its reference carries none, and its read is the read with no position at issue. Each row's payment is V2's transaction and fixed.nonce under the row's accepted, the option where the row gives none; expect is the reference, its position's height written as a decimal string, or the refusal's code.",
+  "about": "The position at issue (read-status rule 4), which an option states in extra.legalContextPosition: a block height, not a slot, as a decimal string, and that block's hash, 64 hex digits in lower case. reference gives it as the reference's position, its height a bigint, from the option it is given and never from the presented accepted; it refuses a malformed one x402/issue-position-malformed, and a presented accepted that changes, adds or drops it x402/accepted-not-option, as any other member. A Masumi lock's option as its stock software issues it states none, since that software rebuilds extra and its facilitator refuses a member it does not know: its reference carries none, and its read is the read with no position at issue. Each row's payment is V2's transaction and fixed.nonce under the row's accepted, the option where the row gives none; expect is the reference, its position's height written as a decimal string, or the refusal's code.",
   "rows": [
    {
     "case": "an option of the address method that states a position: the reference carries it",
@@ -308,7 +308,7 @@
       }
      }
     },
-    "expect": "x402/position-malformed"
+    "expect": "x402/issue-position-malformed"
    },
    {
     "case": "a position whose hash is written with 0x, which Cardano does not write",
@@ -327,7 +327,7 @@
       }
      }
     },
-    "expect": "x402/position-malformed"
+    "expect": "x402/issue-position-malformed"
    },
    {
     "case": "the buyer's accepted states another height than the option",
