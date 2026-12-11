@@ -253,8 +253,9 @@ export type XrplReached = XrplMark | "current";
  * not show its listing whole (`xrplStatus`), it gives its start. `undecoded` holds the items the search could not
  * decode, by their hashes, in upper case, which `decide` writes (read-status rule 19): the search reads on past each,
  * and the next call names it again without reading it again; absent where the search met none. `check`, the digest
- * of the keys of the payment, or the channel, the search is for and of every member here but `undecoded` (`checkOf`): a
- * position of another's search, or one a writer changed, is `unparseable`.
+ * of the keys of the payment, or the channel, the search is for and of every other member here, `undecoded` among them
+ * (`checkOf`): a position of another's search, or one a writer changed, an item dropped from its `undecoded` among them,
+ * is `unparseable`.
  */
 export interface XrplCursor extends CarriesUndecoded {
   readonly check: string;

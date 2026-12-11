@@ -233,8 +233,9 @@ export interface StacksRef {
  * can no longer land, fixed: the last nonce the origin had taken at that call's tip, and that tip's height.
  *
  * `from` is the first nonce of the search, the one it starts at with no search position, and `check` the digest of the
- * payment's keys and of every member here but `undecoded` (`checkOf`): a position of another payment's search, one of a
- * search that started at another nonce, or one a writer changed is `unparseable`.
+ * payment's keys and of every other member here, `undecoded` among them (`checkOf`): a position of another payment's
+ * search, one of a search that started at another nonce, or one a writer changed, an item dropped from its `undecoded`
+ * among them, is `unparseable`.
  */
 export interface StacksCursor extends CarriesUndecoded {
   readonly check: Hex;
@@ -252,6 +253,9 @@ export interface StacksCursor extends CarriesUndecoded {
 
 /** The place in a search a read inside it is held at: the nonce, and the progress of that nonce's fallback. */
 type StacksPlace = Pick<StacksCursor, "nonce" | "low" | "high" | "page" | "found">;
+
+/** A search position as the read builds it, before the answer seals it (`answered`). */
+type Unsealed = Omit<StacksCursor, "check">;
 
 /**
  * The answer of `stacksStatus`, as the profile `read-status` gives it. Its marks are `block` and `bitcoin`, in that
@@ -865,7 +869,15 @@ export async function stacksStatus(ref: StacksRef & { h: AtrHash }, reader: Stac
   const { search: _, ...rest } = query;
   const read = await readStacks(k, reader, search === undefined ? rest : { ...rest, search });
   if ("unreadable" in read) return { state: "unreadable", reason: read.unreadable, foreign: [] };
-  return decide(read.facts, fromReference(query, k.position?.number), LEDGER);
+  return answered(keysFor(k), decide(read.facts, fromReference(query, k.position?.number), LEDGER));
+}
+
+/**
+ * The answer with its search position, where it gives one, sealed for the payment `keys` name (`StacksCursor.check`):
+ * after `decide` has written the items the search could not decode, so that `check` binds them too.
+ */
+function answered(keys: readonly unknown[], a: StatusAnswer<bigint, StacksMark, Unsealed>): StacksStatus {
+  return a.state === "pending" && a.search !== undefined ? { ...a, search: sealed(keys, a.search) } : (a as StacksStatus);
 }
 
 const LEDGER = ledgerOf<bigint, StacksMark>(STACKS["mpp/charge/usdc/stacks"].coverage, MARKS, bigintOrder);
@@ -882,7 +894,7 @@ function presentedOf(t: StacksLanded, signed: Hex): "yes" | "no" | "unshown" {
  * What the read observed, its facts carrying as `ended` the reason of a read that ended the search at the position the
  * call began from, where one did.
  */
-type Read = { facts: Facts<bigint, StacksMark, StacksCursor> };
+type Read = { facts: Facts<bigint, StacksMark, Unsealed> };
 
 async function readStacks(
   k: Keys,
@@ -914,7 +926,7 @@ async function readStacks(
   // A read before the search that fails ends the search at the position the call began from: what was read stands
   // where it decides the answer, the act found, and the answer is otherwise unreadable by that read's reason
   // (read-status rule 19), so that a failure never hides an act read before.
-  const endedBefore = (u: Unread, value?: Facts<bigint, StacksMark, StacksCursor>["value"]): Read => ({
+  const endedBefore = (u: Unread, value?: Facts<bigint, StacksMark, Unsealed>["value"]): Read => ({
     facts: { seen, ...(value === undefined ? {} : { value }), search: { whole: false }, ...reached, ended: u.unreadable },
   });
   const given = query.search;
@@ -1112,11 +1124,15 @@ async function readStacks(
   const acts = seen
     .filter((s) => s.carries && s.party === "payer" && s.result === "succeeded" && s !== own && s.mark !== LEDGER.final)
     .map((s) => ({ transaction: s.transaction as Hex, block: s.position ?? tip.height }));
-  const at = (place: StacksPlace & Pick<StacksCursor, "again" | "to">): StacksCursor =>
-    sealed(keysFor(k), { from: first, ...place, ...(acts.length === 0 ? {} : { acts }), ...(end === undefined ? {} : { end }) });
+  const at = (place: StacksPlace & Pick<StacksCursor, "again" | "to">): Unsealed => ({
+    from: first,
+    ...place,
+    ...(acts.length === 0 ? {} : { acts }),
+    ...(end === undefined ? {} : { end }),
+  });
   const again = given?.again ?? open;
   const stands = undecoded.length > 0 || (given?.undecoded ?? []).length > 0;
-  let search: Facts<bigint, StacksMark, StacksCursor>["search"];
+  let search: Facts<bigint, StacksMark, Unsealed>["search"];
   if (end !== undefined && next > bound && again === undefined && !stands && shown && !mismatch) {
     // Every nonce up to the end is read at the final mark, and nothing holds the answer: what a read above the end did
     // not reach decides nothing, and an act one found there stands.

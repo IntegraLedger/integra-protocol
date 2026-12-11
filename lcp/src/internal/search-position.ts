@@ -6,7 +6,8 @@
  * own state, which its caller keeps, and one a writer edits and digests again is read as given.
  *
  * Each family binds its own keys, in one of three forms:
- * - one `check` over the keys and the members (`checkOf`, `sealed`): the XRP Ledger and Stacks;
+ * - one `check` over the keys and the members (`checkOf`, `sealed`), sealed after `decide` writes `undecoded`: the XRP
+ *   Ledger and Stacks; and Starknet, whose `check` leaves `undecoded` out, since no `failed` there rests on it;
  * - `for`, the digest of the keys, and `check`, the digest of the members with `for` among them (`digestOf`):
  *   Algorand, Hedera and Solana;
  * - on EVM chains and Tempo, the digest of the search a walk reads (`searchDigest`: the network, the log filters and
@@ -37,13 +38,17 @@ export function digestOf(v: unknown): Hex {
   return hexOf(sha256(new TextEncoder().encode(ordered(v))));
 }
 
-/** The digest of `keys`, the payment's, and of every member of `position` but `check` and `undecoded`, which `decide` writes after the read. */
+/**
+ * The digest of `keys`, the payment's, and of every member of `position` but `check`, `undecoded` among them: a position
+ * is sealed once `decide` has written the items it carries that the search could not decode, so that one with an item
+ * dropped is one a writer edited.
+ */
 export function checkOf(keys: readonly unknown[], position: object): Hex {
-  const { check: _check, undecoded: _undecoded, ...members } = position as Record<string, unknown>;
+  const { check: _check, ...members } = position as Record<string, unknown>;
   return digestOf([keys, members]);
 }
 
-/** A position of the search of the payment `keys` names, with its `check`. */
+/** A position of the search of the payment `keys` names, with its `check` (`checkOf`). */
 export function sealed<C extends object>(keys: readonly unknown[], position: C): C & { readonly check: Hex } {
   return { ...position, check: checkOf(keys, position) };
 }

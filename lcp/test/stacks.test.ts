@@ -1036,6 +1036,47 @@ describe("usdc/stacks status and recover (M4b, a constructed API ledger)", () =>
     expect(written(second)).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: `0x${"f0".repeat(32)}` });
   });
 
+  // A search position carries in `undecoded` the transactions the search could not decode, and while one stands it holds
+  // every answer of absence (read-status rule 19). `check` left `undecoded` out, and the read sealed the position before
+  // `decide` wrote it, so a position given back with an item dropped was read as the read wrote it: with every one
+  // dropped, the search above read whole answered `failed`, though either transaction may be the act. `check` now binds
+  // them (the profile's rule 13): the position the read gives, given back as it is, names them again; with one dropped,
+  // or all, it is `unparseable`, with nothing read. The ledger is the 32-nonce row's, with two of the payer's
+  // transactions carrying H at nonce 1 in place of its filler, which the read names as items it could not decode.
+  it("a search position with an item dropped from its undecoded is unparseable, with nothing read", async () => {
+    const base = (V.M4b.rows as Row[]).find((r) => r.case.startsWith("one read searches at most 32"))!;
+    const pair = [`0x${"a1".repeat(32)}`, `0x${"a3".repeat(32)}`];
+    const origin = V.M4b.L.sender.address as string;
+    const row: Partial<Row> = {
+      ...base,
+      txs: [...base.txs, ...pair.map((txid): TxSpec => ({ like: "L", txid, sender: { address: origin, nonce: "1" }, blockHeight: "9021835", raw: null }))],
+      fillers: { ...base.fillers!, from: "2" },
+    };
+    const first = await stacksStatus(ref, rowReader(row), Q);
+    expect(written(first)).toEqual({
+      state: "pending",
+      reason: "search-incomplete",
+      search: { from: "0", nonce: "33", end: { nonce: "40", height: "9021900" }, undecoded: pair },
+      rangeLeft: true,
+      undecoded: pair,
+      foreign: [],
+    });
+    if (first.state !== "pending" || first.search === undefined) throw new Error("no search position");
+    expect(written(await stacksStatus(ref, rowReader(row), { ...Q, search: first.search }))).toEqual({
+      state: "pending",
+      reason: "search-incomplete",
+      rangeLeft: false,
+      undecoded: pair,
+      foreign: [],
+    });
+    const { undecoded: _undecoded, ...none } = first.search;
+    for (const search of [none as StacksCursor, { ...first.search, undecoded: [pair[1]!] }]) {
+      const reader = rowReader(row);
+      expect(await stacksStatus(ref, reader, { ...Q, search })).toEqual(UNPARSEABLE);
+      expect(reader.calls).toEqual([]);
+    }
+  });
+
   // The lookup's fallback at a nonce of the search read a block's pages, and bisected the origin's nonce by height, all
   // in one call: a node that serves fewer calls than that took held the search at that nonce, where the next call
   // started over, and every call from there answered unreadable. Each call now moves it on, to the act.

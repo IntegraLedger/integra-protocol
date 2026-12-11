@@ -29,7 +29,7 @@ import {
 } from "./internal/x402.js";
 import { heldToLedger } from "./internal/issue-hash.js";
 import { bigintAtIssue, isAtIssue, type AtIssue } from "./internal/position.js";
-import { checkOf, sealed } from "./internal/search-position.js";
+import { checkOf } from "./internal/search-position.js";
 import { bytesOfHexDigits, decimalBelow } from "./rail-bytes.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
 import {
@@ -1264,7 +1264,7 @@ export async function starknetStatus(
   // A search position is this payment's, and as an answer of this read gave it: `payment` is the reference's digest, and
   // `check` holds over its members but `undecoded`, so that one edited in any of them, as a `to`, a `held` or an act
   // dropped, is `unparseable`, with nothing read (profile rule 12).
-  if (k === undefined || (given.search !== undefined && (given.search.payment !== k.payment || given.search.check !== checkOf([k.payment], given.search)))) {
+  if (k === undefined || (given.search !== undefined && (given.search.payment !== k.payment || given.search.check !== checkFor(k.payment, given.search)))) {
     return UNPARSEABLE;
   }
   if (!isObject(reader) || reader.network !== k.network) return { state: "unreadable", reason: "chain-mismatch", foreign: [] };
@@ -1298,11 +1298,17 @@ export async function starknetStatus(
 const apart = ({ check: _check, ...at }: StarknetCursor): Unsealed => at;
 
 /**
- * The answer with its search position sealed to the payment it was made for: `check`, the digest of the reference's
- * digest `payment` and of the position's members but `check` and `undecoded` (`checkOf`, profile rule 12).
+ * A position's `check` (profile rule 12): the digest (`checkOf`) of the reference's digest `payment` and of the
+ * position's members but `check` and `undecoded`, which no `failed` here rests on.
  */
+function checkFor(payment: Hex, at: Unsealed): Hex {
+  const { undecoded: _undecoded, ...members } = at;
+  return checkOf([payment], members);
+}
+
+/** The answer with its search position sealed to the payment it was made for (`checkFor`). */
 function sealedFor(payment: Hex, a: StatusAnswer<bigint, StarknetMark, Unsealed>): StarknetStatus {
-  return a.state === "pending" && a.search !== undefined ? { ...a, search: sealed([payment], a.search) } : (a as StarknetStatus);
+  return a.state === "pending" && a.search !== undefined ? { ...a, search: { ...a.search, check: checkFor(payment, a.search) } } : (a as StarknetStatus);
 }
 
 /**
