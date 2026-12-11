@@ -41,10 +41,14 @@ const HEX64 = /^[0-9a-f]{64}$/;
 const HEX64_UPPER = /^[0-9A-F]{64}$/;
 const HEX64_0X = /^0x[0-9a-f]{64}$/;
 const FELT_0X = /^0x(0|[1-9a-f][0-9a-f]{0,63})$/;
+/** The STARK prime, 2^251 + 17·2^192 + 1, below which every field element lies. */
+const FELT_LIMIT = (1n << 251n) + 17n * (1n << 192n) + 1n;
+/** The base64 of 32 bytes with its padding, in the one spelling RFC 4648 writes: the last character's two spare bits 0. */
+const BASE64_DIGEST = /^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$/;
 const HEDERA_0X = /^0x([0-9a-f]{64}|[0-9a-f]{96})$/;
 /** The base32 of 32 bytes with no padding: 52 characters, the last holding one bit of them and four zero bits. */
 const BASE32_DIGEST = /^[A-Z2-7]{51}[AQ]$/;
-/** A hash whose spelling the read does not yet hold to the ledger's: printable ASCII but space, 1 to 128 characters. */
+/** A hash on a network no pairing reads a ledger on: 1 to 128 printable ASCII characters but space. */
 const TOKEN = /^[\x21-\x7e]{1,128}$/;
 
 /** Whether `s` is the base58 of exactly 32 bytes, as Solana writes a blockhash, Sui a checkpoint digest, NEAR a block hash. */
@@ -58,10 +62,8 @@ function isBase58Digest(s: string): boolean {
 }
 
 /**
- * A block's hash as each ledger writes it, by the namespace of the network's CAIP-2 id; the number's width with it.
- * Where the spelling a read will hold the hash to is not yet settled (TON's `root_hash`, written as base64 or as hex,
- * and whether `file_hash` joins it), and on a network whose pairing reads no ledger, the hash is a token of printable
- * ASCII.
+ * A block's hash as each ledger writes it, by the namespace of the network's CAIP-2 id; the number's width with it. On
+ * a network whose pairing reads no ledger, the hash is a token of printable ASCII.
  */
 const SPELLING: { readonly [namespace: string]: { readonly hash: (h: string) => boolean; readonly below: bigint } } = Object.freeze({
   // EVM and Tempo: the block's hash, `0x` and 64 hex digits in lower case, as `eth_getBlockByNumber` writes it.
@@ -78,8 +80,8 @@ const SPELLING: { readonly [namespace: string]: { readonly hash: (h: string) => 
   hedera: { hash: (h: string) => HEDERA_0X.test(h), below: U64_LIMIT },
   // Algorand: a round's block hash, the base32 of 32 bytes with no padding, as algod's `blockHash` writes it.
   algorand: { hash: (h: string) => BASE32_DIGEST.test(h), below: U64_LIMIT },
-  // Aptos: a ledger version and a 32-byte hash, `0x` and 64 hex digits; which hash (the block's, or the accumulator
-  // root) is not yet settled.
+  // Aptos: a ledger version and the hash of the block that holds it, `block_hash` as `GET /v1/blocks/by_version` writes
+  // it, `0x` and 64 hex digits.
   aptos: { hash: (h: string) => HEX64_0X.test(h), below: U64_LIMIT },
   // Cardano: a block height, not a slot, and the block's hash, 64 hex digits in lower case; on a network named by its
   // CIP-34 alias, the same.
@@ -92,11 +94,11 @@ const SPELLING: { readonly [namespace: string]: { readonly hash: (h: string) => 
   // Sui: a checkpoint sequence number and the checkpoint's digest, in base58.
   sui: { hash: isBase58Digest, below: U64_LIMIT },
   // Starknet: a block number and its `block_hash`, a field element as `0x` and hex with no leading zero.
-  starknet: { hash: (h: string) => FELT_0X.test(h), below: U64_LIMIT },
+  starknet: { hash: (h: string) => FELT_0X.test(h) && BigInt(h) < FELT_LIMIT, below: U64_LIMIT },
   // NEAR: the height of an existing block and its hash, in base58.
   near: { hash: isBase58Digest, below: U64_LIMIT },
-  // TON: a masterchain seqno and its block's `root_hash`, whose spelling is not yet settled.
-  tvm: { hash: (h: string) => TOKEN.test(h), below: U64_LIMIT },
+  // TON: a masterchain seqno and its block's `root_hash`, the base64 of 32 bytes as TON Center v3 writes it.
+  tvm: { hash: (h: string) => BASE64_DIGEST.test(h), below: U64_LIMIT },
   // Casper: a block height and the block's hash, 64 hex digits in lower case.
   casper: { hash: (h: string) => HEX64.test(h), below: U64_LIMIT },
   // Concordium: a block height and the block's hash, 64 hex digits in lower case.
@@ -106,6 +108,17 @@ const SPELLING: { readonly [namespace: string]: { readonly hash: (h: string) => 
 });
 
 const ANY = { hash: (h: string) => TOKEN.test(h), below: U64_LIMIT };
+
+/**
+ * `value` where it is a block's hash in the spelling of the ledger `network` names, a CAIP-2 id or its namespace: what
+ * a reader answers for a block is compared with the hash a position states only in that one spelling. Undefined for any
+ * other value.
+ */
+export function blockHashIn(value: unknown, network: string): string | undefined {
+  const namespace = namespaceOf(network);
+  const spelling = Object.hasOwn(SPELLING, namespace) ? SPELLING[namespace]! : ANY;
+  return typeof value === "string" && spelling.hash(value) ? value : undefined;
+}
 
 /** The namespace of a CAIP-2 network id: its text before the first `:`; the whole value where it has none. */
 export function namespaceOf(network: string): string {

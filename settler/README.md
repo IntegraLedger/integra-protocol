@@ -1340,8 +1340,9 @@ CREATE TABLE IF NOT EXISTS module_state (
   each one request of the settler's transport (`requestWhileActive`): the EVM reader's reads for lcp's block walk
   (`headers`, 100 blocks a JSON-RPC batch, `blockReceipts` and `raw`), its receipt by hash, whose logs the walk's
   label check reads, and its transaction by hash, whose call data any contract can make as large as a block takes;
-  Solana's `getBlock`; and Algorand's algod reads (`/v2/status` and `/v2/blocks`), by which lcp
-  walks the chain's blocks where a read is given a position. These reads take no total deadline and no bound on an
+  Solana's `getBlock`; NEAR's `EXPERIMENTAL_changes` and `EXPERIMENTAL_tx_status`, the second read one receipt at a
+  time with only what lcp reads of each kept, since one payer can make it some 300 MB long; and Algorand's algod reads
+  (`/v2/status` and `/v2/blocks`), by which lcp walks the chain's blocks where a read is given a position. These reads take no total deadline and no bound on an
   answer's size, and fail only where the node sends nothing for 5 seconds, before its answer begins or within it: a
   block's answer, or a receipt's, is as large and as slow as the chain and the node make it, and a fixed bound would
   fail every read at a busier block. The settler trusts its configured node, the operator's own, for the size of what

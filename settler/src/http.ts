@@ -122,6 +122,8 @@ export interface WhileActive {
   readonly deadline?: number;
   /** How long the read waits with no byte from the node, in ms; 5 s unless given. */
   readonly idleMs?: number;
+  /** Given each part of the body of an answer whose status is a success, as it arrives; the body answered is then empty. */
+  readonly take?: (part: Uint8Array) => void;
 }
 
 /**
@@ -162,7 +164,8 @@ export async function requestWhileActive(
     awake();
     let body: Uint8Array;
     try {
-      body = await readBounded(res, quiet.signal, Number.POSITIVE_INFINITY, awake);
+      const take = res.ok ? at.take : undefined;
+      body = await readBounded(res, quiet.signal, Number.POSITIVE_INFINITY, awake, take);
     } catch (e) {
       if (e instanceof NodeError && e.code === "timeout") throw new NodeError("timeout", true, `${site(url)}: no byte for ${idleMs} ms within the answer`);
       if (e instanceof NodeError && e.code === "transport") throw new NodeError("transport", true, `${site(url)}: the answer broke off`);
@@ -182,8 +185,7 @@ export async function requestWhileActive(
  * `malformed`.
  */
 export async function postJsonWhileActive(url: string, body: unknown, at: WhileActive = {}): Promise<unknown> {
-  const a = await requestWhileActive(url, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(body) }, at);
-  if (a.status < 200 || a.status > 299) throw new NodeError("http-status", true, `status ${a.status}`, { answered: a });
+  const a = await postWhileActive(url, body, at);
   try {
     return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(a.body));
   } catch (e) {
@@ -191,7 +193,27 @@ export async function postJsonWhileActive(url: string, body: unknown, at: WhileA
   }
 }
 
-async function readBounded(res: Response, signal: AbortSignal, maxBytes: number, onPart?: () => void): Promise<Uint8Array> {
+/**
+ * POSTs a JSON body and gives each part of the answer to `take` as it arrives, read as `requestWhileActive` reads it,
+ * so that an answer of any size is never held whole. A status that is not a success rejects `http-status`, with what
+ * the node answered.
+ */
+export async function postWhileActiveInParts(url: string, body: unknown, take: (part: Uint8Array) => void, at: WhileActive = {}): Promise<void> {
+  await postWhileActive(url, body, { ...at, take });
+}
+
+/** A JSON body POSTed and read by `requestWhileActive`; a status that is not a success rejects `http-status`. */
+async function postWhileActive(url: string, body: unknown, at: WhileActive): Promise<Answered> {
+  const a = await requestWhileActive(url, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(body) }, at);
+  if (a.status < 200 || a.status > 299) throw new NodeError("http-status", true, `status ${a.status}`, { answered: a });
+  return a;
+}
+
+/**
+ * Reads a body of at most `maxBytes`, whole, or, with `take`, part by part, each given to it as it arrives and none
+ * kept; `onPart` is told of each part before.
+ */
+async function readBounded(res: Response, signal: AbortSignal, maxBytes: number, onPart?: () => void, take?: (part: Uint8Array) => void): Promise<Uint8Array> {
   const declared = Number(res.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > maxBytes) {
     await res.body?.cancel();
@@ -211,14 +233,19 @@ async function readBounded(res: Response, signal: AbortSignal, maxBytes: number,
         await reader.cancel();
         throw new NodeError("too-large", true, `more than ${maxBytes} bytes`);
       }
-      parts.push(value);
+      if (take === undefined) parts.push(value);
+      else take(value);
     }
   } catch (e) {
-    if (e instanceof NodeError) throw e;
+    if (e instanceof NodeError) {
+      // What was read ends the read: the rest of the answer is not asked for.
+      await reader.cancel().catch(() => undefined);
+      throw e;
+    }
     if (signal.aborted) throw new NodeError("timeout", true, "reading the answer", { cause: e });
     throw new NodeError("transport", true, e instanceof Error ? e.message : String(e), { cause: e });
   }
-  const out = new Uint8Array(total);
+  const out = new Uint8Array(take === undefined ? total : 0);
   let at = 0;
   for (const p of parts) {
     out.set(p, at);

@@ -19,7 +19,7 @@ const PAYEE = `00${"bb".repeat(32)}`;
 const OTHER = `01${"cc".repeat(32)}`;
 const ELSEWHERE = `00${"ee".repeat(32)}`;
 const H: AtrHash = `0x${"5a".repeat(32)}`;
-/** The hash the reference's position states: any in Casper's spelling, 64 hex digits, since no read holds it to the ledger yet. */
+/** The hash the reference's position states: any in Casper's spelling, 64 hex digits, since the read does not hold it to the ledger. */
 const BLOCK_HASH = "b1".repeat(32);
 const VALID_BEFORE = 2_000_000_000n;
 const BASE = 1000n;

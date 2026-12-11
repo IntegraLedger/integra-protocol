@@ -24,7 +24,7 @@ const NETWORK = "ccd:4221332d34e1694168c2a0c0b3fd0f27" as const;
 const MAINNET = "ccd:9dd9ca4d19e9393877d2c44b70f89acb" as const;
 const H = "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" as AtrHash;
 const MEMO = ccdMemo(H);
-/** The hash the reference's position states: any in Concordium's spelling, 64 hex digits, since no read holds it to the ledger yet. */
+/** The hash the reference's position states: any in Concordium's spelling, 64 hex digits, since the read does not hold it to the ledger. */
 const BLOCK_HASH = "b1".repeat(32);
 const OTHER_MEMO = new Uint8Array([0x67, ...new TextEncoder().encode("another")]);
 const sha = (label: string): Uint8Array<ArrayBuffer> => new Uint8Array(createHash("sha256").update(`read kit ${label}`).digest());

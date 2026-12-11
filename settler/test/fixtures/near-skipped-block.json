@@ -1,0 +1,43 @@
+{
+ "about": "What nearcore answers for a block it gives none of, recorded on rpc.mainnet.near.org (nearcore 2.14.1) on 2026-12-11 by EXPERIMENTAL_changes at each height. below: block 228477812, which NEAR skipped (block 228477813's header states prev_height 228477811), and alike block 171234567, which the node has pruned: HTTP 422. above: block 999999999, above the node's head: HTTP 200.",
+ "below": {
+  "status": 422,
+  "body": {
+   "jsonrpc": "2.0",
+   "error": {
+    "name": "HANDLER_ERROR",
+    "cause": {
+     "info": {},
+     "name": "UNKNOWN_BLOCK"
+    },
+    "code": -32000,
+    "message": "Server error",
+    "data": {
+     "info": {},
+     "name": "UNKNOWN_BLOCK"
+    }
+   },
+   "id": 1
+  }
+ },
+ "above": {
+  "status": 200,
+  "body": {
+   "jsonrpc": "2.0",
+   "error": {
+    "name": "HANDLER_ERROR",
+    "cause": {
+     "info": {},
+     "name": "UNKNOWN_BLOCK"
+    },
+    "code": -32000,
+    "message": "Server error",
+    "data": {
+     "info": {},
+     "name": "UNKNOWN_BLOCK"
+    }
+   },
+   "id": 1
+  }
+ }
+}

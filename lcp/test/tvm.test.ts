@@ -688,7 +688,7 @@ describe("x402-exact-tvm.json", () => {
       p === null ? o : { ...o, extra: { ...o.extra, legalContextPosition: p } };
     const p = await signed();
     const rows: { case: string; option: Stated; accepted: Stated; expect: Stated | string }[] = V.issued.rows;
-    for (const row of rowsOf(rows, "x402-exact-tvm.json issued", { exact: 7 })) {
+    for (const row of rowsOf(rows, "x402-exact-tvm.json issued", { exact: 8 })) {
       const want =
         typeof row.expect === "string"
           ? { refused: true, code: row.expect }
@@ -1766,7 +1766,8 @@ describe("x402/exact/tvm status on a constructed ledger", () => {
     }
     const top = { hash: "n0", lt: "6000" };
     expect(positions).toEqual([
-      { top, next: top, until: old0 },
+      // The index failed the page of the newest transaction, which no call has read yet, finalized or not.
+      { top: old0 },
       { top, next: { hash: "n2", lt: "5998" }, until: old0 },
       { top, next: { hash: "w5b", lt: "5900" }, until: old0 },
     ]);

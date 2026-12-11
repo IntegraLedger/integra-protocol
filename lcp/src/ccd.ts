@@ -143,9 +143,10 @@ export interface CcdRef {
   transaction?: string;
   /**
    * The position at issue the option the payment answers states in `extra.legalContextPosition`, as the seller issued
-   * it (read-status rule 4): `number`, a finalized block height, and `hash`, that block's hash as the option states it,
-   * 64 hex digits; `reference` gives it where the option states one. `status` reads from this position and from no
-   * other, and with none it reads with no position (read-status rule 18); it does not yet read the hash.
+   * it (read-status rule 4): `number`, a finalized block height, and `hash`, that block's hash, 64 hex digits;
+   * `reference` gives it where the option states one. `status` reads from this position and from no other, and with
+   * none it reads with no position (read-status rule 18); no answer of it rests on the hash, to which it does not hold
+   * the ledger.
    */
   readonly position?: AtIssue<bigint>;
 }

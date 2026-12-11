@@ -12,7 +12,7 @@ import { exactNear, type NearReader, type NearRef } from "../src/near.js";
 import { ledgerReader, REF } from "./read-kit/forms/near.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/x402-exact-near.json", import.meta.url), "utf8"));
-/** A block hash in base58 (constructed; no read checks it at this release). */
+/** A block hash in base58 (constructed; the read does not hold the ledger to it). */
 const HASH = "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7";
 
 /** The first read row's ledger; `from` records the height each read of the payer's key changes was asked from. */

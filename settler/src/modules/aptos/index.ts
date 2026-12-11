@@ -53,8 +53,11 @@ async function checked(p: X402Payment): Promise<AptosRef | Refusal> {
   return exactAptos.reference(p.payload, p.requirements as LcpOption);
 }
 
-/** One bounded GET of the REST endpoint: the status, 200 to 299 or one of `missing`, the JSON answer and the headers. */
-async function rest(url: string, deadline: number, missing: readonly number[] = [404]): Promise<{ status: number; json: unknown; headers: Headers }> {
+/**
+ * One bounded GET of the REST endpoint: the status, the JSON answer and the headers. A status of `absent` is an answer
+ * that the endpoint holds nothing there; any other outside the 200s fails the read.
+ */
+async function rest(url: string, deadline: number, absent: readonly number[] = [404]): Promise<{ status: number; json: unknown; headers: Headers }> {
   const ms = Math.min(NODE_TIMEOUT_MS, deadline - performance.now());
   if (ms <= 0) throw new NodeError("spent", false, site(url));
   let res: Response;
@@ -65,7 +68,7 @@ async function rest(url: string, deadline: number, missing: readonly number[] = 
   }
   const text = await res.text();
   if (text.length > NODE_MAX_BYTES) throw new NodeError("too-large", true, site(url));
-  if (!missing.includes(res.status) && (res.status < 200 || res.status > 299)) throw new NodeError("http-status", true, `status ${res.status}`);
+  if (!absent.includes(res.status) && (res.status < 200 || res.status > 299)) throw new NodeError("http-status", true, `status ${res.status}`);
   try {
     return { status: res.status, json: JSON.parse(text), headers: res.headers };
   } catch (e) {
@@ -117,7 +120,7 @@ export function aptosReader(network: AptosNetwork, base: string, deadline: numbe
       return { chainId, timestampUsecs: BigInt(t), ledgerVersion: BigInt(v) };
     },
     async block(version) {
-      // 404 `version_not_found`, or 410 `version_pruned`: the node holds no block for the version.
+      // 404 `block_not_found` or `version_not_found`, or 410 `version_pruned`: the node holds no block for the version.
       const a = await rest(`${root}/blocks/by_version/${version}`, deadline, [404, 410]);
       if (a.status === 404 || a.status === 410) return null;
       const hash = isObject(a.json) ? a.json["block_hash"] : undefined;

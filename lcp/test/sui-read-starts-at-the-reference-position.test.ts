@@ -15,7 +15,7 @@ const V = JSON.parse(readFileSync(new URL("../vectors/x402-exact-sui.json", impo
 const { network, payee, sender, digest, untilEpoch, h } = V.V4.ref as Record<string, string>;
 /** V4's reference with no position, in the read's own form. */
 const UNSTATED = { network, payee, sender, digest, untilEpoch, h } as SuiRef & { h: `0x${string}` };
-/** A checkpoint digest in base58 (constructed; no read checks it at this release). */
+/** A checkpoint digest in base58 (constructed; the read does not hold the ledger to it). */
 const DIGEST = "FhzUmntn7tb24KXo5vYxhgALid2tGVgJT1JwoPFB3JQC";
 const plain = (x: unknown) => JSON.parse(JSON.stringify(x, (_k, v) => (typeof v === "bigint" ? v.toString() : v)));
 

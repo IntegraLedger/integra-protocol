@@ -193,7 +193,7 @@ export interface SuiRef {
    * The position at issue the option the payment answers states, as the seller issued it (read-status rule 4): a
    * checkpoint's sequence number and that checkpoint's digest in base58. `reference` takes it from that option alone,
    * and `status` reads from it and from nowhere else; absent where the option states none, which `status` reads with no
-   * position.
+   * position. No answer of `status` rests on the digest, to which it does not hold the ledger.
    */
   readonly position?: AtIssue<bigint>;
 }

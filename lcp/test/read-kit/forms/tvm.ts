@@ -14,13 +14,12 @@
 // and the cases that give one are stated, those answering `before-position` by their reason. A case whose facts give no
 // position runs with a reference that states none, and one whose position is above the final head the reader serves
 // runs through an index whose stated last block is the one before it (read-status rule 28); every other case is read
-// from the position at issue its reference states, the case's, or block 1, with a hash as the offer would state it (no
-// read holds it yet). A search held at a position is a list that ends, after a transaction it read, at a transaction the index
+// from the position at issue its reference states, the case's, or block 1, with a hash as the offer states it. A search held at a position is a list that ends, after a transaction it read, at a transaction the index
 // gives without the account's states, which shows it does not hold them (`history-gap`), so that the search moved on
 // and holds there (profile rule 6, *The search position*); and an item it could not decode that gives no position is the
 // request itself, found by its body alone, whose delivery the read cannot decode. A W5 wallet's list holds a transaction
-// that runs nothing where the case gives none before the one that holds it, so that a search read to its end has a
-// transaction to give as the position it reached. Marks: `included` and `safe` are `confirmed`, `final` is `finalized`,
+// that runs nothing where the case gives no finalized one before the one that holds it, so that a search read to its
+// end has a transaction to give as the position it reached. Marks: `included` and `safe` are `confirmed`, `final` is `finalized`,
 // and each comes back as the case's own; positions are masterchain block sequence numbers, and a search position, a
 // `TvmSearch`, comes back as the case's number of the transaction it reads next, or, read to its end, as the case's own
 // position where it gives one. A wallet that is not W5 makes no search beyond the request's body hash, and gives no
@@ -118,9 +117,11 @@ function arrange(c: ReadCase, act: Act): Arranged | { inapplicable: string } {
   const movedAbove = v !== undefined && !v.consumed && v.head?.consumed === true;
   if (movedAbove) txs.push({ hash: "above", form: "incoming", mc: 60n });
   txs.sort((a, b) => Number((b.mc ?? 1000n) - (a.mc ?? 1000n)));
-  // A W5 wallet's list with no transaction of the case: one that runs nothing, at the stated block, so that the search
-  // has a transaction to give as the position it reached, and moves on before any transaction that holds it.
-  if (w5 && txs.every((t) => t.unlisted === true)) txs.push({ hash: "lead", form: "incoming", mc: BigInt(heldAt ?? 50) });
+  // A W5 wallet's list with no finalized transaction of the case: one that runs nothing, at the stated block or below
+  // the case's own, so that the search has a transaction to give as the position it reached, and moves on before any
+  // transaction that holds it.
+  const listed = txs.filter((t) => t.unlisted !== true);
+  if (w5 && listed.every((t) => t.finality === 1)) txs.push({ hash: "lead", form: "incoming", mc: BigInt(heldAt ?? listed.at(-1)?.mc ?? 50) });
   // A search held at a position: the list ends at a transaction the index gives without its states.
   if (heldAt !== undefined) txs.push({ hash: "hold", form: "incoming", mc: BigInt(heldAt), unlinked: true });
   /** The case's number of the transaction a search position reads next; an item the search could not decode is none. */

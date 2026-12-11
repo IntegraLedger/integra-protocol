@@ -2,8 +2,8 @@
 // node was read), its committed transaction the vector's real mainnet answer (x402-exact-aptos.json, fixed.committed,
 // with its constructed deposit events and changes) under the case's version, hash and result, read through the
 // pairing's own `status`; the answer is put back in the case's terms. The case's positions are ledger versions. The
-// case's position is the position at issue its reference states, with a hash in Aptos's spelling; a case that gives no
-// position states version 0, and one whose read has no position (`start` `none`) states none.
+// case's position is the position at issue its reference states, under the hash the node gives the block that holds
+// it; a case that gives no position states version 0, and one whose read has no position (`start` `none`) states none.
 // The ledger's latest version, and the version each account answer is read at, is the head the case's read reached
 // (`through`), else the highest position the case names, so that a case whose position is above the final head the
 // reader serves runs through a node that has not reached it. An agreement the case states is the reference's: the case's
@@ -20,8 +20,8 @@ const V = JSON.parse(readFileSync(new URL("../../../vectors/x402-exact-aptos.jso
 const COMMITTED: AptosCommitted = V.fixed.committed;
 const { transaction: _hint, ...REF } = V.V4.status[0].ref as AptosRef;
 const ENTRY = "the profile x402-exact-aptos.md, rule 13: declared inapplicable to the read kit";
-/** The hash the reference's position states: any in Aptos's spelling, `0x` and 64 hex digits, since no read holds it to the ledger yet. */
-const HASH = `0x${"b1".repeat(32)}` as const;
+/** The hash the reference's position states, the one the node gives the block that holds it: the vector's version 7351070000's. */
+const HASH: `0x${string}` = V.V4.blocks["7351070000"];
 /** The hash of the block the case's agreement settled by, and an Aptos transaction stated as one. */
 const AGREED_HASH = `0x${"b2".repeat(32)}` as const;
 const AGREED_TX = `0x${"a1".repeat(32)}`;
@@ -67,6 +67,10 @@ async function run(c: ReadCase, act: Act): Promise<CaseAnswer> {
   const expiry = BigInt(REF.expiresAt) * 1_000_000n;
   const lapsed = f.value?.lapsed ?? true;
   const floor = f.history ? 0n : after + 1n;
+  // The block that holds a version: that of the version the case's agreement settled by, under the hash it states, or
+  // another where the case says so; any other under the hash the reference's position states, held to the ledger.
+  const agreedAt = c.agreement?.transaction === undefined && c.agreement?.at !== undefined ? BigInt(c.agreement.at) : undefined;
+  const blockHash = (version: bigint): `0x${string}` => (version === agreedAt ? (c.agreement?.hash === "other" ? HASH : AGREED_HASH) : HASH);
   const reader: AptosReader = {
     network: REF.network,
     async ledger() {
@@ -83,12 +87,12 @@ async function run(c: ReadCase, act: Act): Promise<CaseAnswer> {
       return { sequenceNumber: n, ledgerVersion: head, timestampUsecs: lapsed ? expiry : expiry - 1_000_000n, oldestVersion: floor };
     },
     async block(version) {
-      return { hash: c.agreement?.hash === "other" ? HASH : AGREED_HASH, lastVersion: version };
+      return { hash: blockHash(version), lastVersion: version };
     },
   };
   const stated = c.agreement;
   const agreement: AptosRef["agreement"] = stated === undefined ? undefined : stated.transaction !== undefined ? { transaction: AGREED_TX } : { position: { number: BigInt(stated.at!), hash: AGREED_HASH } };
-  const ref: AptosRef = { ...REF, ...(f.start === "none" ? {} : { position: { number: after, hash: HASH } }), ...(agreement === undefined ? {} : { agreement }) };
+  const ref: AptosRef = { ...REF, ...(f.start === "none" ? {} : { position: { number: after, hash: blockHash(after) } }), ...(agreement === undefined ? {} : { agreement }) };
   const a = await exactAptos.status(ref, reader, { act, finality: "committed" as const });
   const out: Record<string, unknown> = { ...a, foreign: a.foreign.map((x) => ({ ...x, transaction: names.get(x.transaction) ?? x.transaction })) };
   if ("transaction" in a && a.transaction !== undefined) out["transaction"] = names.get(a.transaction) ?? a.transaction;

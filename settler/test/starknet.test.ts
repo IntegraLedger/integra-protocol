@@ -83,6 +83,10 @@ type FixtureNode = {
    */
   oddFrom?: { page: number; answer: "null" | "malformed" | "repeat" };
   nonceError?: { code: number; message: string };
+  /** The hashes the node serves its blocks under, by number, where they are not the vectors' (S5's blocks); no block for any other. */
+  blocks?: Record<string, string>;
+  /** The class hash the node gives for an account by block, null where it serves no state of it; the one class for any other. */
+  classes?: Record<string, string | null>;
 };
 
 interface Chain {
@@ -200,12 +204,21 @@ function answer(method: string, params: Record<string, unknown>): unknown {
   };
   switch (method) {
     case "starknet_getBlockWithTxHashes": {
+      if (typeof params["block_id"] === "object") {
+        const number = String((params["block_id"] as { block_number: number }).block_number);
+        const hash = (n.blocks ?? (V.S5.blocks as Record<string, string>))[number];
+        if (hash === undefined) throw new Fault(24, "Block not found");
+        return { block_number: Number(number), block_hash: hash, timestamp: 0, transactions: [] };
+      }
       const h = params["block_id"] === "l1_accepted" ? n.final : n.latest;
       return { block_number: Number(h.number), timestamp: Number(h.timestamp), transactions: [] };
     }
     case "starknet_getClassHashAt": {
       if (!chain.deployed.some((a) => big(a) === big(params["contract_address"] as string))) throw new Fault(20, "Contract not found");
-      return "0x1234";
+      const at = params["block_id"];
+      const given = typeof at === "object" ? n.classes?.[String((at as { block_number: number }).block_number)] : undefined;
+      if (given === null) throw new Fault(24, "Block not found");
+      return given ?? "0x1234";
     }
     case "starknet_getNonce":
       return `0x${chain.executorNonce.toString(16)}`;
@@ -505,11 +518,11 @@ describe("lcp's vectors through the module (the contract's members)", () => {
 });
 
 describe("lcp's read vectors through the module's reader", () => {
-  const queryOf = (q: { search?: Record<string, string | number> }) => ({
+  const queryOf = (q: { search?: Record<string, string | number | { block: string }[]> }) => ({
     ...q,
     ...(q.search === undefined
       ? {}
-      : { search: Object.fromEntries(Object.entries(q.search).map(([k, v]) => [k, k === "from" || k === "to" ? BigInt(v as string) : v])) }),
+      : { search: Object.fromEntries(Object.entries(q.search).map(([k, v]) => [k, k === "from" || k === "to" ? BigInt(v as string) : k === "acts" ? (v as { block: string }[]).map((a) => ({ ...a, block: BigInt(a.block) })) : v])) }),
   });
   // The read starts from the position at issue the reference states (lcp's read-status rule 4): the row's, its number a
   // bigint, never an after in the query.

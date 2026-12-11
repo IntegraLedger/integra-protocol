@@ -131,7 +131,7 @@ export interface NearOutcome {
    * (`SuccessValue` or `SuccessReceiptId` as `success`, `Failure` as `failure`, `Unknown` as `pending`), and the height
    * of the block it executed in, which the reader reads from the outcome's `block_hash`, absent while it has not
    * executed; and, where its outcome gives one, `value`, the `SuccessValue` the receipt returned, base64 as the RPC
-   * writes it, or `next`, the receipt id a `SuccessReceiptId` names, whose outcome is this receipt's result. With them,
+   * writes it, which the read reads only as an amount, so that a reader may leave out one too long to be one, or `next`, the receipt id a `SuccessReceiptId` names, whose outcome is this receipt's result. With them,
    * where the reader gives them, what the RPC answers of the receipt itself, by which the read follows an
    * `ft_transfer_call` that is not its receipt's last action (`NearReceipt`).
    */
@@ -146,7 +146,9 @@ export interface NearOutcome {
  * it gives, with its actions), `actions`, each a `FunctionCall` or null for an action of any other kind, `inputDataIds`,
  * its `input_data_ids`, the data it waits on, and `outputDataReceivers`, its `output_data_receivers`, each `data_id` and
  * `receiver_id`, the account its result is sent to as that data. The read needs them only for an `ft_transfer_call`
- * that is not its receipt's last action: without them it names such an act as an item it could not decode.
+ * that is not its receipt's last action: without them it names such an act as an item it could not decode. Of a
+ * receipt's actions it reads the methods, and the `sender_id` and the `amount` of an `ft_on_transfer`'s arguments, so a
+ * reader may give those two alone, and no arguments of any other call.
  */
 export interface NearReceipt {
   id: string;
@@ -185,9 +187,12 @@ export interface NearKeyChange {
 
 /**
  * A range read of access-key changes: every change in the blocks from `from` to `through`, the last height the reader
- * read, at most the range's end, a height with no block holding none; or `history: "missing"` where the node holds no
- * block at the range's start (the RPC's `GARBAGE_COLLECTED_BLOCK` or `UNKNOWN_BLOCK` for a height it should hold). The
- * read takes a block's changes in an order of its own, whatever order the reader gives them in.
+ * read, at most the range's end, a height NEAR produced no block at holding none; or `history: "missing"` where the
+ * node holds no block at the range's start (the RPC's `GARBAGE_COLLECTED_BLOCK` or `UNKNOWN_BLOCK` for a height it
+ * should hold). The RPC answers `UNKNOWN_BLOCK` for a height NEAR skipped, for one whose block it pruned and for one it
+ * has not reached, under HTTP 422 where it is below its own head: a height is skipped only where the next block's
+ * header states a `prev_height` below it, and a range ends before any other. The read takes a block's changes in an
+ * order of its own, whatever order the reader gives them in.
  */
 export type NearKeyChanges =
   | { readonly changes: readonly NearKeyChange[]; readonly through: bigint }
@@ -204,7 +209,9 @@ export interface NearReader {
    * `EXPERIMENTAL_tx_status` with `wait_until` "NONE", for the transaction's hash and its signer's account where the
    * read knows it (the RPC's `sender_account_id`); null: unknown. The RPC refuses a hash named without its signer,
    * so a reader resolves the signer itself, as a seller's reader can from the accounts that relayed its payments (the
-   * profile `x402-exact-near-memo`, rule 9).
+   * profile `x402-exact-near-memo`, rule 9). The chain sizes the RPC's answer by what the transaction's payer bought,
+   * some 300 MB at most, so a reader bounds what it keeps and not what it reads: what `NearOutcome` names of each
+   * receipt, read as the answer arrives.
    */
   txStatus(txHash: string, sender?: string): Promise<NearOutcome | null>;
   /** `block` at finality "final": its header's height. */
@@ -254,7 +261,8 @@ export interface NearRef {
   /**
    * The position at issue the option the payment answers states, as the seller issued it (read-status rule 4): the
    * height of a block and that block's hash in base58. `reference` takes it from that option alone, and `status` reads
-   * from it and from nowhere else; absent where the option states none, which `status` reads with no position.
+   * from it and from nowhere else; absent where the option states none, which `status` reads with no position. No
+   * answer of `status` rests on the hash, to which it does not hold the ledger.
    */
   readonly position?: AtIssue<bigint>;
 }
@@ -888,10 +896,15 @@ async function readNear(
   let carry = given?.consumed;
   let consumerSeen: Seen<bigint, NearMark> | undefined;
 
-  // Each transaction's outcome as the read read it, by its hash: the hint's, read before the search, and every one read
-  // after, so that a change whose cause is a receipt is named by a transaction whose outcome lists that receipt, and no
-  // transaction is read twice.
-  const outcomes = new Map<string, NearOutcome>();
+  // The receipts of each transaction the read read, by its hash, and its signer: the hint's, read before the search,
+  // and every one read after, so that a change whose cause is a receipt is named by a transaction whose outcome lists
+  // that receipt. What else its outcome holds, as long as its payer's contracts made it, is kept no longer than it is
+  // read; the hint's, which the search can meet, is kept whole, and no transaction is read twice.
+  const receiptsOf = new Map<string, { readonly signer: string | undefined; readonly receipts: ReadonlySet<string> }>();
+  let hinted: NearOutcome | undefined;
+  const keep = (tx: string, o: NearOutcome): void => {
+    receiptsOf.set(tx, { signer: o.transaction?.signerId, receipts: new Set(o.receipts.map((x) => x.id)) });
+  };
   // A transaction the node does not know, `unknown`, is no item the search could not decode: it decides by what the
   // node answers, and the next read asks it again. A transaction named for a change whose cause is a receipt must list
   // that receipt among its outcome's receipts: one that does not, as a node that has not yet executed the receipt
@@ -901,13 +914,13 @@ async function readNear(
     height: bigint,
     receipt?: string,
   ): Promise<Seen<bigint, NearMark> | undefined | "undecodable" | "unknown"> => {
-    let o: unknown = outcomes.get(tx.hash);
+    let o: unknown = tx.hash === r.hint ? hinted : undefined;
     if (o === undefined) {
       o = await reader.txStatus(tx.hash, tx.signer);
       // An answer out of the reader's form is read as a rejection of the read is.
       if (o !== null && !isOutcome(o)) malformed();
       if (o === null) return "unknown";
-      outcomes.set(tx.hash, o as NearOutcome);
+      keep(tx.hash, o as NearOutcome);
     }
     const outcome = o as NearOutcome;
     if (receipt !== undefined && !outcome.receipts.some((x) => x.id === receipt)) throw new HistoryMissing();
@@ -1057,10 +1070,13 @@ async function readNear(
   // The hint, read before the search and kept: it proves nothing and stops nothing, a read of it that fails included,
   // and a change whose cause is a receipt its outcome lists is named by it. The read names no signer: the RPC takes the
   // hash with its signer's account, which the reader resolves (`NearReader.txStatus`).
-  if (r.hint !== undefined && !outcomes.has(r.hint)) {
+  if (r.hint !== undefined && !read.has(r.hint)) {
     try {
       const o: unknown = await reader.txStatus(r.hint);
-      if (o !== null && isOutcome(o)) outcomes.set(r.hint, o);
+      if (o !== null && isOutcome(o)) {
+        hinted = o;
+        keep(r.hint, o);
+      }
     } catch {
       // A hint the reader cannot read is no read of the search.
     }
@@ -1070,8 +1086,8 @@ async function readNear(
   const nameOf = (change: NearKeyChange): { hash: string; signer: string } | undefined => {
     if (change.transaction !== undefined) return change.transaction;
     if (change.receipt === undefined) return undefined;
-    for (const [hash, o] of outcomes) {
-      if (o.transaction !== null && o.receipts.some((x) => x.id === change.receipt)) return { hash, signer: o.transaction.signerId };
+    for (const [hash, o] of receiptsOf) {
+      if (o.signer !== undefined && o.receipts.has(change.receipt)) return { hash, signer: o.signer };
     }
     return undefined;
   };
@@ -1174,8 +1190,7 @@ async function readNear(
   }
 
   // The hint, where the search did not read it: classified as read before the search.
-  const hinted = r.hint === undefined || read.has(r.hint) ? undefined : outcomes.get(r.hint);
-  if (hinted !== undefined) {
+  if (hinted !== undefined && !read.has(r.hint!)) {
     const s = await classify(hinted, r.hint!, undefined);
     if (typeof s === "object") seen.set(r.hint!, s);
   }

@@ -89,7 +89,7 @@
   }
  },
  "issuePosition": {
-  "about": "The position at issue (the profile, rule 10; read-status rule 4): the option states it in extra.legalContextPosition, a block height in decimal and that block's hash in base58, and reference takes it from the option it is given, the seller's, never from the payment's accepted. Each row presents V2's signed delegate action under accepted and gives reference the option; expect is V2's expectReference with the position, its number written in decimal, or the code it refuses with. Each hash here is constructed, the base58 of SHA-256 over the ASCII bytes 'near block ' and the height, and no read checks it at this release; the malformed one is that digest of block 200000000 written as 64 hex digits.",
+  "about": "The position at issue (the profile, rule 10; read-status rule 4): the option states it in extra.legalContextPosition, a block height in decimal and that block's hash in base58, and reference takes it from the option it is given, the seller's, never from the payment's accepted. Each row presents V2's signed delegate action under accepted and gives reference the option; expect is V2's expectReference with the position, its number written in decimal, or the code it refuses with. Each hash is NEAR testnet's own for that block, as archival-rpc.testnet.near.org answered block on 2026-12-11; the malformed one is 32 bytes written as 64 hex digits.",
   "rows": [
    {
     "case": "the option states the position: the reference carries it, a block height and its hash",
@@ -103,7 +103,7 @@
      "extra": {
       "legalContextPosition": {
        "number": "200000000",
-       "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+       "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
       }
      }
     },
@@ -117,7 +117,7 @@
      "extra": {
       "legalContextPosition": {
        "number": "200000000",
-       "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+       "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
       }
      }
     },
@@ -135,7 +135,7 @@
      "h": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
      "position": {
       "number": "200000000",
-      "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+      "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
      }
     }
    },
@@ -183,7 +183,7 @@
      "extra": {
       "legalContextPosition": {
        "number": "200000000",
-       "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+       "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
       }
      }
     },
@@ -197,7 +197,7 @@
      "extra": {
       "legalContextPosition": {
        "number": "200000020",
-       "hash": "GxA8uossorYvKQfCxMARAQeRdkL97qMp8yyAiuRT5Bd6"
+       "hash": "EqWmBisDSea6B5Q31Cm6iM8bEdnPSZh5hsywUN4ztNq5"
       }
      }
     },
@@ -215,7 +215,7 @@
      "extra": {
       "legalContextPosition": {
        "number": "200000000",
-       "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+       "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
       }
      }
     },
@@ -249,7 +249,7 @@
      "extra": {
       "legalContextPosition": {
        "number": "200000000",
-       "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+       "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
       }
      }
     },
@@ -258,7 +258,7 @@
   ]
  },
  "read": {
-  "about": "Constructed ledgers, marked constructed: each is a reader's answers in the shapes of NEAR's RPC (EXPERIMENTAL_tx_status, its signed transaction, the delegate action among its actions and each receipt's outcome; block; query view_access_key; changes all_access_key_changes; https://docs.near.org/api-reference/, read 2026-11-16 and 2026-12-10), not a recorded answer of a real endpoint. A relayed delegate's transaction is the relayer's, relayer.testnet, holding one Delegate action; each transfer's place is the id of the receipt that ran it and the call's index among the act's actions. Heights, nonces, gas and deposits are decimal strings; the reference is V2's expectReference, with the row's transaction as its hint where the row names one and the row's position as the position at issue it states, a block height and a constructed hash (issuePosition), which no read checks at this release, and a query's others by reference take V2's. Function-call arguments are written with Python json and base64. Each row is read on both acts with its query; the expected answers were derived by hand from lcp/profiles/read-status.md and lcp/profiles/x402-exact-near-memo.md, positions being block heights and search positions NearCursor objects: the height read through, the count of the next block's changes read where the search stopped inside it, and the change that consumed the value, its height and transaction, where the position carries it. A ledger's earliest is the lowest height whose block the node holds, as status's sync_info.earliest_block_height states it (nearcore core/primitives/src/views.rs, StatusSyncInfo, an Option<BlockHeight>), null where the node names none and 0 where not given, and the node answers a range from below it as history it does not hold. A ledger's searchFails makes the read of every key's changes reject with a transport failure, as a rate limit fails it, or answer out of the reader's form; its txFails makes the transaction status of each transaction it names do so.",
+  "about": "Constructed ledgers, marked constructed: each is a reader's answers in the shapes of NEAR's RPC (EXPERIMENTAL_tx_status, its signed transaction, the delegate action among its actions and each receipt's outcome; block; query view_access_key; changes all_access_key_changes; https://docs.near.org/api-reference/, read 2026-11-16 and 2026-12-10), not a recorded answer of a real endpoint. A relayed delegate's transaction is the relayer's, relayer.testnet, holding one Delegate action; each transfer's place is the id of the receipt that ran it and the call's index among the act's actions. Heights, nonces, gas and deposits are decimal strings; the reference is V2's expectReference, with the row's transaction as its hint where the row names one and the row's position as the position at issue it states, a block height and a hash, and a query's others by reference take V2's. Function-call arguments are written with Python json and base64. Each row is read on both acts with its query; the expected answers were derived by hand from lcp/profiles/read-status.md and lcp/profiles/x402-exact-near-memo.md, positions being block heights and search positions NearCursor objects: the height read through, the count of the next block's changes read where the search stopped inside it, and the change that consumed the value, its height and transaction, where the position carries it. A ledger's earliest is the lowest height whose block the node holds, as status's sync_info.earliest_block_height states it (nearcore core/primitives/src/views.rs, StatusSyncInfo, an Option<BlockHeight>), null where the node names none and 0 where not given, and the node answers a range from below it as history it does not hold. A ledger's searchFails makes the read of every key's changes reject with a transport failure, as a rate limit fails it, or answer out of the reader's form; its txFails makes the transaction status of each transaction it names do so.",
   "rows": [
    {
     "case": "the presented delegate, run by the relayer's transaction, FINAL: settled, presented yes",
@@ -333,7 +333,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -452,7 +452,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -593,7 +593,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "optimistic"
@@ -711,7 +711,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "optimistic"
@@ -792,7 +792,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -926,7 +926,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -1046,7 +1046,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -1165,7 +1165,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -1287,7 +1287,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -1421,7 +1421,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -1531,7 +1531,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -1631,7 +1631,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -1691,7 +1691,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -1737,7 +1737,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -1784,7 +1784,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -1829,7 +1829,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -1882,7 +1882,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final",
@@ -1930,7 +1930,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final",
@@ -2047,7 +2047,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -2161,7 +2161,7 @@
     },
     "position": {
      "number": "200000020",
-     "hash": "GxA8uossorYvKQfCxMARAQeRdkL97qMp8yyAiuRT5Bd6"
+     "hash": "EqWmBisDSea6B5Q31Cm6iM8bEdnPSZh5hsywUN4ztNq5"
     },
     "query": {
      "finality": "final"
@@ -2281,7 +2281,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final",
@@ -2445,7 +2445,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -2569,7 +2569,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -2689,7 +2689,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -2773,7 +2773,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -2865,7 +2865,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -2925,7 +2925,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -3016,7 +3016,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -3159,7 +3159,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final",
@@ -3307,7 +3307,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final",
@@ -3430,7 +3430,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final",

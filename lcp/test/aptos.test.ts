@@ -161,6 +161,8 @@ type Row = {
   readerError?: boolean;
   /** The block that holds the version the agreement settled by, `V4.block` where the row gives none. */
   block?: { hash: string; lastVersion: string } | null;
+  /** The hash the node gives the block that holds a version, in place of V4's: null where it serves none. */
+  blocks?: Record<string, string | null>;
 };
 
 /** A scripted reader; `asked` holds the hash and the sender each lookup was given. */
@@ -201,8 +203,16 @@ function reader(row: Row, network = "aptos:1", chainId = 1): AptosReader & { cal
         oldestVersion: BigInt(a.oldestVersion),
       };
     },
-    async block() {
+    // The block that holds a version: one a position at issue names, under the hash V4's blocks give it, or the row's
+    // (null where the node serves none, "reader-error" where its read fails); otherwise the agreement's, V4's or the row's.
+    async block(version: bigint) {
       r.calls++;
+      const blocks = { ...(V.V4.blocks as Record<string, string | null>), ...row.blocks };
+      if (version.toString() in blocks) {
+        const hash = blocks[version.toString()];
+        if (hash === "reader-error") throw new ReaderError("transport");
+        return hash === null || hash === undefined ? null : { hash: hash as `0x${string}`, lastVersion: version };
+      }
       const b = row.block === undefined ? V.V4.block : row.block;
       return b === null ? null : { hash: b.hash as `0x${string}`, lastVersion: BigInt(b.lastVersion) };
     },
@@ -341,7 +351,8 @@ describe("V4 · status", () => {
     it(row.case, async () => {
       const r = reader(row);
       expect(plain(await exactAptos.status(refOf(row.ref), r, queryOf(row.query)))).toEqual(row.expect);
-      expect(r.calls).toBeLessThanOrEqual(5);
+      // With a position at issue, one more: the block that holds it; with an agreement placed, one more: its block.
+      expect(r.calls).toBeLessThanOrEqual(row.ref.position === undefined ? 5 : 6);
     });
   }
   it("a retry with another expiry has the same idDigest, and its commit settles only its own row", async () => {
@@ -476,12 +487,12 @@ describe("V4 · status", () => {
 // read-status rule 4: the read starts from the position at issue the reference states, which reference takes from the
 // option the payment answers, and from nowhere else. A caller that still writes `after` into its query changes nothing.
 // Neither it nor the position places the payment, which the agreement the reference states alone does (rule 7). The reader
-// is V4's row of the real answer whose agreement settled in its own block; the positions' hashes are the vector's rule.
+// is V4's row of the real answer whose agreement settled in its own block; the positions' hashes are V4's blocks.
 describe("the read takes its start from the reference, never from the query", () => {
   const row = V.V4.status.find((r: { case: string }) => r.case.startsWith("the real answer by hash, its agreement settled by version 7351075180"));
   const settled = V.V4.status[0];
   const { agreement: _agreed, ...bare } = row.ref;
-  const at = (n: string) => ({ number: BigInt(n), hash: `0x${createHash("sha256").update(`aptos ${n}`).digest("hex")}` as `0x${string}` });
+  const at = (n: string) => ({ number: BigInt(n), hash: V.V4.blocks[n] as `0x${string}` });
   const asked = (after: bigint) => ({ act: "payment" as const, finality: "committed" as const, after });
 
   it("a query whose after is the transaction's own version, beside a reference stating an earlier one: settled", async () => {
