@@ -559,29 +559,30 @@ const isBlock = (v: unknown): v is bigint => typeof v === "bigint" && v >= 0n;
  * the answer is `decide`'s, which settles on one by rule 15's one order: the transaction the credential or the caller
  * names, then the payment presented, then the first that landed.
  *
- * The pages are a log listing and prove no absence (read-status rule 25). Where the read, its pages read whole, would
- * answer `pending`, `absence-unproven`, and the reference states a position at issue, it walks the blocks (the profile
- * `eip155-block-walk`; `walkBlocks`) through a reader with `headers`, `blockReceipts` and `raw`, from the block after
- * that position, whose hash it holds to the one the position states, to its end, the latest head of the call that
- * begins it (`EvmProof.end`), over the pages' filters, each fixed by the reference, keeping a log as the pages keep it;
+ * The pages are a log listing and prove no absence (read-status rule 25). From the first call that reads, at the final
+ * mark, that the instrument presented can land no more, whatever its pages read or failed to read, where the reference
+ * states a position at issue, it walks the blocks (the profile `eip155-block-walk`; `walkBlocks`) through a reader with
+ * `headers`, `blockReceipts` and `raw`, from the block after that position, whose hash it holds to the one the position
+ * states, to its end, the latest head of that call (`EvmProof.end`), over the pages' filters, each fixed by the reference, keeping a log as the pages keep it;
  * each transaction it keeps is read whole by what the walk met of it alone (`walkMet`), the receipt the walk held whole
  * to its block's header and the signed bytes it held to the hash, one read by its hash before the search read again so,
  * and the pages' row of one they placed in the blocks the walk read that the walk did not meet dropped (`walkCovers`).
  * A transaction its receipt read by its hash alone places, the walk not having met it, is held to what the call read of
  * the chain by the walk's one rule (`notMet`), with or without the walk, and one that does not hold decides nothing.
  * Read whole, every transaction it met read and the walk to the consumer at no fault, the walk proves absence
- * (`proven`), and the read answers `failed` as read-status rules 24 and 25 state. Once begun it is the search
- * (`EvmCursor.proof`), the position's `block` staying where the pages reached: a walk position that did not begin at
- * the block after the position at issue, or walks other filters, another H or from a block of another hash, is
- * `unreadable`, `unparseable`, before anything is read, and the walk is held at the block of a transaction it met and
+ * (`proven`), and the read answers `failed` as read-status rules 24 and 25 state. Once begun it is the search a `failed`
+ * rests on (`EvmCursor.proof`), read first in each call, the pages read beside it from where they stood to the latest
+ * head: a walk position that did not begin at the block after the position at issue, or walks other filters, another H,
+ * another payment presented or bound, or from a block of another hash, or whose end was edited, is `unreadable`,
+ * `unparseable`, before anything is read, and the walk is held at the block of a transaction it met and
  * could not read, or met above the final head. Through a reader without those members, no walk: where the read would
  * answer `failed`, `before-position` among them, it answers `pending`, `absence-unproven`. Where the reference states
  * no position the read has none (`start` `none`, read-status rule 18): it makes no walk, and its pages read from block
  * 0 to the latest head, every block of the chain in pages of at most 10,000 blocks, at most 8 a call, read across
  * calls; where it would answer `failed`, `not-found` or `history-gap` it answers `pending`, `absence-unproven`. Every
- * `failed` answer states as `through` the walk's end. A position at issue past the instrument's `validBefore` answers
- * `failed`, `before-position`, naming no transaction, through the head that answer states, where the read would answer
- * `failed` (`pastLapse`).
+ * `failed` answer states as `through` the lower of the walk's end and the final head. A position at issue past the
+ * instrument's `validBefore` answers `failed`, `before-position`, naming no transaction, through the head that answer
+ * states, where the read would answer `failed` (`pastLapse`).
  */
 async function splitStatus(
   ref: TempoSplitRef & TempoSplitLanded,

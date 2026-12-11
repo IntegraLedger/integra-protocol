@@ -318,8 +318,9 @@ const EVM_MARKS: readonly EvmMark[] = ["latest", "safe", "finalized"];
  * next call resumes it there; and `proof`, where the read has begun the block walk of the profile `eip155-block-walk`,
  * which then is the search a `failed` answer rests on, from the block after the position at issue to the head it is
  * fixed to read to (`EvmProof.end`), how far it has read and the search it walks (`EvmProof`), the pages from `block`
- * to the latest head read beside it; and `acts`, each act the search found above the final head, by its transaction
- * and the block it was seen in, which the next call reads by its hash before anything else (`carriedActs`). `found`
+ * to the latest head read beside it; and `acts`, on a read whose search can prove absence, each act the search found
+ * above the final head, by its transaction and the block it was seen in, which the next call reads by its hash before
+ * anything else (`carriedActs`). `found`
  * is absent where no call met such a transaction, and on a read that carries none; `span` where the endpoint answered
  * every page at `SEARCH_PAGE_BLOCKS`; `below` where the read has not begun to read below the position at issue;
  * `undecoded` where the search met no transaction it could not decode; `walk` where no walk has begun, or where one

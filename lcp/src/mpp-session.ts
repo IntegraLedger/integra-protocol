@@ -948,16 +948,16 @@ async function tempoTxOf(
  * and the search by the payer's topic meets every opening of the payer's, keeping those whose salt is H, or whose data
  * holds no salt word: an opening under another salt is no act and no foreign item, and takes the value only as its
  * transaction does, which the search meets otherwise where it must. Its pages, a log listing, prove no absence
- * (read-status rule 25): where the read, its pages read whole, would answer `pending`, `absence-unproven`, and the
- * reference states a position at issue, it walks the blocks from the block after it to the latest head of the call that
- * begins the walk, its end, as the split-memo charge's read does (`tempoWalk`), and the walk, read whole, proves
+ * (read-status rule 25): from the first call that reads, at the final mark, that the opening can land no more, where the
+ * reference states a position at issue, it walks the blocks from the block after it to the latest head of that call,
+ * its end, the pages read beside it, as the split-memo charge's read does (`tempoWalk`), and the walk, read whole, proves
  * absence (`proven`); through a reader without `headers`, `blockReceipts` and `raw`, no walk, and where the read would
  * answer `failed`, `before-position` among them, it answers `pending`, `absence-unproven`. Where the reference states
  * no position the read has none (`start` `none`, read-status rule 18): it makes no walk, its pages reading from block 0
  * to the latest head, every block of the chain in pages of at most 10,000 blocks, at most 8 a call, read across calls,
  * and where it would answer `failed`, `not-found` or `history-gap` it answers `pending`, `absence-unproven`. Every
- * `failed` answer states as `through` the walk's end. A transaction its receipt read by its hash alone places, the walk
- * not having met it, is held to what the call read of the chain by the walk's one rule (`notMet`), as the split-memo
+ * `failed` answer states as `through` the lower of the walk's end and the final head. A transaction its receipt read by
+ * its hash alone places, the walk not having met it, is held to what the call read of the chain by the walk's one rule (`notMet`), as the split-memo
  * charge's read holds one; and a position at issue past the opening's `validBefore` answers `failed`,
  * `before-position`, naming no transaction, through the head that answer states, where the read would answer `failed`
  * (`pastLapse`). The one the reference names and the carried one are read by their hash before the pages, moving the
@@ -1600,16 +1600,16 @@ async function tempoOpeningFacts(
  * option's payee. It is of the pairing's kind where the transaction carries a key authorization
  * (`carriedKeyAuthorization`), for whatever key: one for another key than the reference names is the payer's act under
  * another single-use value, the act asked about where it meets every test of it (read-status rules 7 and 15); and of
- * another kind where it carries none. The pages are a log listing and prove no absence (read-status rule 25): where the
- * read, its pages read whole, would answer `pending`, `absence-unproven`, and the reference states a position at issue,
- * it walks the blocks from the block after it to the latest head of the call that begins the walk, its end, over the
- * same two filters, as the split-memo charge's read does (`tempoWalk`), and the walk, read whole, proves absence
+ * another kind where it carries none. The pages are a log listing and prove no absence (read-status rule 25): from the
+ * first call that reads, at the final mark, that the key authorization can land no more, where the reference states a
+ * position at issue, it walks the blocks from the block after it to the latest head of that call, its end, the pages
+ * read beside it, over the same two filters, as the split-memo charge's read does (`tempoWalk`), and the walk, read whole, proves absence
  * (`proven`); through a reader without `headers`, `blockReceipts` and `raw`, no walk, and where the read would answer
  * `failed`, `before-position` among them, it answers `pending`, `absence-unproven`. Where the reference states no
  * position the read has none (`start` `none`, read-status rule 18): it makes no walk, its pages reading from block 0 to
  * the latest head, every block of the chain in pages of at most 10,000 blocks, at most 8 a call, read across calls, and
  * where it would answer `failed`, `not-found` or `history-gap` it answers `pending`, `absence-unproven`. Every `failed`
- * answer states as `through` the walk's end. A transaction its receipt read by its hash alone places, the walk not
+ * answer states as `through` the lower of the walk's end and the final head. A transaction its receipt read by its hash alone places, the walk not
  * having met it, is held to what the call read of the chain by the walk's one rule (`notMet`), the slot's and the burn
  * mark's read standing for the value's, as the split-memo charge's read holds one. It names the one account the key
  * authorization it carries lets the key pay, its one recipient across its `transfer` and `transferWithMemo` rules,

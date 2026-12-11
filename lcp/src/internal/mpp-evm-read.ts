@@ -1015,10 +1015,10 @@ function isEip3009Ref(r: unknown): r is MppEip3009Ref {
  * the token's two paired logs. The read starts from the position at issue the reference states (`position`), which
  * `reference` takes from the challenge the payment answers. The search, a listing of logs, proves no absence; through a
  * reader with `headers`, `blockReceipts` and `raw`, from that position, on a network the profile `eip155-block-walk`
- * lists, the read walks the blocks where it would otherwise answer `absence-unproven`, and the walk, read whole, proves
- * absence. Where the reference states no position, the listing reads from block 0 and the read makes no walk
- * (read-status rule 18). Every `failed` answer states as `through` the walk's end, the latest block of the call that
- * began the walk (`EvmProof.end`); a position whose block the chain holds under another hash proves nothing, and where
+ * lists, the read walks the blocks from the first call that reads, at the final mark, that the nonce can be used no
+ * more, and the walk, read whole, proves absence. Where the reference states no position, the listing reads from block 0
+ * and the read makes no walk (read-status rule 18). Every `failed` answer states as `through` the lower of the walk's
+ * end, the latest block of the call that began the walk (`EvmProof.end`), and the final head of the call that answers; a position whose block the chain holds under another hash proves nothing, and where
  * no act is found the answer is `unreadable`, `position-mismatch`. A position at issue above the reader's `finalized`
  * block is one the reader has not reached: the read makes no search from it, and, unless the lookup of the transaction
  * the reference names finds the act, answers `pending`, `search-incomplete`, with range left.
@@ -1367,11 +1367,12 @@ const PERMIT2_SPEC: ChargeSpec<MppPermit2Ref> = {
  * own. The search is a log listing and proves no absence (read-status rule 25), so where the read would answer
  * `failed`, `before-position` included, it answers `pending`, `absence-unproven`; through a reader with `headers`,
  * `blockReceipts` and `raw`, from the position at issue the reference states (`position`, which `reference` takes from
- * the challenge the payment answers), on a network the profile `eip155-block-walk` lists, the read then walks the
- * blocks, and the walk, read whole, proves absence, but of an invalidation shown to have taken the bit only within its
+ * the challenge the payment answers), on a network the profile `eip155-block-walk` lists, the read walks the blocks from
+ * the first call that reads, at the final mark, that the bit can be set no more, and the walk, read whole, proves
+ * absence, but of an invalidation shown to have taken the bit only within its
  * block. Where the reference states no position, the listing reads from block 0 and the read makes no walk (read-status
- * rule 18). Every `failed` answer states as `through` the walk's end, the latest block of the call that began the walk
- * (`EvmProof.end`); a position whose block the chain holds under another hash proves nothing, and where no act is found
+ * rule 18). Every `failed` answer states as `through` the lower of the walk's end, the latest block of the call that
+ * began the walk (`EvmProof.end`), and the final head of the call that answers; a position whose block the chain holds under another hash proves nothing, and where no act is found
  * the answer is `unreadable`, `position-mismatch`. A position at issue above the reader's `finalized` block is one the
  * reader has not reached: the read makes no search from it, and, unless the lookup of the transaction the reference
  * names finds the act, answers `pending`, `search-incomplete`, with range left, the search position given answered as
