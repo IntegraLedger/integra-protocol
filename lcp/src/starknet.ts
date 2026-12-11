@@ -281,7 +281,7 @@ export interface StarknetRef {
  * reads on past each, and the next call names it again without reading it again. `payment` is the digest of the
  * reference the search is for, its position at issue among what it covers, and `check` the digest of `payment` and of
  * every member here but `check` and `undecoded` (`checkOf`, profile rule 12): a position of another, or one a writer
- * edited, is `unparseable`. `from` never passes the newest `ACCEPTED_ON_L1` block. `below` is true where `to` was above that block
+ * edited in a member the check covers, is `unparseable`. `from` never passes the newest `ACCEPTED_ON_L1` block. `below` is true where `to` was above that block
  * when the listing began, so that a reorganisation can change what its pages hold: such a listing, read to its end with
  * nothing found, begins again at `from`. `held` is true once a call held the position at issue to the ledger by its
  * block's hash, so that no later call reads that block's hash again. `acts` is each transaction a call found to consume
@@ -1228,7 +1228,7 @@ async function headAt(reader: StarknetReader, mark: StarknetMark): Promise<Stark
  * seller issued it, and from nowhere else: the query gives none, and an `after` a caller writes into it is not read
  * (read-status rule 4); a reference whose position is not a block number below 2^64 as a bigint and a `block_hash` felt
  * is `unparseable`, and so is a search position of another reference, or one whose `check` does not hold over its
- * members, as one a writer edited (profile rule 12). The position is held to the ledger by its block's
+ * members but `undecoded`, as one a writer edited (profile rule 12). The position is held to the ledger by its block's
  * hash (`StarknetReader.blockHash`) before the nonce is read, once a search, whose position carries it held: a block
  * the node holds under another hash proves nothing from the position, and the answer is `unreadable`,
  * `position-mismatch`, unless the act is found (read-status rule 19); one it does not hold is `unreadable`,
@@ -1262,8 +1262,8 @@ export async function starknetStatus(
   if (!isQuery(given, MARKS) || (given.search !== undefined && !isCursor(given.search))) return UNPARSEABLE;
   const k = await keysOf(ref, given.act);
   // A search position is this payment's, and as an answer of this read gave it: `payment` is the reference's digest, and
-  // `check` holds over its members, so that one edited in any member, as a `to`, a `held` or an act dropped, is
-  // `unparseable`, with nothing read (profile rule 12).
+  // `check` holds over its members but `undecoded`, so that one edited in any of them, as a `to`, a `held` or an act
+  // dropped, is `unparseable`, with nothing read (profile rule 12).
   if (k === undefined || (given.search !== undefined && (given.search.payment !== k.payment || given.search.check !== checkOf([k.payment], given.search)))) {
     return UNPARSEABLE;
   }
