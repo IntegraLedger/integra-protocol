@@ -1397,6 +1397,25 @@
      }
     },
     "expect": "x402/splits-not-carried"
+   },
+   {
+    "case": "the option with payTo's B written b: 0x and 40 hex digits whose letters mix cases and are not its EIP-55 checksum",
+    "pairing": "x402/exact/eip155/gateway-batched",
+    "payment": "/S/1/payment",
+    "accepted": {
+     "scheme": "exact",
+     "network": "eip155:84532",
+     "amount": "10000",
+     "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+     "payTo": "0x209693bc6afc0C5328bA36FaF03C514EF312287C",
+     "maxTimeoutSeconds": 604900,
+     "extra": {
+      "name": "GatewayWalletBatched",
+      "version": "2",
+      "verifyingContract": "0x0077777d7EBA4688BDeF3E311b846F25870A19B9"
+     }
+    },
+    "expect": "eip155/address-checksum"
    }
   ]
  }

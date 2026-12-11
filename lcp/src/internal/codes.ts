@@ -177,6 +177,7 @@ export const REFUSAL_CODES: ReadonlySet<string> = new Set([
   "discovery/terms-missing",
   "discovery/terms-not-https",
   "discovery/too-large",
+  "eip155/address-checksum",
   "evm/ambiguous",
   "evm/amount-malformed",
   "evm/chain-mismatch",

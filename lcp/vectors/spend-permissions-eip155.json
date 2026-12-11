@@ -581,6 +581,26 @@
         }
       },
       "expect": "spend-permissions/signature-invalid"
+    },
+    {
+      "case": "an account whose letters mix cases and are not its EIP-55 checksum",
+      "json": {
+        "network": "eip155:84532",
+        "manager": "0xf85210b21cc50302f477ba56686d2019dc9b67ad",
+        "permission": {
+          "account": "0xF39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+          "spender": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
+          "token": "0x036cbd53842c5426634e7929541ec2318f3dcf7e",
+          "allowance": "1000000",
+          "period": "86400",
+          "start": "1790000000",
+          "end": "1800000000",
+          "salt": "84342368487090800366523834928142263660104883695016514377462985829716817089965",
+          "extraData": "0x"
+        },
+        "signature": "0xf274f2d2c3dcecb073740345b6b298020a5ae637a9a74597cf67bd638a80f58f6c2c8da0953bf9c9435768fe4e0c0d538280a79a98ae1dfde6060decd8bcba4a1b"
+      },
+      "expect": "eip155/address-checksum"
     }
   ],
   "offerRefusals": [
@@ -691,6 +711,14 @@
       ],
       "value": "0xf85210",
       "expect": "spend-permissions/option-malformed"
+    },
+    {
+      "case": "a manager whose letters mix cases and are not its EIP-55 checksum",
+      "path": [
+        "manager"
+      ],
+      "value": "0xF85210B21cC50302F477BA56686d2019dC9b67Ad",
+      "expect": "eip155/address-checksum"
     }
   ],
   "readRefusals": [
@@ -791,6 +819,11 @@
       "case": "account not an address",
       "account": "0x1234",
       "expect": "spend-permissions/choice-malformed"
+    },
+    {
+      "case": "account in letters that mix cases and are not its EIP-55 checksum",
+      "account": "0xF39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+      "expect": "eip155/address-checksum"
     }
   ],
   "checkReturn": {
@@ -959,6 +992,15 @@
         "case": "a clock that is not an integer",
         "now": 1795000000.5,
         "expect": "spend-permissions/choice-malformed"
+      },
+      {
+        "case": "account in letters that mix cases and are not its EIP-55 checksum",
+        "path": [
+          "permission",
+          "account"
+        ],
+        "value": "0xF39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+        "expect": "eip155/address-checksum"
       }
     ]
   },

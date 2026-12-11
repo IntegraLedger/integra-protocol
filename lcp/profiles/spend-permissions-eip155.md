@@ -6,7 +6,7 @@ H rides in the permission's `salt`, all of H, a member of the EIP-712 hash the a
 
 **The wire**
 
-1. Every integer member is written as a JSON string of decimal digits with no sign and no leading zero (`"0"` alone for zero), as Coinbase's developer platform writes the permission's members in the body of its `createSpendPermission` call (`@coinbase/cdp-sdk` 1.60.0, `src/client/evm/evm.ts:410-414`). An address is `0x` and 40 hex digits in either case, compared by its bytes. `extraData` is `0x` and an even number of hex digits. A network is `eip155:<chain id>`.
+1. Every integer member is written as a JSON string of decimal digits with no sign and no leading zero (`"0"` alone for zero), as Coinbase's developer platform writes the permission's members in the body of its `createSpendPermission` call (`@coinbase/cdp-sdk` 1.60.0, `src/client/evm/evm.ts:410-414`). An address is `0x` and 40 hex digits whose letters are all in lower case, all in upper case, or mixed in the address's EIP-55 checksummed spelling, compared by its bytes; a mixed-case spelling that is not the checksum is the mark of a corrupted or mistyped address, and is refused `eip155/address-checksum`, in place of the code a check gives a value that is not an address. `extraData` is `0x` and an even number of hex digits. A network is `eip155:<chain id>`.
 2. The permission has the nine members of the contract's `SpendPermission` (`:29-48`): `account`, `spender`, `token`, `allowance` (a uint160), `period`, `start` and `end` (each a uint48, seconds), `salt` (a uint256) and `extraData` (bytes). No other member is taken.
 
 **The offer**
@@ -39,7 +39,7 @@ H rides in the permission's `salt`, all of H, a member of the EIP-712 hash the a
 **The resource server's checks, before it submits or serves**
 
 9. In this order, each refusing with its code (rule 13):
-   1. the header decodes as rule 8 states (`spend-permissions/header-malformed`; a `signature` that is not 1 to 8,192 bytes of hex, `spend-permissions/signature-invalid`);
+   1. the header decodes as rule 8 states (`spend-permissions/header-malformed`; an address whose checksum fails, rule 1, `eip155/address-checksum`; a `signature` that is not 1 to 8,192 bytes of hex, `spend-permissions/signature-invalid`);
    2. `network`, `manager` and every member of `permission` but `account` equal the offer's, `salt` among them, so that `salt` is H (`spend-permissions/not-bound`);
    3. the route is one the offer's `accepts` names (`spend-permissions/route-not-accepted`);
    4. `account` is not `spender` (`spend-permissions/account-is-spender`): an approval the payee signs proves no agreement;

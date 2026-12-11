@@ -9,7 +9,7 @@
  */
 import type { AtrHash, Json } from "./core.js";
 import { addressOfWord, bytesOf, hexOf, keccak, sameBytes, wordAt, type Hex } from "./evm-abi.js";
-import { isAddress, normalHash } from "./fields.js";
+import { checksumRefusal, isAddress, normalHash } from "./fields.js";
 import { HEDERA } from "./internal/data/hedera.js";
 import { isLog, isReceipt, namesAsked, type EvmLog, type EvmReceipt } from "./internal/evm.js";
 import { CHANNEL_OPENED_TOPIC, hederaChannelId } from "./internal/hedera-session.js";
@@ -232,12 +232,13 @@ async function stockBound(input: unknown, _given?: { act: Act; h: AtrHash }): Pr
 /**
  * The read keys of an opening (`HederaStockRef`): the network; the payload's `txHash` and `channelId`, each a 32-byte
  * hash, else `mpp/credential-malformed`; the challenge's `methodDetails.escrowContract`; the `recipient` of `option`,
- * the challenge the payment answers, an address, else `mpp/request-malformed`; and the position at issue `option`
- * states in its `opaque`, where it states one (`positionOf`; malformed, `mpp/issue-position-malformed`): a block number of the
- * relay and that block's hash. Another action is `mpp/session-action`. `option` is held to the challenge the credential
- * echoes by its `id` and each member MPP binds the id to (`echoesOption`), its `opaque` among them: one that is not it
- * is `mpp/challenge-not-option`, a position the buyer changed among it, since the payee the read tests and the position
- * it starts from are those of the challenge the payment answers; one that is no challenge is `mpp/challenge-malformed`.
+ * the challenge the payment answers, an address, else `mpp/request-malformed`, or `eip155/address-checksum` where its
+ * checksum fails, as the escrow is refused; and the position at issue `option` states in its `opaque`, where it states
+ * one (`positionOf`; malformed, `mpp/issue-position-malformed`): a block number of the relay and that block's hash.
+ * Another action is `mpp/session-action`. `option` is held to the challenge the credential echoes by its `id` and each
+ * member MPP binds the id to (`echoesOption`), its `opaque` among them: one that is not it is
+ * `mpp/challenge-not-option`, a position the buyer changed among it, since the payee the read tests and the position it
+ * starts from are those of the challenge the payment answers; one that is no challenge is `mpp/challenge-malformed`.
  */
 async function stockReference(
   input: unknown,
@@ -256,13 +257,13 @@ async function stockReference(
   const network = hederaSessionNetworkOf(e.checked.details);
   if (isRefusal(network)) return network;
   const escrow = e.checked.details["escrowContract"];
-  if (!isAddress(escrow)) return refusal("mpp/request-malformed");
+  if (!isAddress(escrow)) return checksumRefusal(escrow) ?? refusal("mpp/request-malformed");
   const transaction = normalHash(e.payload["txHash"]);
   const channel = normalHash(e.payload["channelId"]);
   if (transaction === null || channel === null) return refusal("mpp/credential-malformed");
   const request = isObject(option) && typeof option.request === "string" ? decodeObject(option.request) : undefined;
   const payee = request === undefined ? undefined : request["recipient"];
-  if (!isAddress(payee)) return refusal("mpp/request-malformed");
+  if (!isAddress(payee)) return checksumRefusal(payee) ?? refusal("mpp/request-malformed");
   return {
     network,
     transaction: transaction as Hex,

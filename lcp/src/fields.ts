@@ -1,6 +1,7 @@
 /** Shape checks for JSON objects, EVM and hash values, shared by the entry points. */
 import { keccak_256 } from "@noble/hashes/sha3.js";
 import { canonicalJson, fromRawBytes, MAX_JSON_DEPTH, toRawBytes, type AtrHash } from "./internal/core.js";
+import { refusal, type Refusal } from "./refusal.js";
 
 const ascii = new TextEncoder();
 
@@ -46,13 +47,23 @@ export function isUint256(v: unknown): v is bigint {
  * `chunk-QKR4OFMY.mjs:414`, `:421`; `chunk-3EVS7UJG.mjs:39`, `:46`); its `batch-settlement` and `auth-capture` clients
  * refuse `payTo` and `asset` (`chunk-7DJ4WEQ5.mjs:194-196`; `chunk-BBPWOJXX.mjs:162-163`). Every address lcp takes from
  * a challenge, an option, a payment presented, a reference or a build input is held to it, on every EVM pairing, x402's
- * among them.
+ * among them, and a refusal for a failed checksum has a code of its own (`checksumRefusal`).
  */
 export function isAddress(s: unknown): s is `0x${string}` {
   if (typeof s !== "string" || !ADDRESS.test(s)) return false;
   const digits = s.slice(2);
   if (!/[a-f]/.test(digits) || !/[A-F]/.test(digits)) return true;
   return eip55(digits.toLowerCase()) === digits;
+}
+
+/**
+ * The refusal a failed EIP-55 checksum earns, `eip155/address-checksum`, of a check that holds `values` to `isAddress`
+ * in the order given and stops at the first that fails: where that one is `0x` and 40 hex digits whose letters mix
+ * cases and are not the address's checksum. Undefined where it is malformed some other way, which keeps the check's own
+ * code, or where every value is an address, so that what the check reads after them fails it.
+ */
+export function checksumRefusal(...values: readonly unknown[]): Refusal | undefined {
+  return isHexAddress(values.find((v) => !isAddress(v))) ? refusal("eip155/address-checksum") : undefined;
 }
 
 /**

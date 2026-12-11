@@ -3313,6 +3313,26 @@
      }
     },
     "expect": "x402/option-malformed"
+   },
+   {
+    "case": "the option with payTo's B written b: 0x and 40 hex digits whose letters mix cases and are not its EIP-55 checksum",
+    "pairing": "x402/batch-settlement/eip155",
+    "payment": "/buyer/rows/3/input/presented",
+    "accepted": {
+     "scheme": "batch-settlement",
+     "network": "eip155:84532",
+     "amount": "1000",
+     "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+     "payTo": "0x209693bc6afc0C5328bA36FaF03C514EF312287C",
+     "maxTimeoutSeconds": 3600,
+     "extra": {
+      "receiverAuthorizer": "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
+      "withdrawDelay": 900,
+      "name": "USDC",
+      "version": "2"
+     }
+    },
+    "expect": "eip155/address-checksum"
    }
   ]
  }

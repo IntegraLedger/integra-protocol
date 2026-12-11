@@ -85,7 +85,7 @@ describe("mpp-x402-mapping.json", () => {
       expect(await recoverTypedDataAddress({ ...td, signature })).toBe(row.credential.payload.from);
     });
   }
-  for (const row of rowsOf(V.refusals, "mpp-x402-mapping.json refusals", { exact: 18 })) {
+  for (const row of rowsOf(V.refusals, "mpp-x402-mapping.json refusals", { exact: 19 })) {
     it(`refuses ${row.case}`, () => {
       expect(toX402(row.credential, row.token, row.issued)).toEqual(row.expect);
     });

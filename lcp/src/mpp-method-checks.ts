@@ -3,7 +3,7 @@
  * and which name the pairing a challenge offers. `usdc` names its pairing by `methodDetails.type`.
  */
 import { canonicalJson, type Json } from "./core.js";
-import { isAddress } from "./fields.js";
+import { checksumRefusal, isAddress } from "./fields.js";
 import { isCanonicalPrincipal } from "./internal/c32.js";
 import type { MppChallenge, MppPairingId } from "./mpp-challenge.js";
 import { NATIVE_USDC } from "./internal/data/native-usdc.js";
@@ -95,7 +95,8 @@ export function isJcsRequest(requestParam: string, parsed: unknown): boolean {
 
 /**
  * `charge` on `usdc`: the active profile, `amount` a positive integer string, `recipient` a string, and what each
- * profile's build reads: EVM `chainId` and addresses, with `decimals` 6 (else `mpp/request-malformed`) and
+ * profile's build reads: EVM `chainId` and addresses, with `decimals` 6 (else `mpp/request-malformed`, or
+ * `eip155/address-checksum` for an address whose checksum fails) and
  * `credentialTypes` absent or `["authorization"]`, the Gateway profile's absent or `["transfer"]` (else
  * `mpp/credential-types`), as v00 of the draft requires (draft-usdc-charge-00 at tempoxyz/mpp-specs 1f0574a, lines
  * 297-298 and 414), and an EVM `currency` that is the native USDC Circle publishes for its `chainId` (`NATIVE_USDC`;
@@ -115,8 +116,9 @@ export function usdcChargePairings(r: Obj, d: Obj, c: MppChallenge): readonly Mp
   }
   switch (profile.type) {
     case "evm": {
-      if (!isPositiveInt(p["chainId"]) || !isAddress(r["currency"]) || !isAddress(r["recipient"])) {
-        return refusal("mpp/request-malformed");
+      if (!isPositiveInt(p["chainId"])) return refusal("mpp/request-malformed");
+      if (!isAddress(r["currency"]) || !isAddress(r["recipient"])) {
+        return checksumRefusal(r["currency"], r["recipient"]) ?? refusal("mpp/request-malformed");
       }
       if (p["decimals"] !== 6) return refusal("mpp/request-malformed");
       if (!onlyType(p["credentialTypes"], "authorization")) return refusal("mpp/credential-types");

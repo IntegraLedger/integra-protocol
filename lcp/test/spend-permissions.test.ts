@@ -138,7 +138,7 @@ describe("spend-permissions-eip155.json: the offer", () => {
     expect(pairing.read(refused as never)).toEqual({ h: F.H, link: F.L, offer: F.offer, error: "spend-permissions/ended" });
   });
 
-  for (const r of rowsOf<{ case: string; path: string[]; value: unknown; expect: string }>(V.offerRefusals, "offerRefusals", { exact: 12 })) {
+  for (const r of rowsOf<{ case: string; path: string[]; value: unknown; expect: string }>(V.offerRefusals, "offerRefusals", { exact: 13 })) {
     it(`the manager's refusals and the offer's form: ${r.case}`, () => {
       expect(codeOf(pairing.read(changed(F.body, ["spendPermission", ...r.path], r.value) as never))).toBe(r.expect);
       if (r.path[0] === "permission" || r.path[0] === "accepts" || r.path[0] === "extra" || r.path[0] === "manager") {
@@ -174,7 +174,7 @@ describe("spend-permissions-eip155.json: the account's act", () => {
     expect(hashTypedData(u.typedData as never)).toBe(V.build.expect.hash);
   });
 
-  for (const r of rowsOf<{ case: string; h?: string; account?: string; expect: string }>(V.buildRefusals, "buildRefusals", { exact: 3 })) {
+  for (const r of rowsOf<{ case: string; h?: string; account?: string; expect: string }>(V.buildRefusals, "buildRefusals", { exact: 4 })) {
     it(`build: ${r.case}`, async () => {
       const choice = { ...V.build.choice, ...(r.account === undefined ? {} : { account: r.account }) };
       expect(codeOf(await pairing.build(choice, (r.h ?? F.H) as never))).toBe(r.expect);
@@ -191,7 +191,7 @@ describe("spend-permissions-eip155.json: the return", () => {
     });
   }
 
-  for (const r of rowsOf<{ case: string; value?: string; bytesHex?: string; json?: unknown; expect: string }>(V.headerRefusals, "headerRefusals", { exact: 21 })) {
+  for (const r of rowsOf<{ case: string; value?: string; bytesHex?: string; json?: unknown; expect: string }>(V.headerRefusals, "headerRefusals", { exact: 22 })) {
     it(`the header: ${r.case}`, async () => {
       const value =
         r.value ??
@@ -217,7 +217,7 @@ describe("spend-permissions-eip155.json: the return", () => {
     expect(checkReturn(V.header.signature.return, F.offer, V.checkReturn.passAtLastSecond.now)).toEqual(V.checkReturn.passAtLastSecond.expect);
   });
 
-  for (const r of rowsOf<{ case: string; path?: string[]; value?: unknown; now?: number; offerAccepts?: string[]; expect: string }>(V.checkReturn.refusals, "checkReturn refusals", { exact: 16 })) {
+  for (const r of rowsOf<{ case: string; path?: string[]; value?: unknown; now?: number; offerAccepts?: string[]; expect: string }>(V.checkReturn.refusals, "checkReturn refusals", { exact: 17 })) {
     it(`checkReturn: ${r.case}`, () => {
       const presented = r.path === undefined ? V.header.signature.return : changed(V.header.signature.return, r.path, r.value);
       const offer = r.offerAccepts === undefined ? F.offer : { ...F.offer, accepts: r.offerAccepts };

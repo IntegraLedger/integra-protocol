@@ -196,13 +196,17 @@ export function carriesRefusedMember(doc: unknown): boolean {
 
 /**
  * The filter for the options `pairs` accepts: those that `payable` also accepts (every one, without it) are served,
- * and the rest are refused `x402/option-malformed`.
+ * and the rest are refused with the refusal `payable` gives, `x402/option-malformed` where it gives `false`.
  */
 export function filterOf(
   pairs: (option: PaymentRequirements) => boolean,
-  payable?: (option: PaymentRequirements) => boolean,
+  payable: (option: PaymentRequirements) => boolean | Refusal = () => true,
 ): OptionFilter {
-  return (o) => (!pairs(o) ? undefined : payable === undefined || payable(o) ? true : refusal("x402/option-malformed"));
+  return (o) => {
+    if (!pairs(o)) return undefined;
+    const pays = payable(o);
+    return pays === false ? refusal("x402/option-malformed") : pays;
+  };
 }
 
 /**

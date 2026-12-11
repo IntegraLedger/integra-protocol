@@ -21,7 +21,7 @@ import {
   type AtrHash,
   type Json,
 } from "./core.js";
-import { chainIdOf, deepFreeze, isAddress, jsonBytes, normalHash, sameJson } from "./fields.js";
+import { chainIdOf, checksumRefusal, deepFreeze, isAddress, jsonBytes, normalHash, sameJson } from "./fields.js";
 import type { LcpPattern } from "./index.js";
 import { AGREEMENT_URL, agreementIn, agreementUrlFault } from "./internal/agreement.js";
 import { broadcasterOf, broadcastsWithin, type Broadcaster } from "./internal/broadcaster.js";
@@ -480,7 +480,8 @@ const AUTHORIZATION_MEMBERS = ["from", "to", "value", "validAfter", "validBefore
 /**
  * AP2's x402 credential, as its reference credential provider writes it: a payment mandate chain of at most 1 MiB, a
  * payment nonce, and an EIP-3009 authorization of exactly six members, two addresses, three decimal integers and a
- * 32-byte nonce, with a hex signature.
+ * 32-byte nonce, with a hex signature; else `ap2/payment-malformed`, or `eip155/address-checksum` where what fails is
+ * an address's checksum.
  */
 function bundleOf(b: unknown): X402Bundle | Refusal {
   if (!isJsonObject(b)) return refusal("ap2/payment-malformed");
@@ -498,7 +499,9 @@ function bundleOf(b: unknown): X402Bundle | Refusal {
   if (!isJsonObject(a) || Object.keys(a).length !== AUTHORIZATION_MEMBERS.length) return refusal("ap2/payment-malformed");
   for (const k of AUTHORIZATION_MEMBERS) if (typeof a[k] !== "string") return refusal("ap2/payment-malformed");
   const auth = a as unknown as X402Authorization;
-  if (!isAddress(auth.from) || !isAddress(auth.to) || !NONCE.test(auth.nonce)) return refusal("ap2/payment-malformed");
+  if (!isAddress(auth.from) || !isAddress(auth.to) || !NONCE.test(auth.nonce)) {
+    return checksumRefusal(auth.from, auth.to) ?? refusal("ap2/payment-malformed");
+  }
   if (!UINT.test(auth.value) || !UINT.test(auth.validAfter) || !UINT.test(auth.validBefore)) {
     return refusal("ap2/payment-malformed");
   }
@@ -629,13 +632,17 @@ export function withPosition(method: X402Method, position: IssuePosition): X402M
 }
 
 /**
- * AP2's x402 method with its token: `type` `x402`, a 20-byte `address`, a `network` that is an `eip155` CAIP-2 id or an
- * x402 v1 EVM name, and a 20-byte `asset`.
+ * What keeps a value from being AP2's x402 method with its token, `type` `x402`, a 20-byte `address`, a `network` that
+ * is an `eip155` CAIP-2 id or an x402 v1 EVM name, and a 20-byte `asset`: `ap2/option-malformed`, or
+ * `eip155/address-checksum` where the first of these to fail is an address's checksum.
  */
-function isX402Method(o: unknown): o is X402Method {
-  if (!isJsonObject(o)) return false;
+function methodFault(o: unknown): Refusal | undefined {
+  if (!isJsonObject(o)) return refusal("ap2/option-malformed");
   const { type, address, network, asset } = o;
-  return type === "x402" && isAddress(address) && x402MethodNetwork(network) !== undefined && isAddress(asset);
+  if (type !== "x402") return refusal("ap2/option-malformed");
+  if (!isAddress(address)) return checksumRefusal(address) ?? refusal("ap2/option-malformed");
+  if (x402MethodNetwork(network) === undefined) return refusal("ap2/option-malformed");
+  return isAddress(asset) ? undefined : (checksumRefusal(asset) ?? refusal("ap2/option-malformed"));
 }
 
 /**
@@ -652,7 +659,8 @@ async function referenceX402(presented: unknown, option: X402Method): Promise<X4
   if (!isJsonObject(presented)) return refusal("ap2/mandate-malformed");
   const b = bundleOf(presented["payment"]);
   if (isRefusal(b)) return b;
-  if (!isX402Method(option)) return refusal("ap2/option-malformed");
+  const fault = methodFault(option);
+  if (fault !== undefined) return fault;
   const position = positionOf(option);
   if (isRefusal(position)) return position;
   const a = b.eip_3009_payload.authorization;

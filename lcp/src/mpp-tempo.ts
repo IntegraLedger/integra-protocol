@@ -25,6 +25,7 @@ import {
   pushedField,
   read,
   requestAddress,
+  sourceChecksum,
   tie,
   unplacedChallenge,
   type Echoed,
@@ -271,11 +272,15 @@ function echoedSplit(presented: unknown, pairing: SplitId): ReturnType<typeof ec
   return echoedFor(presented, pairing, pairing === PUSH);
 }
 
-/** A `source` the credential carries names `sender`; one that names another account is `tempo/source-not-sender`. */
+/**
+ * A `source` the credential carries names `sender`; one that names another account is `tempo/source-not-sender`, and
+ * one whose account's checksum fails `eip155/address-checksum`.
+ */
 function sourceNames(presented: MppCredential, sender: Hex): Refusal | undefined {
   if (presented.source === undefined) return undefined;
   const named = didPkhAddress(presented.source);
-  return named !== undefined && sameBytes(named, sender) ? undefined : refusal("tempo/source-not-sender");
+  if (named === undefined) return sourceChecksum(presented.source) ?? refusal("tempo/source-not-sender");
+  return sameBytes(named, sender) ? undefined : refusal("tempo/source-not-sender");
 }
 
 /** The pull credential read: H, the echoed challenge and the signed transaction it carries. */

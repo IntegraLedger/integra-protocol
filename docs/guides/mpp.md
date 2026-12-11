@@ -321,7 +321,7 @@ challenge's `expires` less `issued`. Any other credential is `mpp/no-x402-twin`;
 
 | Code | Status | Problem type |
 |---|---|---|
-| `mpp/credential-malformed`, `mpp/request-malformed`, `mpp/opaque-malformed` | 402 | `malformed-credential` |
+| `mpp/credential-malformed`, `mpp/request-malformed`, `mpp/opaque-malformed`, `eip155/address-checksum` | 402 | `malformed-credential` |
 | `mpp/id-not-ours` | 402 | `invalid-challenge` |
 | A read to repeat, a code `readToRepeat` answers true for: each rail's `<rail>/not-found` and `<rail>/unreadable` (such as `tempo/not-found` and `svm/unreadable`), `casper/not-executed`, `ccd/not-finalized`, `xrpl/not-validated`, `evm/not-final`, `polkadot/not-final`, `stacks/not-final`, `starknet/not-final`, `svm/not-final` and `tempo/not-final` | 500 | `internal-payment-error` |
 | A call that cannot read the payment: `tempo/wrong-reader`, `svm/wrong-reader`, `xrpl/wrong-reader`, `hedera/wrong-reader`, `tempo/read-first`, `svm/read-first`, `xrpl/read-first`, `hedera/read-first` | 500 | `internal-payment-error` |

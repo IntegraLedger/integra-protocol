@@ -11,7 +11,7 @@
  */
 import { digestJson, hashEquals, isHttpsLink, isOtherSchemeLink, toLegalContext, type AtrHash } from "./core.js";
 import { hexOf, type Hex } from "./evm-abi.js";
-import { chainIdOf, isAddress, isObject, jsonBytes, normalHash } from "./fields.js";
+import { chainIdOf, checksumRefusal, isAddress, isObject, jsonBytes, normalHash } from "./fields.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
 import { MAX_HEADER_BYTES, MAX_LINK_LENGTH } from "./internal/bounds.js";
 import { broadcasterOf } from "./internal/broadcaster.js";
@@ -28,6 +28,7 @@ import {
   hashOf,
   managerRefuses,
   permissionCall,
+  permissionChecksum,
   permissionOf,
   returnOf,
   saltHash,
@@ -74,7 +75,8 @@ export type SpendPermissionError =
   | "spend-permissions/ended"
   | "spend-permissions/header-malformed"
   | "spend-permissions/route-not-accepted"
-  | "spend-permissions/account-is-spender";
+  | "spend-permissions/account-is-spender"
+  | "eip155/address-checksum";
 
 const ERRORS: readonly string[] = [
   "spend-permissions/not-bound",
@@ -85,6 +87,7 @@ const ERRORS: readonly string[] = [
   "spend-permissions/header-malformed",
   "spend-permissions/route-not-accepted",
   "spend-permissions/account-is-spender",
+  "eip155/address-checksum",
 ];
 
 /** The offer the `402` body's `spendPermission` member holds. */
@@ -230,9 +233,10 @@ function offerOf(v: unknown): OfferRead | Refusal {
   const chainId = chainIdOf(v["network"]);
   const permission = permissionOf(v["permission"], false);
   const accepts = routesOf(v["accepts"]);
-  if (chainId === undefined || !isAddress(v["manager"]) || permission === undefined || accepts === undefined) {
-    return refusal("spend-permissions/option-malformed");
-  }
+  if (chainId === undefined) return refusal("spend-permissions/option-malformed");
+  if (!isAddress(v["manager"])) return checksumRefusal(v["manager"]) ?? refusal("spend-permissions/option-malformed");
+  if (permission === undefined) return permissionChecksum(v["permission"], false) ?? refusal("spend-permissions/option-malformed");
+  if (accepts === undefined) return refusal("spend-permissions/option-malformed");
   if (managerRefuses(permission)) return refusal("spend-permissions/option-malformed");
   const position = statedPosition(v);
   if (isRefusal(position)) return position;
@@ -261,7 +265,10 @@ function wireOffer(o: OfferRead): SpendPermissionOffer {
   };
 }
 
-/** A return, or the refusal its shape earns: `signature-invalid` where only its signature is malformed. */
+/**
+ * A return, or the refusal its shape earns: `eip155/address-checksum` where what is malformed is an address's checksum,
+ * and `signature-invalid` where only its signature is malformed.
+ */
 function readReturn(presented: unknown): ReturnRead | Refusal {
   if (isObject(presented) && carriesRefused(presented)) return refusal("spend-permissions/header-malformed");
   const r = returnOf(presented);
@@ -298,7 +305,8 @@ function answers(r: ReturnRead, o: OfferRead): boolean {
 /**
  * The `Spend-Permission` header's value: base64url without padding of the UTF-8 of `JSON.stringify` of the return,
  * which must be a return the profile's rule 8 takes, of at most `MAX_HEADER_BYTES` bytes; else
- * `spend-permissions/header-malformed`, or `spend-permissions/signature-invalid` for a malformed signature.
+ * `spend-permissions/header-malformed`, `eip155/address-checksum` for an address whose checksum fails, or
+ * `spend-permissions/signature-invalid` for a malformed signature.
  */
 export function encodeSpendPermissionHeader(value: SpendPermissionReturn): string | Refusal {
   const r = readReturn(value);
@@ -310,8 +318,9 @@ export function encodeSpendPermissionHeader(value: SpendPermissionReturn): strin
 /**
  * The return a `Spend-Permission` header's value carries: base64url without padding in its canonical form (RFC 4648
  * §5), of at most `MAX_HEADER_BYTES` bytes, that are well-formed UTF-8 of one JSON object and nothing after it, at most
- * 64 levels deep, holding the members rule 8 names and no other; else `spend-permissions/header-malformed`, or
- * `spend-permissions/signature-invalid` where only its signature is malformed. Addresses and hex come back lowercase.
+ * 64 levels deep, holding the members rule 8 names and no other; else `spend-permissions/header-malformed`,
+ * `eip155/address-checksum` for an address whose checksum fails, or `spend-permissions/signature-invalid` where only
+ * its signature is malformed. Addresses and hex come back lowercase.
  */
 export function decodeSpendPermissionHeader(header: unknown): SpendPermissionReturn | Refusal {
   const bytes = base64UrlBytes(header, MAX_HEADER_BYTES);
@@ -330,12 +339,13 @@ export function decodeSpendPermissionHeader(header: unknown): SpendPermissionRet
 
 /**
  * The resource server's checks of a return before it submits or serves, in the profile's order (rule 9): the return
- * as rule 8 takes it (`header-malformed`, `signature-invalid`); `network`, `manager` and every offered member of the
- * permission equal to the offer's, `salt` being H (`not-bound`); a route the offer accepts (`route-not-accepted`);
- * `account` not `spender` (`account-is-spender`); and `end` later than `now`, the caller's clock in Unix seconds
- * (`ended`). The offer is the `spendPermission` the resource server issued (`offer-malformed`, or as `read` refuses its
- * legal context, where it is not one); a `now` that is not a non-negative safe integer is `choice-malformed`. Whether
- * `salt` is an H the resource server issued for this request and has not seen used is its own record's.
+ * as rule 8 takes it (`header-malformed`, `eip155/address-checksum`, `signature-invalid`); `network`, `manager` and
+ * every offered member of the permission equal to the offer's, `salt` being H (`not-bound`); a route the offer accepts
+ * (`route-not-accepted`); `account` not `spender` (`account-is-spender`); and `end` later than `now`, the caller's
+ * clock in Unix seconds (`ended`). The offer is the `spendPermission` the resource server issued (`offer-malformed`, or
+ * as `read` refuses its legal context, where it is not one); a `now` that is not a non-negative safe integer is
+ * `choice-malformed`. Whether `salt` is an H the resource server issued for this request and has not seen used is its
+ * own record's.
  */
 export function checkReturn(presented: unknown, offer: SpendPermissionOffer, now: number): SpendPermissionReturn | Refusal {
   const o = offerOf(offer);
@@ -389,12 +399,15 @@ export async function approvedIn(
 /**
  * The permission's hash as the SpendPermissionManager's `getHash` computes it: the EIP-712 digest of the whole
  * permission in the manager's domain on the network, the digest the account signs and the approval event's topic.
- * `spend-permissions/header-malformed` where the permission, the network or the manager is not in the wire form.
+ * `spend-permissions/header-malformed` where the permission, the network or the manager is not in the wire form, or
+ * `eip155/address-checksum` where the first of them that is not is an address whose checksum fails.
  */
 export function permissionHash(permission: SpendPermission, network: Eip155, manager: Hex): Hex | Refusal {
   const p = permissionOf(permission, true);
   const chainId = chainIdOf(network);
-  if (p === undefined || chainId === undefined || !isAddress(manager)) return refusal("spend-permissions/header-malformed");
+  if (p === undefined) return permissionChecksum(permission, true) ?? refusal("spend-permissions/header-malformed");
+  if (chainId === undefined) return refusal("spend-permissions/header-malformed");
+  if (!isAddress(manager)) return checksumRefusal(manager) ?? refusal("spend-permissions/header-malformed");
   return hashOf(p, chainId, manager.toLowerCase() as Hex);
 }
 
@@ -422,27 +435,35 @@ export function tie(offer: SpendPermissionOffer): ["spendPermission", SpendPermi
   return ["spendPermission", offer];
 }
 
-/** The members of an offer, or of a return, that the resource server fixes at issue; undefined for any other value. */
-function fixedAtIssue(v: unknown): { network: Eip155; manager: Hex; permission: Permission } | undefined {
-  if (!isObject(v) || carriesRefused(v)) return undefined;
+/**
+ * The members of an offer, or of a return, that the resource server fixes at issue; refused for any other value,
+ * `eip155/address-checksum` where what keeps it from being one is an address's checksum, else `option-malformed`.
+ */
+function fixedAtIssue(v: unknown): { network: Eip155; manager: Hex; permission: Permission } | Refusal {
+  const malformed = refusal("spend-permissions/option-malformed");
+  if (!isObject(v) || carriesRefused(v)) return malformed;
   const keys = Object.keys(v);
   if (keys.includes("signature") || keys.includes("transaction")) {
     const r = returnOf(v);
-    return r === undefined || r === "signature" ? undefined : r;
+    return r === undefined || r === "signature" ? malformed : r;
   }
   if (keys.includes("legalContext")) {
     const o = offerOf(v);
-    return isRefusal(o) ? undefined : o;
+    return isRefusal(o) && o.code !== "eip155/address-checksum" ? malformed : o;
   }
   const given = v["permission"];
   const stated = keys.includes(LEGAL_CONTEXT_POSITION) ? 5 : 4;
   if (keys.length !== stated || !["network", "manager", "permission", "accepts"].every((k) => keys.includes(k)) || !isObject(given)) {
-    return undefined;
+    return malformed;
   }
-  if (stated === 5 && isRefusal(statedPosition(v))) return undefined;
-  const permission = permissionOf("salt" in given ? given : { ...given, salt: "0" }, false);
-  if (chainIdOf(v["network"]) === undefined || !isAddress(v["manager"]) || routesOf(v["accepts"]) === undefined) return undefined;
-  if (permission === undefined || managerRefuses(permission)) return undefined;
+  if (stated === 5 && isRefusal(statedPosition(v))) return malformed;
+  const whole = "salt" in given ? given : { ...given, salt: "0" };
+  if (chainIdOf(v["network"]) === undefined) return malformed;
+  if (!isAddress(v["manager"])) return checksumRefusal(v["manager"]) ?? malformed;
+  if (routesOf(v["accepts"]) === undefined) return malformed;
+  const permission = permissionOf(whole, false);
+  if (permission === undefined) return permissionChecksum(whole, false) ?? malformed;
+  if (managerRefuses(permission)) return malformed;
   return { network: v["network"] as Eip155, manager: (v["manager"] as string).toLowerCase() as Hex, permission };
 }
 
@@ -455,8 +476,8 @@ function fixedAtIssue(v: unknown): { network: Eip155; manager: Hex; permission: 
  * the account's, and `accepts` and the position at issue, which a return does not carry, so the offer as issued, as
  * placed and as returned has one digest, and an offer that differs in a member it covers has another. The position at
  * issue is bound to H as `salt` is: the offer the ATR's binding slot holds states it (`unplaced`). An offer whose
- * position at issue is malformed is `spend-permissions/issue-position-malformed`; any other value is
- * `spend-permissions/option-malformed`.
+ * position at issue is malformed is `spend-permissions/issue-position-malformed`; one with an address whose checksum
+ * fails is `eip155/address-checksum`; any other value is `spend-permissions/option-malformed`.
  */
 export async function issuedDigest(
   given: SpendPermissionOfferInput | SpendPermissionOffer | SpendPermissionReturn,
@@ -464,7 +485,7 @@ export async function issuedDigest(
   const stated = isObject(given) && !carriesRefused(given) ? statedPosition(given) : undefined;
   if (isRefusal(stated)) return stated;
   const f = fixedAtIssue(given);
-  if (f === undefined) return refusal("spend-permissions/option-malformed");
+  if (isRefusal(f)) return f;
   const { account: _account, ...offered } = f.permission;
   const { salt: _salt, ...permission } = wirePermission(offered);
   return digestJson({ network: f.network, manager: f.manager, permission });
@@ -474,7 +495,8 @@ export async function issuedDigest(
  * The `402` body: the offer with `salt` = H and `legalContext` placed, its position at issue as it states it where it
  * states one, and, where given, `error`, one of the codes a refused return is answered with. `salt` absent from the
  * offer is written; one present must already be H (`not-bound`). An offer the manager refuses, or not of the profile's
- * form, `account` among its members, is `offer-malformed`; one whose position at issue is malformed `issue-position-malformed`;
+ * form, `account` among its members, is `offer-malformed`; one with an address whose checksum fails
+ * `eip155/address-checksum`; one whose position at issue is malformed `issue-position-malformed`;
  * a link that is not `https` is `link-not-https`; an invalid H or a link over 2048 characters is
  * `legal-context-malformed`.
  */
@@ -525,9 +547,10 @@ function read(doc: SpendPermissionBody): { h: AtrHash; link: string; offer: Spen
 
 /**
  * What the account signs or calls, with H in `salt`: the offer must carry `salt` = H and `legalContext.value` = H, H
- * being the hash the client computed of the ATR it fetched (`not-bound`); `account` an address (`choice-malformed`)
- * that is not `spender` (`account-is-spender`). It gives the whole permission, its hash, the EIP-712 typed data of
- * rule 6 and the `approve` call of rule 7. The act changes nothing: the pairing's one act is the agreement.
+ * being the hash the client computed of the ATR it fetched (`not-bound`); `account` an address (`choice-malformed`, or
+ * `eip155/address-checksum` where its checksum fails) that is not `spender` (`account-is-spender`). It gives the whole
+ * permission, its hash, the EIP-712 typed data of rule 6 and the `approve` call of rule 7. The act changes nothing: the
+ * pairing's one act is the agreement.
  */
 async function build(choice: SpendPermissionChoice, h: AtrHash): Promise<SpendPermissionUnsigned | Refusal> {
   if (!isObject(choice)) return refusal("spend-permissions/choice-malformed");
@@ -535,7 +558,7 @@ async function build(choice: SpendPermissionChoice, h: AtrHash): Promise<SpendPe
   if (isRefusal(o)) return o;
   const nh = normalHash(h);
   if (nh === null || !hashEquals(o.h, nh) || !hashEquals(saltHash(o.permission), nh)) return refusal("spend-permissions/not-bound");
-  if (!isAddress(choice.account)) return refusal("spend-permissions/choice-malformed");
+  if (!isAddress(choice.account)) return checksumRefusal(choice.account) ?? refusal("spend-permissions/choice-malformed");
   const account = choice.account.toLowerCase() as Hex;
   if (account === o.permission.spender) return refusal("spend-permissions/account-is-spender");
   const p: WholePermission = { ...o.permission, account };
