@@ -100,10 +100,10 @@ export function polkadotModules(rail: PolkadotRail, log: OperatorLog): Module[] 
           // The extrinsic can land no later than its era's last block, which is at or below the head the chain
           // validated it at before its submission plus its period. The runtime's BlockHashCount can only end it
           // sooner, so the period alone never keeps the instrument too briefly. Keeping it longer than the era's life
-          // keeps only a final row longer: lcp's read answers this pairing final only where its signer's nonce is
-          // spent, `settled`, or `failed`, `before-position`, so no extrinsic at that nonce can land after it, and
-          // a payment the record refuses under a final row is one the chain refuses too (its nonce `Stale`). The
-          // longest era, 65,536 blocks, is about nine days at SLOW_BLOCK_MS.
+          // keeps only a final row longer: lcp's read answers this pairing final only as `settled`, its search proving
+          // no absence so that it answers no `failed`, where its signer's nonce is spent, so no extrinsic at that nonce
+          // can land after it, and a payment the record refuses under a final row is one the chain refuses too (its
+          // nonce `Stale`). The longest era, 65,536 blocks, is about nine days at SLOW_BLOCK_MS.
           const blocks = k.era.period;
           return {
             pairing: exactPolkadotRemark.id,

@@ -194,8 +194,7 @@ export interface TronReader {
   blocks(start: bigint, end: bigint, level: TronLevel): Promise<{ head: bigint | null; blocks: readonly TronBlock[] }>;
   /**
    * `getblockbynum` at the level: the block, or null for the node's `{}`, java-tron's answer for a block it does not hold
-   * at that level, which the read takes as that, whatever the node's latest block. The read takes by it the block at the
-   * position at issue, whose `blockID` holds that position to the chain.
+   * at that level, which the read takes as that, whatever the node's latest block.
    */
   block(num: bigint, level: TronLevel): Promise<{ block: TronBlock | null }>;
 }
@@ -676,10 +675,9 @@ const markOf = (level: TronLevel): TronMark => (level === "solid" ? "solidified"
  * lookups and the search for H alone: a lookup by id is no read of the id's state, a node that does not hold the
  * transaction answering it as one that never landed, and the search proves no absence, so the read never answers
  * `instrument-live`: before the lapse, two slots past `expiration`, it answers `pending`, `absence-unproven` where the
- * search was read whole, and `search-incomplete` where it was not. At every call that searches, the read takes the
- * block at the position at issue the reference states, at the solidified level: one whose `blockID` is not the one the
- * reference states proves nothing from the position, the read still looks for the act, by the lookups and the search,
- * and unless it finds it answers `unreadable`, `position-mismatch`, whatever failed beside it. A
+ * search was read whole, and `search-incomplete` where it was not. The read holds the position at issue to the chain by
+ * no hash, the search proving nothing from it: a search that begins there reads the block at it, at the solidified
+ * level, to link the next one to, and one resumed from a search position reads no block before it. A
  * lookup that finds nothing and names its node's latest block below the solidified head's time is a node shown behind,
  * and `{}` for the block at the position at issue is a block the node does not hold, whatever its latest block: either
  * ends the read where the call begins, `history-gap`, keeping what the lookups found. A lookup that names no time shows
@@ -835,7 +833,7 @@ async function readTron(ref: TronRef, reader: TronReader, query: TronQuery): Pro
   // the read has no start for a search, whether or not the caller gives a search position: it makes the search that
   // position resumes, or with none makes no search, the lookups by id being its read, read whole; and the absence of
   // an act it would otherwise state is unproven.
-  let start: Facts<bigint, TronMark, TronCursor>["start"] =
+  const start: Facts<bigint, TronMark, TronCursor>["start"] =
     after === undefined ? "none" : !(solidRead instanceof Stop) && after > solid.number ? "above-head" : undefined;
 
   const seen: Seen<bigint, TronMark>[] = [];
@@ -902,23 +900,19 @@ async function readTron(ref: TronRef, reader: TronReader, query: TronQuery): Pro
   if (searches && solidRead instanceof Stop) ended = solidRead.reason;
   else if (searches) {
     let from = resume;
-    if (after !== undefined) {
-      // The block at the position at issue, read at every call that searches, one resumed from a search position among
-      // them, and after a lookup that failed: it shows the history the search reads, and its `blockID` holds the
-      // position to the chain (the profile `read-status`, rules 4 and 18). A read of it that fails, and the node's `{}`,
-      // a block it does not hold, whatever its latest block, end the search where the call began, keeping what the
-      // lookups found (rule 19). One of another `blockID` than the position states proves nothing from it, and the read
-      // still looks for the act: the search runs, from the block the node holds there.
+    if (from === undefined && after !== undefined && ended === undefined) {
+      // A search that begins at the position at issue links the block after it to the block there, which it reads first.
+      // A read of it that fails, and the node's `{}`, a block it does not hold, whatever its latest block, end the
+      // search where the call began, keeping what the lookups found (the profile `read-status`, rule 19). One resumed
+      // from a search position links to the block that position names, and reads no block before it, so that a node
+      // that no longer holds the position's block fails no search that has moved past it.
       const at = await blockAt(reader, after, "solid").catch((e: unknown) => {
         if (e instanceof Stop) return e;
         throw e;
       });
-      if (at instanceof Stop) ended ??= at.reason;
-      else if (at === "gap") ended ??= "history-gap";
-      else {
-        if (bare(at.blockId) !== ref.position!.hash) start = "mismatch";
-        from ??= { number: after, blockId: at.blockId };
-      }
+      if (at instanceof Stop) ended = at.reason;
+      else if (at === "gap") ended = "history-gap";
+      else from = { number: after, blockId: at.blockId };
     }
     if (ended === undefined && from !== undefined) {
       const r = await searchH(reader, p, ref, payTo, others, solid, from, found !== undefined);
@@ -942,7 +936,7 @@ async function readTron(ref: TronRef, reader: TronReader, query: TronQuery): Pro
     seen,
     ...(value === undefined ? {} : { value }),
     search,
-    // The search from a position at issue reads that block before it, or ends there: the history it reads is shown.
+    // The search from a position at issue begins at that block, or ends there: the history it reads is shown.
     history: after !== undefined,
     ...(through === undefined ? {} : { through }),
     ...(start === undefined ? {} : { start }),

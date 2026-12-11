@@ -35,9 +35,8 @@ export const POLKADOT = /* @__PURE__ */ freeze({
         "would state is `pending`, `absence-unproven`.",
       history:
         "every block from the position the option states, as issued, to the latest head; a block of the range at or " +
-        "below finalized that the endpoint does not hold is `unreadable`, `history-gap`; and the hash of the block at the " +
-        "position, read at every call: one other than the option states is `unreadable`, `position-mismatch`, unless an " +
-        "act asked about is found",
+        "below finalized that the endpoint does not hold is `unreadable`, `history-gap`; nothing the read answers rests on the block at " +
+        "the position, and its hash is not asked",
       contracts: [],
       lapse:
         "the account nonce, read at finalized past the era's end, not past the signed one, with the search for H finding " +

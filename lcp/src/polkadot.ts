@@ -108,8 +108,7 @@ export interface PolkadotReader {
   /**
    * The hash of the block the endpoint holds at `height` (`chain_getBlockHash`), `0x` and 64 hex digits; null where it
    * holds none. The read resolves each height it reads once, and reads that block's extrinsics, runtime and records by
-   * the hash, so that a reorganisation between two reads cannot pair one block's items with another's runtime; and it
-   * holds the position at issue to the chain by the hash at that height.
+   * the hash, so that a reorganisation between two reads cannot pair one block's items with another's runtime.
    */
   blockHash(height: bigint): Promise<Hex | null>;
   /** `GET /blocks/head/header` → number: the most recently finalized height. */
@@ -1009,12 +1008,8 @@ class Stop {
  * reference's nonce, so none is answered as the transaction that consumed it, and the lapse is not answered. The
  * search, read whole, proves no absence (the profile's rule 8): an act of the payer can land through an XCM alias with
  * no extrinsic whose bytes hold the remark, so where the read would answer any `failed`, `before-position` among them,
- * it answers `pending`, `absence-unproven`; so it fixes no end, and at every call reads on to the latest head. At every
- * call, the hash of the block the endpoint holds at the height of the position at issue, at or below the finalized
- * height, holds that position to the chain: one other than the reference states proves nothing from it, the read still
- * looks for the act, by the lookups and the search, and unless it finds it answers `unreadable`, `position-mismatch`,
- * whatever lookup or search failed beside it; and one the endpoint does not hold, `history-gap`, rejects or answers out
- * of its documented shape ends the read as a lookup that fails does (below). A position at issue above the finalized
+ * it answers `pending`, `absence-unproven`; so it fixes no end, and at every call reads on to the latest head, and it
+ * holds the position at issue to the chain by no hash, proving nothing from it. A position at issue above the finalized
  * height the endpoint serves is a range it has not reached: the read makes no search from it, and answers `pending`,
  * `search-incomplete`, with range left and the search position given as it was given, an act a lookup found standing.
  * Where the reference states no position, the read makes no search but the one a search position given resumes, the
@@ -1311,19 +1306,7 @@ async function readPolkadot(
   // makes no search, reads the nonce and the lookups whole; and it states the absence of an act it would otherwise
   // answer as unproven.
   const above = after !== undefined && after > finalized;
-  let position: Facts<bigint, PolkadotMark, PolkadotCursor>["start"] = after === undefined ? "none" : above ? "above-head" : undefined;
-  // At every call, the hash of the block at that position holds it to the chain. One other than the reference states
-  // proves nothing from it, and the read still looks for the act: what the lookups found stands, and the search is made
-  // as it would be. One the endpoint does not hold, `history-gap`, rejects or answers out of form ends the read at the
-  // position the call began from, the search not made (read-status rule 19).
-  if (after !== undefined && !above) {
-    try {
-      if ((await hashAt(after)) !== ref.position!.hash) position = "mismatch";
-    } catch (e) {
-      if (!(e instanceof Stop)) throw e;
-      looked ??= e.reason;
-    }
-  }
+  const position: Facts<bigint, PolkadotMark, PolkadotCursor>["start"] = after === undefined ? "none" : above ? "above-head" : undefined;
   // A search position past the block after the head the endpoint serves names blocks it does not hold: the endpoint is
   // behind what an earlier call read, which ends the read at the position the call began from, the search not made
   // (read-status rule 19).

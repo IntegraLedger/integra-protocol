@@ -28,10 +28,9 @@ describe("an endpoint behind what the read asks, at the position the call began 
       finality: "finalized",
       search: { next: 120n },
     });
-    // The endpoint's heights were read, and the hash of the block at the position at issue, and no block and no runtime:
-    // the search position names blocks it does not serve, and no answer needs the reference held to the presented
-    // extrinsic.
-    expect(asked).toEqual(["hash 90"]);
+    // The endpoint's heights were read, and no block and no runtime: the position names blocks it does not serve, and
+    // no answer needs the reference held to the presented extrinsic.
+    expect(asked).toEqual([]);
     expect(plain(answer)).toEqual(GAP);
   });
 

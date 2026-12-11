@@ -31,9 +31,8 @@ export const TRON = /* @__PURE__ */ freeze({
         "range left; where the option states no position, no search is made but the one a search position given resumes, " +
         "and an absence the read would state is `pending`, `absence-unproven`.",
       history:
-        "the blocks from the position the option states, as issued, to the solidified head, the block at it read at " +
-        "every call that searches: one whose `blockID` is another than the option states is `unreadable`, " +
-        "`position-mismatch`, unless an act asked about is found; none where the option states no position",
+        "the blocks from the position the option states, as issued, to the solidified head, the block at it read " +
+        "where a search begins there, and its hash held to nothing; none where the option states no position",
       contracts: [],
       lapse:
         "the signed `expiration` (milliseconds); the id is counted unconsumed only by its lookups and the search for H, " +

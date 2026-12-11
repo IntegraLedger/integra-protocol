@@ -3,8 +3,7 @@
 //
 // The mapping. Marks are counts of confirmations under a security parameter of 10: `included` 0, `safe` 5, `final` 10.
 // A case's position p is the height 1000 + p, the position at issue the reference states, as the option states it,
-// with the ledger's hash of its block, its last digit changed where the case's facts give it under another hash than
-// the block the reader serves; a case that states none is given 989, below every transaction it names and at or below
+// with a hash in Cardano's spelling, which the read holds to nothing; a case that states none is given 989, below every transaction it names and at or below
 // the final head, the tip less 10, unless its facts give no position (`start` `none`), whose reference states none. The
 // tip is the lowest height that gives each transaction its mark, at least the head the case states the read reached
 // (`through`), which an answer's `through` maps back to, and 10 above the position a case states, so that the position
@@ -48,7 +47,6 @@ import {
   REF_INPUT,
   addressOf,
   bech,
-  blockHashAt,
   credOf,
   inputN,
   masumiDatum,
@@ -72,11 +70,8 @@ const K = 10n;
 const TOKEN = "ff".repeat(28);
 const CONF: Record<CaseMark, bigint> = { included: 0n, safe: 5n, final: K };
 const markOf = (conf: bigint): CaseMark => (conf >= K ? "final" : conf >= 5n ? "safe" : "included");
-/** The position at issue at `height`: the ledger's hash of its block, or that hash with its last digit changed where `mismatch`. */
-const issuedAt = (height: bigint, mismatch: boolean): { number: bigint; hash: string } => ({
-  number: height,
-  hash: mismatch ? blockHashAt(height ^ 1n) : blockHashAt(height),
-});
+/** The hash the position at issue states, in Cardano's spelling, 64 hex digits in lower case, which the read holds to nothing (rule 14). */
+const POSITION_HASH = "010a72de1932eadc6019318de078277ebb9f0ffd681d5dd8900dd636116b462b";
 
 /** The case made on a Cardano ledger for the act, read through the pairing's `status`. */
 export function arrangeOn(method: CardanoRef["method"], c: ReadCase, act: Act): Arranged {
@@ -185,7 +180,7 @@ export function arrangeOn(method: CardanoRef["method"], c: ReadCase, act: Act): 
   const shown = seen.find((s) => s.presented === "yes");
   const ref: CardanoRef = {
     ...refFor(ownId ?? (shown === undefined ? presented.id : ids.get(shown.transaction)!), H, method, ttl),
-    ...(position === undefined ? {} : { position: issuedAt(BASE + BigInt(position), f.start === "mismatch") }),
+    ...(position === undefined ? {} : { position: { number: BASE + BigInt(position), hash: POSITION_HASH } }),
   };
   const consumed = spender !== undefined || f.value?.consumed === true || f.value?.head?.consumed === true;
   const world: World = {
@@ -362,9 +357,8 @@ const lockForm = (c: ReadCase, act: Act) => {
 };
 
 // A search read to the tip gives the first block above the final mark (the profile's rule 19): both reads give a
-// position on every `pending` answer of a search read whole. Both hold the position at issue to the ledger by its
-// block's hash (rule 14).
+// position on every `pending` answer of a search read whole.
 export const forms: readonly DeclaredForm[] = [
-  { form: { subject: "x402/exact/cardano", arrange: formOn("default"), reached: true, ties: true }, inapplicable: DECLARED },
-  { form: { subject: "x402/exact/cardano/lock", arrange: lockForm, reached: true, ties: true }, inapplicable: DECLARED },
+  { form: { subject: "x402/exact/cardano", arrange: formOn("default"), reached: true }, inapplicable: DECLARED },
+  { form: { subject: "x402/exact/cardano/lock", arrange: lockForm, reached: true }, inapplicable: DECLARED },
 ];

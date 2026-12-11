@@ -15,8 +15,7 @@
 // a contract of another kind (`TransferContract`, `Tron.proto`'s type 1). A case whose facts give no position runs with
 // a reference that states none, and one whose position is above the final head the reader serves runs through a node
 // whose solidified head is the block before it (read-status rule 28); every other case is read from the position at
-// issue its reference states, the case's, or block 1, with that block's `blockID` as java-tron writes it, its last digit
-// changed where the case's facts give the position under another hash than the block the reader serves.
+// issue its reference states, the case's, or block 1, with that block's `blockID` as java-tron writes it.
 import { sha256 } from "@noble/hashes/sha2.js";
 import { createBase58check } from "@scure/base";
 import { toLcpString, type AtrHash } from "../../../src/core.js";
@@ -245,9 +244,7 @@ function make(c: ReadCase): Made {
     asset: `0x${hex(TOKENS["A"]!)}`,
     expiration: EXPIRATION.toString(),
   };
-  const at = blockId(after).slice(2);
-  // A position under another hash: the block's `blockID` with its last digit, b, changed.
-  const position = { number: after, hash: f.start === "mismatch" ? `${at.slice(0, -1)}c` : at };
+  const position = { number: after, hash: blockId(after).slice(2) };
   // A case whose facts give no position runs with a reference that states none (read-status rule 28).
   return { ref: f.start === "none" ? ref : { ...ref, position }, reader, names, lower, solid };
 }
@@ -359,8 +356,6 @@ export const forms: readonly DeclaredForm[] = [
       // could change the answer (the profile, rule 8): every case it answers `pending` is one it searched, but a case
       // with no position, in which it makes no search.
       reached: true,
-      // The read holds the position at issue to the chain by its block's `blockID` (the profile, rule 8).
-      ties: true,
       arrange: (c: ReadCase, act: Act) => {
         const declared = DECLARED.find((d) => d.case === c.case && (d.acts === undefined || d.acts.includes(act)));
         if (declared !== undefined) return { inapplicable: declared.stated };

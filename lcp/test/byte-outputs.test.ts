@@ -668,7 +668,7 @@ describe("the caller's bytes are read by index, never through their iterator", (
         const reader = {
           network: "cardano:preprod",
           tip: async () => ({ blockHeight: BigInt(CA.V5.tip.blockHeight), slot: BigInt(CA.V5.tip.slot) }),
-          blockAt: async () => null,
+          slotAt: async () => null,
           transaction: async () => ({ blockHeight: 5216518n, slot: 134617000n, valid: true, cbor }),
         };
         return exactCardano.recover({ network: "cardano:preprod", tx: cardanoRow.txId, option: CA.fixed.O }, reader as never);

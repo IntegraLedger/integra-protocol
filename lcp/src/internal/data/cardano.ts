@@ -21,9 +21,9 @@ const read = {
     "the option states no position, the listing from the genesis block reads every transaction of the payer's " +
     "credential, 1,000 a call.",
   history:
-    "the endpoint answers a read of the block at the position at issue, a block height, at or below the final head, the " +
-    "tip read first less the security parameter; where it answers none, `history-gap`, and where its hash is another " +
-    "than the option states, `position-mismatch`, unless an act asked about is found. A position above that head is a " +
+    "where the endpoint documents the input's output as absent, so that no value is read, it answers a read of the block " +
+    "at the position at issue, a block height; where it answers none, `history-gap`. Nothing else rests on that block, " +
+    "and its hash is held to nothing. A position above the final head, the tip read first less the security parameter, is a " +
     "range the indexer has not reached: `pending`, `search-incomplete`, with range left, and no search. Where the option states no position the read " +
     "reads no history, and where it would state an absence answers `pending`, `absence-unproven`",
   contracts: [],

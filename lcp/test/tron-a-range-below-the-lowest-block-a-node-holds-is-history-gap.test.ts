@@ -69,8 +69,7 @@ describe("a Tron range that starts below the lowest block a pruned node holds", 
   it("from a search position below it, beside a payment presented that reverted: history-gap at the call that begins there", async () => {
     const { reader, asked } = pruned(SOLID);
     const at = LOWEST - 10n;
-    // The position at issue the genesis block, which the node holds: the read holds it to the chain at this call too.
-    const issued: TronRef = { ...REF, position: { number: 0n, hash: ZERO.slice(2) } };
+    const issued: TronRef = { ...REF, position: { number: LOWEST - 20n, hash: blockId(LOWEST - 20n).slice(2) } };
     const got = await exactTronMemo.status(issued, reader, {
       act: "payment",
       finality: "solidified",

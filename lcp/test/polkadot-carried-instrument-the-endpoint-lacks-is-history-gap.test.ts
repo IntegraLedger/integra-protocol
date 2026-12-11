@@ -70,11 +70,11 @@ describe("the instrument's extrinsic a search position carries, which the endpoi
       // An endpoint that holds block 100 reads the consumer again, and the search reads on to the head.
       { state: "pending", reason: "absence-unproven", rangeLeft: false, search: { next: "116", instrument: T, validated: "98" }, foreign: [] },
     ]);
-    // The exercise: each call read the carried extrinsic's block, and the hash that holds the position at issue to the
-    // chain; where the endpoint did not hold the block, the search was not made, and nothing the call read needed the
-    // reference held to the presented extrinsic, so no runtime was read.
-    expect(asked[0]).toEqual(["raw 100", "hash 99"]);
-    expect(asked[1]).toEqual(["raw 100", "hash 99"]);
+    // The exercise: each call read the carried extrinsic's block; where the endpoint did not hold it, the read ended
+    // there, the search not made, and nothing it read needed the reference held to the presented extrinsic, so no
+    // runtime was read.
+    expect(asked[0]).toEqual(["raw 100"]);
+    expect(asked[1]).toEqual(["raw 100"]);
     expect(asked[2]).toEqual(expect.arrayContaining(["raw 100", "extrinsic 100 0", "hash 101", "raw 101", "hash 115", "raw 115"]));
   });
 
@@ -83,9 +83,8 @@ describe("the instrument's extrinsic a search position carries, which the endpoi
     const query = await first(ref);
     const asked: Asked = [];
     const a = await polkadotStatus(ref, readerOf(ledger(105n, 108n, { noRecord: true }), asked), query);
-    // The carried extrinsic is the signer's own: its block's runtime and metadata are read to decode it, then its
-    // record; and the hash that holds the position at issue to the chain.
-    expect(asked).toEqual(["raw 100", "runtime 100", "metadata 100", "extrinsic 100 0", "hash 99"]);
+    // The carried extrinsic is the signer's own: its block's runtime and metadata are read to decode it, then its record.
+    expect(asked).toEqual(["raw 100", "runtime 100", "metadata 100", "extrinsic 100 0"]);
     expect(plain(a)).toEqual(GAP);
   });
 
@@ -94,7 +93,7 @@ describe("the instrument's extrinsic a search position carries, which the endpoi
     const query = await first(ref);
     const asked: Asked = [];
     const a = await polkadotStatus(ref, readerOf(ledger(105n, 108n, { pruned: true }), asked), query);
-    expect(asked).toEqual(["raw 100", "hash 99"]);
+    expect(asked).toEqual(["raw 100"]);
     expect(plain(a)).toEqual(GAP);
   });
 });

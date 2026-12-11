@@ -16,7 +16,7 @@ import {
   type CardanoReader,
   type CardanoRef,
 } from "../src/cardano.js";
-import { CRED, REF_INPUT, addressOf, bech, blockHashAt, credOf, inputN, masumiDatum, readerOf, refFor, txOf, type World } from "./cardano-world.js";
+import { CRED, REF_INPUT, addressOf, bech, credOf, inputN, masumiDatum, readerOf, refFor, txOf, type World } from "./cardano-world.js";
 import { pairingOf } from "../src/index.js";
 import type { PaymentRequired, PaymentRequirements } from "../src/x402.js";
 import { rowsOf } from "./rows.js";
@@ -32,6 +32,8 @@ const H: `0x${string}` = V.fixed.H;
 const O = V.fixed.O;
 const LINK: string = V.fixed.link;
 const TX: Record<string, string> = { V2: V.V2.transactionBase64, V3: V.V3.transactionBase64 };
+/** A block's hash in Cardano's spelling, 64 hex digits in lower case, for a position at issue; no read checks it yet. */
+const POSITION_HASH = "010a72de1932eadc6019318de078277ebb9f0ffd681d5dd8900dd636116b462b";
 function payment(transaction: string, accepted = O) {
   return { x402Version: 2, accepted, payload: { transaction, nonce: V.fixed.nonce } };
 }
@@ -44,15 +46,16 @@ type Tip = { blockHeight: string; slot: string };
 type OnChain = { blockHeight: string; slot: string; valid: boolean } | { notFound: true; slot: string } | null;
 
 /**
- * A scripted reader of the one transaction `recover` reads. A `tx` of null is a lookup that finds nothing from an indexer
- * at the tip's slot.
+ * A scripted reader. `slotAt` answers `deep`'s slot at `deep`'s height, and null (no block held) at any other. A `tx`
+ * of null is a lookup that finds nothing from an indexer at the tip's slot.
  */
 function reader(
   tip: Tip,
   tx: OnChain | "error",
   cbor?: string,
   network = "cardano:preprod",
-): CardanoReader & { calls: number } {
+  deep?: Tip,
+): CardanoReader & { calls: number; heights: bigint[] } {
   const unread = async (): Promise<never> => {
     throw new Error("recover reads the transaction alone");
   };
@@ -63,12 +66,17 @@ function reader(
     inputAddresses: unread,
     credentialTransactions: unread,
     calls: 0,
+    heights: [] as bigint[],
     async tip() {
       r.calls++;
       if (tx === "error") throw new ReaderError("timeout");
       return { blockHeight: BigInt(tip.blockHeight), slot: BigInt(tip.slot) };
     },
-    blockAt: unread,
+    async slotAt(blockHeight: bigint) {
+      r.calls++;
+      r.heights.push(blockHeight);
+      return deep !== undefined && BigInt(deep.blockHeight) === blockHeight ? BigInt(deep.slot) : null;
+    },
     async transaction(_id: `0x${string}`, withCbor: boolean) {
       r.calls++;
       if (tx === "error") throw new ReaderError("timeout");
@@ -212,7 +220,7 @@ describe("status over a constructed ledger", () => {
   });
   const q = (act: "payment" | "agreement" = "payment", more: object = {}) => ({ act, finality: 10n, ...more });
   // The position at issue every reference here carries, as the option states it: height 1000 and its block's hash.
-  const refAt = (...a: Parameters<typeof refFor>): CardanoRef => ({ ...refFor(...a), position: { number: 1000n, hash: blockHashAt(1000n) } });
+  const refAt = (...a: Parameters<typeof refFor>): CardanoRef => ({ ...refFor(...a), position: { number: 1000n, hash: POSITION_HASH } });
   const read = async (w: World, ref: CardanoRef = refAt(P.id, H, "default", TTL), query: object = q()) =>
     plain(await (ref.method === "default" ? exactCardano : exactCardanoLock).status(ref, readerOf(w), query as never));
 
@@ -243,10 +251,10 @@ describe("status over a constructed ledger", () => {
   it("an absent body past its TTL with the input unspent: absence-unproven where the search reads to the tip, never instrument-unused", async () => {
     const past = refAt(P.id, H, "default", 1090n * 20n);
     // Read to the tip, the search is whole, proves no absence (the profile's rule 20) and gives the first block above the
-    // final mark (the tip 1100 less the security parameter 10, plus one); stopped below it, it is held at the block after
-    // the one it read to, with range left.
+    // final mark (the tip 1100 less the security parameter 10, plus one); stopped below the tip, it is held at the block
+    // after the one it read to, with range left, and carries that first block above the final mark, to read again.
     expect(await read(world(), past)).toEqual({ state: "pending", reason: "absence-unproven", search: { from: "1091" }, rangeLeft: false, foreign: [] });
-    expect(await read(world({ through: 1095n }), past)).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "1096" }, rangeLeft: true, foreign: [] });
+    expect(await read(world({ through: 1095n }), past)).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "1096", again: "1091" }, rangeLeft: true, foreign: [] });
     // Past the tip's slot and not the final block's: below the final mark.
     expect(await read(world(), refAt(P.id, H, "default", 1095n * 20n))).toMatchObject({ state: "pending", reason: "below-mark" });
   });
@@ -328,8 +336,11 @@ describe("status over a constructed ledger", () => {
       expect(await read(answered(bytes), past, q("payment", { search: { from: 1060n } }))).toEqual({ state: "unreadable", reason, foreign: [] });
     }
   });
-  it("history-gap where the endpoint holds no block at the position at issue", async () => {
-    expect(await read(world({ held: 1001n }))).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+  it("history-gap where the endpoint holds no block at the position at issue and reads no value, the input's output and the transaction not held; with the value read, the search is made", async () => {
+    // Only a read of no value rests on the history (the profile's rule 14). The read failed at every call for want of
+    // that block, though the search it makes rests nothing on it.
+    expect(await read(world({ held: 1001n, output: { notFound: true } }))).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+    expect(await read(world({ held: 1001n }))).toEqual({ state: "pending", reason: "absence-unproven", search: { from: "1091" }, rangeLeft: false, foreign: [] });
   });
   it("a Masumi lock pays where its escrow datum's seller (V7, the scheme's own vector) has the payee's payment credential, recorded as the deposit's beneficiary, the escrow's script address its contract", async () => {
     const datumBytes = Uint8Array.from(Buffer.from(V.V7.datumHex, "hex"));
@@ -408,7 +419,7 @@ describe("status over a constructed ledger", () => {
         listed: [{ txId: N1!.id, blockHeight: 1060n }, { txId: N2!.id, blockHeight: 1061n }, { txId: third.id, blockHeight: 1062n }],
       });
     expect(await read(ledger(A), past)).toMatchObject({ state: "settled", transaction: A.id, presented: "no" });
-    expect(await read(ledger(N3!), past)).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "1100" }, rangeLeft: true, foreign: [] });
+    expect(await read(ledger(N3!), past)).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "1100", again: "1091" }, rangeLeft: true, foreign: [] });
   });
   it("keeps each page as it is read: an endpoint that serves one page a call still moves the search on", async () => {
     // The search answered `unreadable` where a later page failed, so a caller resuming read the same pages again, and
@@ -559,10 +570,10 @@ describe("status over a constructed ledger", () => {
       // (its slot below the tip's), which still reads it unspent.
       const lagging = (txs: World["txs"]) => {
         const reader = readerOf(world({ txs, output: { address: bech(addressOf("payer")), slot: 1090n * 20n } }));
-        const blockAt = reader.blockAt.bind(reader);
-        reader.blockAt = async (height) => {
+        const slotAt = reader.slotAt.bind(reader);
+        reader.slotAt = async (height) => {
           if (height === 1090n) throw new ReaderError("transport", "rate limited");
-          return blockAt(height);
+          return slotAt(height);
         };
         return reader;
       };
@@ -580,14 +591,14 @@ describe("status over a constructed ledger", () => {
       // Nothing read decides: the read's reason.
       expect(plain(await exactCardano.status(own, lagging(new Map()), q() as never))).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
     });
-    /** The reader over a ledger whose endpoint answers 10 calls a status call and rejects every call after, as a rate limit does. */
+    /** The reader over a ledger whose endpoint answers 9 calls a status call and rejects every call after, as a rate limit does. */
     const limited = (w: World) => {
       const reader = readerOf(w);
       let calls = 0;
-      for (const name of ["securityParam", "tip", "blockAt", "output", "transaction", "inputAddresses", "credentialTransactions"] as const) {
+      for (const name of ["securityParam", "tip", "slotAt", "output", "transaction", "inputAddresses", "credentialTransactions"] as const) {
         const f = (reader[name] as (...a: unknown[]) => Promise<unknown>).bind(reader);
         (reader as unknown as Record<string, unknown>)[name] = async (...a: unknown[]) => {
-          if (++calls > 10) throw new ReaderError("transport", "rate limited");
+          if (++calls > 9) throw new ReaderError("transport", "rate limited");
           return f(...a);
         };
       }
@@ -1174,10 +1185,10 @@ describe("the read kit's lock form runs the script lock's read", () => {
         if (outcome === "ran" && runsOnScript(c)) ran.push(`${c.case} (act ${act})`);
       }
     }
-    // The 48 cases the lock runs whose acts are each of their kind: those its data takes, less those its profile states
+    // The 46 cases the lock runs whose acts are each of their kind: those its data takes, less those its profile states
     // cannot arise, the four `instrument-live` cases among them (rule 17: the input is counted unconsumed only from the
     // indexer and the search).
-    rowsOf(ran, "the lock's cases on the script lock", { exact: 48 });
+    rowsOf(ran, "the lock's cases on the script lock", { exact: 46 });
     expect([...SCRIPT_RAN].sort()).toEqual(ran.sort());
   });
 });
