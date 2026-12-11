@@ -113,6 +113,57 @@ export const EIP155_X402 = /* @__PURE__ */ freeze({
       "its AuthorizationUsed event in the settlement transaction. This does not show that amount, payee, asset " +
       "or timing match the ATR's content.",
   },
+  "x402/exact/eip155/tempo-settlement": {
+    coverage: "full",
+    carrier: {
+      signed:
+        "the EIP-3009 `nonce`, Tempo's `nonce-v1` digest, `keccak256` over a tag, the chain id, the option's " +
+        "`extra.tempoSettlement` and a salt, which is H, all of H; H travels beside the signature as the payload's " +
+        "`tempoSettlementSalt`",
+    },
+    source:
+      "lcp's client; stock `mppx` 0.22.10 signs the same nonce over a salt it draws at random or makes from its own route " +
+      "binding, so a stock client writes no H",
+    nonce: "single-use",
+    broadcasts: "payee",
+    option: { extra: { tempoSettlementBinding: "nonce-v1" } },
+    read: {
+      endpoint: ["json-rpc"],
+      note:
+        "receipt, logs, `eth_call` (`authorizationState(from, nonce)` on the asset), a block by mark with its timestamp; and, " +
+        "where the caller gives the payout id the facilitator's settle response names, a reader of the Tempo network it " +
+        "names, for receipts, logs and blocks with their timestamps: what it shows of the payout is stated beside the " +
+        "answer and decides none of it",
+      search:
+        "With `N` the nonce H, the chain id and the option's `extra.tempoSettlement` make: the logs of every contract with " +
+        "topics `[AuthorizationUsed, payer, N]`, from the block after the position the option states, as issued, to a " +
+        "`finalized` block past `validBefore`, and before any `failed` to the latest head; a hit on another contract counts " +
+        "only where the payer's signature verifies (by ecrecover in the contract's domain, or the payer's ERC-1271 check), " +
+        "holds the search where the read cannot verify it or show it is not the payer's, and a cancellation is the asset's " +
+        "`[AuthorizationCanceled, null, N]`." +
+        belowPosition("the asset's `[AuthorizationUsed, payer, N]` and `[AuthorizationCanceled, payer, N]` logs") +
+        BLOCK_WALK,
+      history: "the log search from the position the option states, as issued, to the latest head",
+      contracts: ["the asset (the EIP-3009 token)"],
+      lapse:
+        "`validBefore`: `authorizationState(from, N)` false at a `finalized` block whose timestamp is at or past it, and at " +
+        "the latest block, with the search of every contract read whole finding no payer act under that nonce",
+    },
+    destination:
+      "the `Transfer` from the signed `from` that the token consuming the authorization emitted in that transaction; its " +
+      "`to` compared with the option's `payTo`, Tempo's deposit address, which every seller shares; the seller's own " +
+      "address on Tempo is in the nonce",
+    asset: "that `Transfer`'s token, recorded as observed and compared with nothing",
+    payer: "the authorization's `from` (the `authorizer`), the signer of H",
+    confirmed: "yes",
+    proves:
+      "The payer signed an EIP-3009 transfer authorization to Tempo's deposit address whose nonce is a digest over the " +
+      "chain, the seller's address on Tempo and this ATR's hash. The token contract verified that signature when it " +
+      "executed the transfer, and the digest is on chain as the nonce topic of its AuthorizationUsed event in the " +
+      "settlement transaction: a holder of the ATR and the option can confirm the hash from it, and the chain alone does " +
+      "not reveal it. The payment to the seller on Tempo is the facilitator's own act, and this record does not show it. " +
+      "This does not show that amount, payee, asset or timing match the ATR's content.",
+  },
   "x402/exact/eip155/permit2": {
     coverage: "full",
     carrier: {

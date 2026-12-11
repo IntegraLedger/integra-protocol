@@ -1,7 +1,7 @@
 /**
  * x402 v2 documents, the request commitment, and the x402 pairings on eip155 chains: `exact` over EIP-3009, Permit2 and
- * ERC-7710 (with its salt level), `upto` over Permit2, `auth-capture` over EIP-3009 and Permit2, and `exact` in Circle
- * Gateway's batched domain.
+ * ERC-7710 (with its salt level), `upto` over Permit2, `auth-capture` over EIP-3009 and Permit2, `exact` in Circle
+ * Gateway's batched domain, and `exact` settled by Tempo's facilitator.
  *
  * The ATR hash is advertised in the challenge's `extensions.legalContext`; each pairing's `pattern` record states how
  * the pairing binds it.
@@ -92,6 +92,7 @@ import { MAX_REQUEST_BYTES, MAX_SIGNATURE_BYTES } from "./internal/bounds.js";
 import { EIP155_X402 } from "./internal/data/eip155-x402.js";
 import { headerDigests, isToken, type HeaderDigest, type HeaderFields } from "./internal/request-headers.js";
 import { isGatewayBatched } from "./internal/evm-gateway-batched.js";
+import { isTempoSettlement, namesTempoSettlement } from "./internal/evm-tempo-settlement.js";
 import type { Entry, NoRead, PairingData } from "./internal/registry.js";
 export type { Broadcaster } from "./internal/broadcaster.js";
 
@@ -104,6 +105,16 @@ export {
   type GatewayBatchedTypedData,
   type GatewayBatchedUnsigned,
 } from "./internal/evm-gateway-batched.js";
+export {
+  exactTempoSettlement,
+  tempoSettlementNonce,
+  type TempoSettlementPayment,
+  type TempoSettlementQuery,
+  type TempoSettlementRef,
+  type TempoSettlementStatus,
+  type TempoSettlementUnsigned,
+} from "./internal/evm-tempo-settlement.js";
+export type { TempoPayout, TempoPayoutQuery, TempoPayoutSearch } from "./internal/tempo-payout.js";
 export { LEGAL_CONTEXT, LEGAL_CONTEXT_SCHEMA, positionOf, withPosition } from "./internal/x402.js";
 export { LEGAL_CONTEXT_POSITION, type AtIssue, type IssuePosition } from "./internal/position.js";
 export {
@@ -170,6 +181,7 @@ export type Permit2Authorization = {
 /** The payload of each x402 EVM scheme this package carries; every member is a string. */
 export type X402SchemePayload =
   | { signature: Hex; authorization: Eip3009Authorization }
+  | { signature: Hex; authorization: Eip3009Authorization; tempoSettlementSalt: string }
   | { signature: Hex; permit2Authorization: Permit2Authorization }
   | { delegationManager: string; permissionContext: string; delegator: string }
   | { signature: Hex; authorization: Eip3009Authorization; salt: string; saltNonce?: string }
@@ -756,6 +768,9 @@ function optionFilter(option: PaymentRequirements): X402PairingId | Refusal | un
   const extra: unknown = option.extra;
   if (extra !== undefined && !isObject(extra)) return undefined;
   if (option.scheme === "exact") {
+    // An option that names a settlement on Tempo is `x402/exact/eip155/tempo-settlement`'s alone, whichever way it is
+    // paid: its `payTo` is Tempo's deposit address, and no nonce these pairings sign names the seller Tempo pays.
+    if (namesTempoSettlement(option)) return undefined;
     const method = extra?.["assetTransferMethod"];
     if (method === undefined || method === "eip3009") return eip3009Of(option);
     if (chainIdOf(option.network) === undefined || (method !== "permit2" && method !== "erc7710")) return undefined;
@@ -808,15 +823,19 @@ function deploymentOf(extra: Record<string, unknown>): (typeof ESCROW)["v1.1"] |
 
 /**
  * The eip155 pairing of this entry point that serves a presented payment: the `exact`, `upto` or `auth-capture` pairing
- * its `accepted` names, Circle Gateway's batched `exact` option being `x402/exact/eip155/gateway-batched`, except that an `erc7710` payment is the salt level only where its delegation manager is
- * `DELEGATION_MANAGER`, on a chain in `DELEGATION_MANAGER_CHAINS`, and the leaf delegation of its permission context
+ * its `accepted` names, Circle Gateway's batched `exact` option being `x402/exact/eip155/gateway-batched` and one that
+ * names a settlement on Tempo `x402/exact/eip155/tempo-settlement`, except that an `erc7710` payment is the salt level
+ * only where its delegation manager is `DELEGATION_MANAGER`, on a chain in `DELEGATION_MANAGER_CHAINS`, and the leaf delegation of its permission context
  * carries as its salt the H its echoed `extensions.legalContext.info` names. Every other delegation, a stock client's
  * whose leaf salt is drawn at random among them, or one whose context or extension does not decode, is the level that
  * signs no H. Undefined for any other option, an option on another rail included; the root `pairingOf` names the x402
  * pairing of an option on any rail.
  */
-export function pairingOfPayment(p: PaymentPayload): X402PairingId | "x402/exact/eip155/gateway-batched" | undefined {
+export function pairingOfPayment(
+  p: PaymentPayload,
+): X402PairingId | "x402/exact/eip155/gateway-batched" | "x402/exact/eip155/tempo-settlement" | undefined {
   if (!isObject(p) || !isObject(p.accepted)) return undefined;
+  if (isTempoSettlement(p.accepted)) return "x402/exact/eip155/tempo-settlement";
   if (isGatewayBatched(p.accepted)) return "x402/exact/eip155/gateway-batched";
   const id = evmPairingOf(p.accepted);
   if (id !== ERC7710) return id;
@@ -1648,6 +1667,7 @@ export type BreadthId = Exclude<
   | "x402/batch-settlement/eip155"
   | "x402/batch-settlement/cloudflare"
   | "x402/exact/eip155/gateway-batched"
+  | "x402/exact/eip155/tempo-settlement"
 >;
 
 /** The members every x402 EVM breadth pairing shares. */

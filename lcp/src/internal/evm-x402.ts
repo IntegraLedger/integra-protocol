@@ -964,7 +964,8 @@ async function factsOf<R extends EvmReadRefBase>(
 }
 
 /** The final, `safe` and latest heads, each with its time where the reader reads blocks. */
-async function headsOf(reader: EvmReader): Promise<Heads | { unreadable: UnreadableReason }> {
+/** The heads a read is made at, through a reader, or the reason the read of one did not complete. */
+export async function headsOf(reader: EvmReader): Promise<Heads | { unreadable: UnreadableReason }> {
   try {
     if (reader.block === undefined) {
       const final = await reader.blockNumber("finalized");

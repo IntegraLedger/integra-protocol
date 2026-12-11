@@ -471,6 +471,11 @@ export function choiceMembers(): { id: string; members: Record<string, unknown>;
       "x402/auth-capture/eip155/permit2",
     ].map((id) => ({ id, members: evm, bad: evmBad })),
     {
+      id: "x402/exact/eip155/tempo-settlement",
+      members: evm,
+      bad: [...evmBad, { case: "a now of 599, below the 600 seconds validAfter precedes it by", member: "now", value: 599, expect: malformed }],
+    },
+    {
       id: "x402/exact/eip155/gateway-batched",
       members: { ...evm, minValiditySeconds: 604_800 },
       bad: [

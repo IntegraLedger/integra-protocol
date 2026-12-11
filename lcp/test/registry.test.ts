@@ -109,7 +109,7 @@ import { exactSui, type SuiReader, type SuiRef } from "../src/sui.js";
 import { exactTronMemo, type TronReader, type TronRef } from "../src/tron.js";
 import { exactTvm, type TvmReader, type TvmRef } from "../src/tvm.js";
 import { agentSigned, ap2Mandate, bookingAp2Mandate, bookingUnsigned, unsigned, type AgentSignedPresented } from "../src/ucp.js";
-import { authCaptureEip3009, authCapturePermit2, exactEip3009, exactErc7710, exactErc7710Salt, exactGatewayBatched, exactPermit2, uptoPermit2, type Eip3009Payment, type GatewayBatchedPayment, type PaymentPayload } from "../src/x402.js";
+import { authCaptureEip3009, authCapturePermit2, exactEip3009, exactErc7710, exactErc7710Salt, exactGatewayBatched, exactPermit2, exactTempoSettlement, uptoPermit2, type Eip3009Payment, type GatewayBatchedPayment, type PaymentPayload, type TempoSettlementPayment, type TempoSettlementRef } from "../src/x402.js";
 import { batchCloudflare, batchEvm, batchSvm } from "../src/x402-batch-settlement.js";
 import { exactSvm } from "../src/x402-exact-solana.js";
 import { exactXrpl } from "../src/x402-exact-xrpl.js";
@@ -164,6 +164,7 @@ const OWN = {
   "x402/batch-settlement/solana": batchSvm satisfies Entry<"x402/batch-settlement/solana", BatchPaymentPayload, Omit<SvmRef, "fromSlot">, SvmReader, Own<typeof batchSvm>>,
   "x402/batch-settlement/cloudflare": batchCloudflare satisfies Entry<"x402/batch-settlement/cloudflare", CloudflarePaymentPayload, never, never, Own<typeof batchCloudflare>>,
   "x402/exact/eip155/gateway-batched": exactGatewayBatched satisfies Entry<"x402/exact/eip155/gateway-batched", GatewayBatchedPayment, never, never, Own<typeof exactGatewayBatched>>,
+  "x402/exact/eip155/tempo-settlement": exactTempoSettlement satisfies Entry<"x402/exact/eip155/tempo-settlement", TempoSettlementPayment, TempoSettlementRef, EvmReader, Own<typeof exactTempoSettlement>>,
   "x402/exact/algorand": exactAvm satisfies Entry<"x402/exact/algorand", AvmPaymentPayload, AvmRef, AvmReader, Own<typeof exactAvm>>,
   "x402/exact/aptos": exactAptos satisfies Entry<"x402/exact/aptos", AptosPaymentPayload, AptosRef, AptosReader, Own<typeof exactAptos>>,
   "x402/exact/cardano": exactCardano satisfies Entry<"x402/exact/cardano", CardanoPaymentPayload, CardanoRef, CardanoReader, Own<typeof exactCardano>>,
@@ -744,6 +745,13 @@ const PROFILE_ROWS: readonly ProfileRow[] = [
     text: "whose `extra.name` is `GatewayWalletBatched`",
     member: (d) => d.option?.extra,
     states: { name: "GatewayWalletBatched" },
+  },
+  {
+    id: "x402/exact/eip155/tempo-settlement",
+    profile: "x402-exact-eip155-tempo-settlement.md",
+    text: "whose `extra.tempoSettlementBinding` is `nonce-v1`",
+    member: (d) => d.option?.extra,
+    states: { tempoSettlementBinding: "nonce-v1" },
   },
   {
     id: "x402/auth-capture/eip155/permit2",

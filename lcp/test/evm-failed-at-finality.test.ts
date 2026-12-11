@@ -273,6 +273,7 @@ describe("an EVM failed read answers pending search-incomplete, at or below the 
     // (test/read-kit/forms/eip155-x402.ts) and their own read tests, not by a named transaction's failed reasons.
     const searched = new Set([
       "x402/exact/eip155/eip3009",
+      "x402/exact/eip155/tempo-settlement",
       "x402/exact/eip155/permit2",
       "x402/upto/eip155/permit2",
       "x402/exact/eip155/erc7710",
@@ -394,6 +395,17 @@ describe("an EVM or Tempo session recover gives a revert or a verdict read from 
         { why: "evm/reverted", logs: [used(H)], reverted: true },
         { why: "evm/no-authorization-use", logs: [transfer(PAYER, PAYEE)] },
         { why: "evm/ambiguous", logs: [used(H), used(NONCE)] },
+      ],
+      "evm/not-final",
+    ],
+    [
+      "x402/exact/eip155/tempo-settlement",
+      BASE,
+      { asset: TOKEN },
+      [
+        { why: "evm/reverted", logs: [used(NONCE)], reverted: true },
+        { why: "evm/no-authorization-use", logs: [transfer(PAYER, PAYEE)] },
+        { why: "evm/ambiguous", logs: [used(NONCE), used(H)] },
       ],
       "evm/not-final",
     ],

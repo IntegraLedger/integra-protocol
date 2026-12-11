@@ -1,0 +1,1060 @@
+{
+  "about": "Vectors for x402/exact/eip155/tempo-settlement (lcp/profiles/x402-exact-eip155-tempo-settlement.md). H is SHA-256(\"abc\") (FIPS 180-2); the payer is the published Anvil development key #0 and the seller's address on Tempo key #1's; payTo is Tempo's deposit address, as its facilitator's GET /supported gave it on 2026-12-10. Oracles: mppx 0.22.10, this package's pinned devDependency, for the nonce (dist/x402/internal/TempoSettlement.js) and for the payment (dist/x402/client/Exact.js, with its clock at fixed.now and its 32 random bytes as client's rows give them); viem for the EIP-712 digest; and the live run's two transactions, as public nodes answer them (live). None was taken from this package's output.",
+  "fixed": {
+    "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+    "O": {
+      "scheme": "exact",
+      "network": "eip155:8453",
+      "amount": "10000",
+      "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      "payTo": "0xB2da9082b7f98E189Fc6Ad3bF137C8F22F44f309",
+      "maxTimeoutSeconds": 300,
+      "extra": {
+        "name": "USD Coin",
+        "version": "2",
+        "tempoSettlement": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+        "tempoSettlementBinding": "nonce-v1"
+      }
+    },
+    "payerKey": "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80",
+    "payer": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+    "now": 1790000000,
+    "resource": {
+      "url": "https://api.seller.example/v1/quote"
+    },
+    "link": "https://atr.seller.example/7c8acfa2-f800-4192-89e9-1cef9833180f",
+    "extensions": {
+      "legalContext": {
+        "info": {
+          "type": "sha256",
+          "value": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+          "legalContextUrl": "https://atr.seller.example/7c8acfa2-f800-4192-89e9-1cef9833180f"
+        },
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "sha256"
+            },
+            "value": {
+              "type": "string",
+              "pattern": "^0x[0-9a-f]{64}$"
+            },
+            "legalContextUrl": {
+              "type": "string",
+              "pattern": "^https://"
+            }
+          },
+          "required": [
+            "type",
+            "value",
+            "legalContextUrl"
+          ]
+        }
+      }
+    },
+    "otherSeller": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC"
+  },
+  "nonce": [
+    {
+      "case": "H, the option's chain and seller",
+      "network": "eip155:8453",
+      "tempoSettlement": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      "salt": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+      "expect": "0x0007ce486e805bb4f6e266778e7ad96add6540ce0ce436da5de645d8e9917d14"
+    },
+    {
+      "case": "another salt",
+      "network": "eip155:8453",
+      "tempoSettlement": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      "salt": "0xa52d159f262b2c6ddb724a61840befc36eb30c88877a4030b65cbe86298449c9",
+      "expect": "0x612609c2112d444b87212d2492dd27085e6df76ba54bcbd7667f9744713ca1f6"
+    },
+    {
+      "case": "another seller's address",
+      "network": "eip155:8453",
+      "tempoSettlement": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+      "salt": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+      "expect": "0xa84e8d8b752419467c569206426e4e24636ddf8ce54f0b9db29eafd7abc28a01"
+    },
+    {
+      "case": "another chain id",
+      "network": "eip155:84532",
+      "tempoSettlement": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      "salt": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+      "expect": "0xba3ac59f95317fddf0b0399af383b3fb2f6ef37c2edb900a46a61e73a832144b"
+    },
+    {
+      "case": "the live run's payment, whose nonce its transaction's AuthorizationUsed carries",
+      "network": "eip155:8453",
+      "tempoSettlement": "0x40E472538AD1317B8Bce10e9E267CaAA0E643643",
+      "salt": "0x308ebe0ab61b300626a8c6766eb7bcb45cdf9d9a4feafc706b797a1135eaa978",
+      "expect": "0x353378ba5258438f253aef8965f0a5105389c6b018ad7e27d3139c697adafea2"
+    }
+  ],
+  "client": [
+    {
+      "case": "the client's 32 random bytes are H: the payment build makes for H",
+      "random": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+      "digest": "0xfebcc0e70aa3a3df9ca238121b3fba96c15d42ee5eb9cd43909ab6b167a7178b",
+      "payment": {
+        "accepted": {
+          "amount": "10000",
+          "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+          "extra": {
+            "name": "USD Coin",
+            "version": "2",
+            "tempoSettlement": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+            "tempoSettlementBinding": "nonce-v1"
+          },
+          "maxTimeoutSeconds": 300,
+          "network": "eip155:8453",
+          "payTo": "0xB2da9082b7f98E189Fc6Ad3bF137C8F22F44f309",
+          "scheme": "exact"
+        },
+        "extensions": {
+          "legalContext": {
+            "info": {
+              "type": "sha256",
+              "value": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+              "legalContextUrl": "https://atr.seller.example/7c8acfa2-f800-4192-89e9-1cef9833180f"
+            },
+            "schema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "sha256"
+                },
+                "value": {
+                  "type": "string",
+                  "pattern": "^0x[0-9a-f]{64}$"
+                },
+                "legalContextUrl": {
+                  "type": "string",
+                  "pattern": "^https://"
+                }
+              },
+              "required": [
+                "type",
+                "value",
+                "legalContextUrl"
+              ]
+            }
+          }
+        },
+        "payload": {
+          "authorization": {
+            "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+            "nonce": "0x0007ce486e805bb4f6e266778e7ad96add6540ce0ce436da5de645d8e9917d14",
+            "to": "0xB2da9082b7f98E189Fc6Ad3bF137C8F22F44f309",
+            "validAfter": "1789999400",
+            "validBefore": "1790000300",
+            "value": "10000"
+          },
+          "signature": "0x55bc95d81f9ab8c83b5ea56d66957a7c99f17795a16b10e199cee63ddb090a9e0eecdcdfa20761b7ca074d52cddabaf80225226bbe2a2a1d33006b403485397f1c",
+          "tempoSettlementSalt": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        },
+        "resource": {
+          "url": "https://api.seller.example/v1/quote"
+        },
+        "x402Version": 2
+      }
+    },
+    {
+      "case": "the client's own 32 random bytes, which carry no H: the same payment but for its payload",
+      "random": "0xf1883aa02ce23a607babb4ce12b881b1176add368036db018551182806a1d66f",
+      "digest": "0x1e36d142d6e31cbfd1e271e36045a865946b4057aab37e8015effc4d575a7329",
+      "payload": {
+        "authorization": {
+          "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+          "nonce": "0xe96acee81ce55a5c6ababd8f6037ec25ce1ae76ad2f7f2e64a76475d4a393a43",
+          "to": "0xB2da9082b7f98E189Fc6Ad3bF137C8F22F44f309",
+          "validAfter": "1789999400",
+          "validBefore": "1790000300",
+          "value": "10000"
+        },
+        "signature": "0xc6c4af218a0664cb650b6c199e23526c4ae90b948909eb78a062bc159384207b6fc20705c531d77fc6ea3543977bb5f208b765e5ff7ddcd3de84a0ecd1f07a471c",
+        "tempoSettlementSalt": "0xf1883aa02ce23a607babb4ce12b881b1176add368036db018551182806a1d66f"
+      }
+    }
+  ],
+  "filter": [
+    {
+      "case": "the fixed option",
+      "option": {
+        "scheme": "exact",
+        "network": "eip155:8453",
+        "amount": "10000",
+        "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "payTo": "0xB2da9082b7f98E189Fc6Ad3bF137C8F22F44f309",
+        "maxTimeoutSeconds": 300,
+        "extra": {
+          "name": "USD Coin",
+          "version": "2",
+          "tempoSettlement": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+          "tempoSettlementBinding": "nonce-v1"
+        }
+      },
+      "expect": {
+        "ours": "offered",
+        "eip3009": "x402/option-not-this-pairing"
+      }
+    },
+    {
+      "case": "no binding: the option mppx's evm.charge writes under Tempo's facilitator, extra.tempoSettlement alone",
+      "option": {
+        "scheme": "exact",
+        "network": "eip155:8453",
+        "amount": "10000",
+        "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "payTo": "0xB2da9082b7f98E189Fc6Ad3bF137C8F22F44f309",
+        "maxTimeoutSeconds": 300,
+        "extra": {
+          "name": "USD Coin",
+          "version": "2",
+          "tempoSettlement": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
+        }
+      },
+      "expect": {
+        "ours": "x402/option-malformed",
+        "eip3009": "x402/option-not-this-pairing"
+      }
+    },
+    {
+      "case": "the binding and no address",
+      "option": {
+        "scheme": "exact",
+        "network": "eip155:8453",
+        "amount": "10000",
+        "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "payTo": "0xB2da9082b7f98E189Fc6Ad3bF137C8F22F44f309",
+        "maxTimeoutSeconds": 300,
+        "extra": {
+          "name": "USD Coin",
+          "version": "2",
+          "tempoSettlementBinding": "nonce-v1"
+        }
+      },
+      "expect": {
+        "ours": "x402/option-malformed",
+        "eip3009": "x402/option-not-this-pairing"
+      }
+    },
+    {
+      "case": "an address with one letter of its EIP-55 checksum in the other case",
+      "option": {
+        "scheme": "exact",
+        "network": "eip155:8453",
+        "amount": "10000",
+        "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "payTo": "0xB2da9082b7f98E189Fc6Ad3bF137C8F22F44f309",
+        "maxTimeoutSeconds": 300,
+        "extra": {
+          "name": "USD Coin",
+          "version": "2",
+          "tempoSettlement": "0x70997970c51812dc3A010C7d01b50e0d17dc79C8",
+          "tempoSettlementBinding": "nonce-v1"
+        }
+      },
+      "expect": {
+        "ours": "x402/option-malformed",
+        "eip3009": "x402/option-not-this-pairing"
+      }
+    },
+    {
+      "case": "payTo, Tempo's deposit address, with one letter of its checksum in the other case",
+      "option": {
+        "scheme": "exact",
+        "network": "eip155:8453",
+        "amount": "10000",
+        "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "payTo": "0xb2da9082b7f98E189Fc6Ad3bF137C8F22F44f309",
+        "maxTimeoutSeconds": 300,
+        "extra": {
+          "name": "USD Coin",
+          "version": "2",
+          "tempoSettlement": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+          "tempoSettlementBinding": "nonce-v1"
+        }
+      },
+      "expect": {
+        "ours": "x402/option-malformed",
+        "eip3009": "x402/option-not-this-pairing"
+      }
+    },
+    {
+      "case": "paid through Permit2, whose nonce-v1 form mppx's client does not sign",
+      "option": {
+        "scheme": "exact",
+        "network": "eip155:8453",
+        "amount": "10000",
+        "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "payTo": "0xB2da9082b7f98E189Fc6Ad3bF137C8F22F44f309",
+        "maxTimeoutSeconds": 300,
+        "extra": {
+          "name": "USD Coin",
+          "version": "2",
+          "tempoSettlement": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+          "tempoSettlementBinding": "nonce-v1",
+          "assetTransferMethod": "permit2"
+        }
+      },
+      "expect": {
+        "ours": "x402/option-malformed",
+        "eip3009": "x402/option-not-this-pairing"
+      }
+    },
+    {
+      "case": "neither member: x402/exact/eip155/eip3009's option",
+      "option": {
+        "scheme": "exact",
+        "network": "eip155:8453",
+        "amount": "10000",
+        "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "payTo": "0xB2da9082b7f98E189Fc6Ad3bF137C8F22F44f309",
+        "maxTimeoutSeconds": 300,
+        "extra": {
+          "name": "USD Coin",
+          "version": "2"
+        }
+      },
+      "expect": {
+        "ours": "x402/option-not-this-pairing",
+        "eip3009": "offered"
+      }
+    }
+  ],
+  "bound": [
+    {
+      "case": "the payment as mppx's client makes it with H for its random bytes",
+      "payment": "/client/0/payment",
+      "set": {},
+      "expect": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    },
+    {
+      "case": "the payment with no echoed extensions: the salt alone",
+      "payment": "/client/0/payment",
+      "set": {
+        "extensions": null
+      },
+      "expect": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    },
+    {
+      "case": "another salt, SHA-256(\"abd\"), beside the same nonce",
+      "payment": "/client/0/payment",
+      "set": {
+        "payload.tempoSettlementSalt": "0xa52d159f262b2c6ddb724a61840befc36eb30c88877a4030b65cbe86298449c9"
+      },
+      "expect": "x402/nonce-not-payment"
+    },
+    {
+      "case": "no salt",
+      "payment": "/client/0/payment",
+      "set": {
+        "payload.tempoSettlementSalt": null
+      },
+      "expect": "x402/salt-malformed"
+    },
+    {
+      "case": "another seller's address in the payment's accepted",
+      "payment": "/client/0/payment",
+      "set": {
+        "accepted.extra.tempoSettlement": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC"
+      },
+      "expect": "x402/nonce-not-payment"
+    },
+    {
+      "case": "another chain id, Base Sepolia's, in the payment's accepted",
+      "payment": "/client/0/payment",
+      "set": {
+        "accepted.network": "eip155:84532"
+      },
+      "expect": "x402/nonce-not-payment"
+    },
+    {
+      "case": "no binding in the payment's accepted",
+      "payment": "/client/0/payment",
+      "set": {
+        "accepted.extra.tempoSettlementBinding": null
+      },
+      "expect": "x402/option-malformed"
+    },
+    {
+      "case": "H itself as the nonce, as x402/exact/eip155/eip3009 signs it",
+      "payment": "/client/0/payment",
+      "set": {
+        "payload.authorization.nonce": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+      },
+      "expect": "x402/nonce-not-payment"
+    },
+    {
+      "case": "a stock client's payment: its own random salt makes the nonce, and is not the H its payment echoes",
+      "payment": "/client/0/payment",
+      "set": {
+        "payload": {
+          "authorization": {
+            "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+            "nonce": "0xe96acee81ce55a5c6ababd8f6037ec25ce1ae76ad2f7f2e64a76475d4a393a43",
+            "to": "0xB2da9082b7f98E189Fc6Ad3bF137C8F22F44f309",
+            "validAfter": "1789999400",
+            "validBefore": "1790000300",
+            "value": "10000"
+          },
+          "signature": "0xc6c4af218a0664cb650b6c199e23526c4ae90b948909eb78a062bc159384207b6fc20705c531d77fc6ea3543977bb5f208b765e5ff7ddcd3de84a0ecd1f07a471c",
+          "tempoSettlementSalt": "0xf1883aa02ce23a607babb4ce12b881b1176add368036db018551182806a1d66f"
+        }
+      },
+      "expect": "x402/signed-not-bound"
+    }
+  ],
+  "reference": {
+    "payment": "/client/0/payment",
+    "expectRef": {
+      "network": "eip155:8453",
+      "asset": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+      "payer": "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+      "validBefore": "1790000300",
+      "h": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+      "tempoSettlement": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
+      "presented": {
+        "token": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+        "from": "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+        "to": "0xb2da9082b7f98e189fc6ad3bf137c8f22f44f309",
+        "value": "10000",
+        "nonce": "0x0007ce486e805bb4f6e266778e7ad96add6540ce0ce436da5de645d8e9917d14"
+      },
+      "payee": "0xB2da9082b7f98E189Fc6Ad3bF137C8F22F44f309"
+    },
+    "refusals": [
+      {
+        "case": "the seller's option pays out to another address than the one in the payment's accepted",
+        "option": {
+          "scheme": "exact",
+          "network": "eip155:8453",
+          "amount": "10000",
+          "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+          "payTo": "0xB2da9082b7f98E189Fc6Ad3bF137C8F22F44f309",
+          "maxTimeoutSeconds": 300,
+          "extra": {
+            "name": "USD Coin",
+            "version": "2",
+            "tempoSettlement": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+            "tempoSettlementBinding": "nonce-v1"
+          }
+        },
+        "expect": "x402/accepted-not-option"
+      },
+      {
+        "case": "the seller's option states a position at issue that the payment's accepted leaves out, a difference Tempo's facilitator accepts",
+        "option": {
+          "scheme": "exact",
+          "network": "eip155:8453",
+          "amount": "10000",
+          "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+          "payTo": "0xB2da9082b7f98E189Fc6Ad3bF137C8F22F44f309",
+          "maxTimeoutSeconds": 300,
+          "extra": {
+            "name": "USD Coin",
+            "version": "2",
+            "tempoSettlement": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+            "tempoSettlementBinding": "nonce-v1",
+            "legalContextPosition": {
+              "number": "68731287",
+              "hash": "0xb190a442e121b2b0d8b3dd8b6ee97c1ade6e1e276d8d040bd778db502addcb23"
+            }
+          }
+        },
+        "expect": "x402/accepted-not-option"
+      }
+    ]
+  },
+  "build": [
+    {
+      "case": "a now of 599, from which no validAfter 600 seconds earlier is written",
+      "set": {
+        "now": 599
+      },
+      "expect": "x402/option-malformed"
+    }
+  ],
+  "buyer": {
+    "about": "The buyer gate's rows for this file's pairing, in the form of buyer.json's rows. B2 is the plant: the document advertises H, the hash of the ATR in B6's first check, and the link serves the planted ATR, that ATR with one byte changed; the gate declines hash-mismatch and never calls the signer. B6 is the pairing's bound check over client's first payment: check(ATR, presented) gives H, and check(planted ATR, presented) declines signed-not-bound. The ATR is abc, H its SHA-256 (FIPS 180-2 B.1), the planted ATR abd. SHA-256 values are Node's crypto's. Bytes are hex.",
+    "rows": [
+      {
+        "name": "B2",
+        "pairing": "x402/exact/eip155/tempo-settlement",
+        "plant": true,
+        "input": {
+          "doc": {
+            "x402Version": 2,
+            "resource": {
+              "url": "https://api.seller.example/v1/quote"
+            },
+            "accepts": [
+              {
+                "scheme": "exact",
+                "network": "eip155:8453",
+                "amount": "10000",
+                "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+                "payTo": "0xB2da9082b7f98E189Fc6Ad3bF137C8F22F44f309",
+                "maxTimeoutSeconds": 300,
+                "extra": {
+                  "name": "USD Coin",
+                  "version": "2",
+                  "tempoSettlement": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+                  "tempoSettlementBinding": "nonce-v1"
+                }
+              }
+            ],
+            "extensions": {
+              "legalContext": {
+                "info": {
+                  "type": "sha256",
+                  "value": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+                  "legalContextUrl": "https://atr.seller.example/7c8acfa2-f800-4192-89e9-1cef9833180f"
+                },
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "const": "sha256"
+                    },
+                    "value": {
+                      "type": "string",
+                      "pattern": "^0x[0-9a-f]{64}$"
+                    },
+                    "legalContextUrl": {
+                      "type": "string",
+                      "pattern": "^https://"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "value",
+                    "legalContextUrl"
+                  ]
+                }
+              }
+            }
+          },
+          "accepted": {
+            "scheme": "exact",
+            "network": "eip155:8453",
+            "amount": "10000",
+            "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+            "payTo": "0xB2da9082b7f98E189Fc6Ad3bF137C8F22F44f309",
+            "maxTimeoutSeconds": 300,
+            "extra": {
+              "name": "USD Coin",
+              "version": "2",
+              "tempoSettlement": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+              "tempoSettlementBinding": "nonce-v1"
+            }
+          },
+          "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+          "now": 1790000000,
+          "servesHex": "616264"
+        },
+        "advertised": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        "servedHash": "0xa52d159f262b2c6ddb724a61840befc36eb30c88877a4030b65cbe86298449c9",
+        "expect": {
+          "decline": "hash-mismatch",
+          "signCalls": 0
+        }
+      },
+      {
+        "name": "B6",
+        "pairing": "x402/exact/eip155/tempo-settlement",
+        "input": {
+          "presented": {
+            "accepted": {
+              "amount": "10000",
+              "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+              "extra": {
+                "name": "USD Coin",
+                "version": "2",
+                "tempoSettlement": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+                "tempoSettlementBinding": "nonce-v1"
+              },
+              "maxTimeoutSeconds": 300,
+              "network": "eip155:8453",
+              "payTo": "0xB2da9082b7f98E189Fc6Ad3bF137C8F22F44f309",
+              "scheme": "exact"
+            },
+            "extensions": {
+              "legalContext": {
+                "info": {
+                  "type": "sha256",
+                  "value": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+                  "legalContextUrl": "https://atr.seller.example/7c8acfa2-f800-4192-89e9-1cef9833180f"
+                },
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "const": "sha256"
+                    },
+                    "value": {
+                      "type": "string",
+                      "pattern": "^0x[0-9a-f]{64}$"
+                    },
+                    "legalContextUrl": {
+                      "type": "string",
+                      "pattern": "^https://"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "value",
+                    "legalContextUrl"
+                  ]
+                }
+              }
+            },
+            "payload": {
+              "authorization": {
+                "from": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+                "nonce": "0x0007ce486e805bb4f6e266778e7ad96add6540ce0ce436da5de645d8e9917d14",
+                "to": "0xB2da9082b7f98E189Fc6Ad3bF137C8F22F44f309",
+                "validAfter": "1789999400",
+                "validBefore": "1790000300",
+                "value": "10000"
+              },
+              "signature": "0x55bc95d81f9ab8c83b5ea56d66957a7c99f17795a16b10e199cee63ddb090a9e0eecdcdfa20761b7ca074d52cddabaf80225226bbe2a2a1d33006b403485397f1c",
+              "tempoSettlementSalt": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+            },
+            "resource": {
+              "url": "https://api.seller.example/v1/quote"
+            },
+            "x402Version": 2
+          },
+          "check": [
+            {
+              "bytesHex": "616263"
+            },
+            {
+              "bytesHex": "616264"
+            }
+          ]
+        },
+        "expect": [
+          {
+            "h": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+          },
+          {
+            "decline": "signed-not-bound"
+          }
+        ]
+      }
+    ]
+  },
+  "boundAccepted": {
+    "case": "client's first payment presented under options this pairing's read does not offer, each its option changed as the row's case names: bound holds the presented accepted to the option filter read applies and refuses each with the row's code, the code advertise gives that option. payment is a JSON Pointer (RFC 6901) into this file.",
+    "rows": [
+      {
+        "case": "the option with no extra.tempoSettlementBinding",
+        "pairing": "x402/exact/eip155/tempo-settlement",
+        "payment": "/client/0/payment",
+        "accepted": {
+          "scheme": "exact",
+          "network": "eip155:8453",
+          "amount": "10000",
+          "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+          "payTo": "0xB2da9082b7f98E189Fc6Ad3bF137C8F22F44f309",
+          "maxTimeoutSeconds": 300,
+          "extra": {
+            "name": "USD Coin",
+            "version": "2",
+            "tempoSettlement": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
+          }
+        },
+        "expect": "x402/option-malformed"
+      },
+      {
+        "case": "the option with neither extra.tempoSettlement nor extra.tempoSettlementBinding: x402/exact/eip155/eip3009's option",
+        "pairing": "x402/exact/eip155/tempo-settlement",
+        "payment": "/client/0/payment",
+        "accepted": {
+          "scheme": "exact",
+          "network": "eip155:8453",
+          "amount": "10000",
+          "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+          "payTo": "0xB2da9082b7f98E189Fc6Ad3bF137C8F22F44f309",
+          "maxTimeoutSeconds": 300,
+          "extra": {
+            "name": "USD Coin",
+            "version": "2"
+          }
+        },
+        "expect": "x402/option-not-this-pairing"
+      }
+    ]
+  },
+  "live": {
+    "about": "One payment through Tempo's facilitator on Base mainnet and its payout on Tempo mainnet, 2026-12-10, each transaction as public nodes answer it. payment is the payment the buyer presented and settled the settlement response Tempo's facilitator answered it with; payment's accepted is the seller's option, whose position at issue is a block of Base the run read before H. H is the SHA-256 of a line of text, standing for an ATR's. The buyer and the seller of the run are one account, the payer on Base and the payout's address on Tempo. base and tempo hold what a reader of each network answers, recorded from its endpoint on 2026-12-11 (recorded, UTC) by eth_getBlockByNumber, eth_getTransactionReceipt and eth_call: heads, the blocks at each mark then; position, the block the position at issue names; block, the block that holds the payment; receipt, the transaction's, from whose logs a reader of this file answers a log query, and which https://mainnet.base.org answers alike for the payment; authorizationState, the token's answer for the payer and the nonce at both heads; and on Tempo times, each block whose time the read asks. The payout's memo is keccak-256 of the UTF-8 of settled's payoutId. status is the read's answer, a bigint written in decimal; with no payout in the query it is the same without payout.",
+    "payment": {
+      "x402Version": 2,
+      "accepted": {
+        "scheme": "exact",
+        "network": "eip155:8453",
+        "amount": "10000",
+        "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "payTo": "0xB2da9082b7f98E189Fc6Ad3bF137C8F22F44f309",
+        "maxTimeoutSeconds": 300,
+        "extra": {
+          "name": "USD Coin",
+          "version": "2",
+          "tempoSettlement": "0x40E472538AD1317B8Bce10e9E267CaAA0E643643",
+          "tempoSettlementBinding": "nonce-v1",
+          "legalContextPosition": {
+            "number": "68731287",
+            "hash": "0xb190a442e121b2b0d8b3dd8b6ee97c1ade6e1e276d8d040bd778db502addcb23"
+          }
+        }
+      },
+      "payload": {
+        "authorization": {
+          "from": "0x40E472538AD1317B8Bce10e9E267CaAA0E643643",
+          "to": "0xB2da9082b7f98E189Fc6Ad3bF137C8F22F44f309",
+          "value": "10000",
+          "validAfter": "1796936993",
+          "validBefore": "1796937893",
+          "nonce": "0x353378ba5258438f253aef8965f0a5105389c6b018ad7e27d3139c697adafea2"
+        },
+        "signature": "0x12487bdfc18c2f3b400e04dcfbf7ca37ea1b189ece93ce6512b8b37bb55800170c9ea6f98881a62f33846ba38af90c935afae6588197e4a9bd553b9e5798307c1b",
+        "tempoSettlementSalt": "0x308ebe0ab61b300626a8c6766eb7bcb45cdf9d9a4feafc706b797a1135eaa978"
+      }
+    },
+    "settled": {
+      "extensions": {
+        "tempoSettlement": {
+          "amount": "10000",
+          "network": "eip155:4217",
+          "payoutId": "x402pay_e9ff54c91610952fee934607eb8df89d",
+          "status": "pending",
+          "to": "0x40e472538ad1317b8bce10e9e267caaa0e643643",
+          "token": "0x20c0000000000000000000006a37da5c996874be",
+          "transaction": null
+        }
+      },
+      "network": "eip155:8453",
+      "payer": "0x40E472538AD1317B8Bce10e9E267CaAA0E643643",
+      "success": true,
+      "transaction": "0xe832fca5cfa8d3dec78fe345028a84e8bc8685ce086435aa260285ede66d333b"
+    },
+    "base": {
+      "network": "eip155:8453",
+      "endpoint": "https://base-rpc.publicnode.com",
+      "recorded": "2026-12-11T01:32:17.109Z",
+      "heads": {
+        "finalized": {
+          "number": "68806154",
+          "timestamp": "1796951606",
+          "hash": "0x29361578dc538384c2d4036097a83fc6929626da28f5893bd35e4c2b3eaf069d"
+        },
+        "safe": {
+          "number": "68811457",
+          "timestamp": "1796952667",
+          "hash": "0xe1873bfcc2cce3570572b31e5c76f732ad228a6910de61c81e5fe9b30178c28b"
+        },
+        "latest": {
+          "number": "68811808",
+          "timestamp": "1796952737",
+          "hash": "0xa462ed1b31c9cc777ea35d50cf87a0967a6e87d3130d75378b1e0f841ad0c29a"
+        }
+      },
+      "position": {
+        "number": "68731287",
+        "timestamp": "1796936633",
+        "hash": "0xb190a442e121b2b0d8b3dd8b6ee97c1ade6e1e276d8d040bd778db502addcb23"
+      },
+      "block": {
+        "number": "68736096",
+        "timestamp": "1796937594",
+        "hash": "0x94ffd6354d85ac7d5f7d8afbd1e372beb564302774d2e47119396b4441d0decd"
+      },
+      "receipt": {
+        "transactionHash": "0xe832fca5cfa8d3dec78fe345028a84e8bc8685ce086435aa260285ede66d333b",
+        "status": 1,
+        "blockNumber": "68736096",
+        "blockHash": "0x94ffd6354d85ac7d5f7d8afbd1e372beb564302774d2e47119396b4441d0decd",
+        "transactionIndex": 10,
+        "logs": [
+          {
+            "address": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+            "topics": [
+              "0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5",
+              "0x00000000000000000000000040e472538ad1317b8bce10e9e267caaa0e643643",
+              "0x353378ba5258438f253aef8965f0a5105389c6b018ad7e27d3139c697adafea2"
+            ],
+            "data": "0x"
+          },
+          {
+            "address": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+            "topics": [
+              "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+              "0x00000000000000000000000040e472538ad1317b8bce10e9e267caaa0e643643",
+              "0x000000000000000000000000b2da9082b7f98e189fc6ad3bf137c8f22f44f309"
+            ],
+            "data": "0x0000000000000000000000000000000000000000000000000000000000002710"
+          }
+        ]
+      },
+      "authorizationState": "1"
+    },
+    "tempo": {
+      "network": "eip155:4217",
+      "endpoint": "https://rpc.tempo.xyz",
+      "recorded": "2026-12-11T01:32:17.109Z",
+      "heads": {
+        "finalized": {
+          "number": "53247828",
+          "timestamp": "1796952737",
+          "hash": "0x12e61f287bf3e2b2a43be681e72902fe24cdabd28b2fe8ebfc7eee99c947e77e"
+        },
+        "safe": {
+          "number": "53247828",
+          "timestamp": "1796952737",
+          "hash": "0x12e61f287bf3e2b2a43be681e72902fe24cdabd28b2fe8ebfc7eee99c947e77e"
+        },
+        "latest": {
+          "number": "53247828",
+          "timestamp": "1796952737",
+          "hash": "0x12e61f287bf3e2b2a43be681e72902fe24cdabd28b2fe8ebfc7eee99c947e77e"
+        }
+      },
+      "receipt": {
+        "transactionHash": "0x95c692e15222afa5ae4f53b3a4ac0b698bb4a273316295689aabc9850baef9b7",
+        "status": 1,
+        "blockNumber": "53219687",
+        "blockHash": "0x76e4695a6e1bd4cf29c150ebf732f9a01036769bb1372a6e6813023f1d016cfd",
+        "transactionIndex": 1,
+        "logs": [
+          {
+            "address": "0x4e4f4e4345000000000000000000000000000000",
+            "topics": [
+              "0x42d98041765078b1557c6a9fe7e4a27230ca413fc141df57d89acd6cc68ffb45",
+              "0x0000000000000000000000004345401a3475bbf6397ed65c11ca77d35fe7cc97",
+              "0x0022ab576901aa7220cb46f7997968171f771b8d893b8374edb415a361791520"
+            ],
+            "data": "0x0000000000000000000000000000000000000000000000000000000000000001"
+          },
+          {
+            "address": "0x20c0000000000000000000006a37da5c996874be",
+            "topics": [
+              "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+              "0x0000000000000000000000004345401a3475bbf6397ed65c11ca77d35fe7cc97",
+              "0x00000000000000000000000040e472538ad1317b8bce10e9e267caaa0e643643"
+            ],
+            "data": "0x0000000000000000000000000000000000000000000000000000000000002710"
+          },
+          {
+            "address": "0x20c0000000000000000000006a37da5c996874be",
+            "topics": [
+              "0x57bc7354aa85aed339e000bccffabbc529466af35f0772c8f8ee1145927de7f0",
+              "0x0000000000000000000000004345401a3475bbf6397ed65c11ca77d35fe7cc97",
+              "0x00000000000000000000000040e472538ad1317b8bce10e9e267caaa0e643643",
+              "0x1ee36d740933574ec48af0304775348b9c981aae79493562a470ae0adaefe972"
+            ],
+            "data": "0x0000000000000000000000000000000000000000000000000000000000002710"
+          },
+          {
+            "address": "0x20c0000000000000000000006a37da5c996874be",
+            "topics": [
+              "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+              "0x0000000000000000000000004345401a3475bbf6397ed65c11ca77d35fe7cc97",
+              "0x000000000000000000000000feec000000000000000000000000000000000000"
+            ],
+            "data": "0x00000000000000000000000000000000000000000000000000000000000000af"
+          }
+        ]
+      },
+      "times": [
+        {
+          "number": "53215062",
+          "timestamp": "1796935151",
+          "hash": "0xeeab18b20496c825b93925be5cee2f1da0c2efd66de243a0ba6303481d66b5d5"
+        },
+        {
+          "number": "53219158",
+          "timestamp": "1796937364",
+          "hash": "0x7c414d41a1280d9592852fc83d0f655058be1e9e3f6c7234127bc0e184c0c311"
+        },
+        {
+          "number": "53219414",
+          "timestamp": "1796937501",
+          "hash": "0x47f3b549df25aa5f3f4e738a745147aa342da1e6ac0320bc72668252036aa695"
+        },
+        {
+          "number": "53219542",
+          "timestamp": "1796937570",
+          "hash": "0x892d68f969ade14319c3027e84a2b02ed15e35c072c3c72943c911f45377664a"
+        },
+        {
+          "number": "53219574",
+          "timestamp": "1796937587",
+          "hash": "0xd00968ef27edb2d5a23c2a46087656fc597b87b1f0bbd530dd8e90573e82c981"
+        },
+        {
+          "number": "53219582",
+          "timestamp": "1796937591",
+          "hash": "0xfe7bbc758da5e93cf094a07ed8d9cf53a046bbb3ac90a9a887824b8855474f0a"
+        },
+        {
+          "number": "53219584",
+          "timestamp": "1796937593",
+          "hash": "0x5e6f061a52de87e68d49c70e9571812c26d9ab954ec7b0cf9c7b68ff68f1a156"
+        },
+        {
+          "number": "53219585",
+          "timestamp": "1796937593",
+          "hash": "0x1f1a296733e9551f32dd79a5201fc4c5dc1c29db7e608969d1263d9c81bef562"
+        },
+        {
+          "number": "53219586",
+          "timestamp": "1796937594",
+          "hash": "0x965ccac38971a6eac8d20fd4425afe32721a19b1782fc820b7daa6a99b5bedd6"
+        },
+        {
+          "number": "53219590",
+          "timestamp": "1796937596",
+          "hash": "0xcbb4e59abacaaadaed9dfa4e1bf9f90a294032dc051e5871d39050f231251034"
+        },
+        {
+          "number": "53219606",
+          "timestamp": "1796937604",
+          "hash": "0x8b4ec18d54f5a4cb34961ea0eeef7110e021439ded486e23442ca58ec821f300"
+        },
+        {
+          "number": "53219670",
+          "timestamp": "1796937639",
+          "hash": "0x634a9750c25d4fd2f76a1b4187431f459ef6351fb66cae55041c4becafabf420"
+        },
+        {
+          "number": "53220182",
+          "timestamp": "1796937913",
+          "hash": "0xd7a795ed53a3c76dd5d3b03a67ad8662f4978870f7cc7fea26d7f2ec37ce1374"
+        },
+        {
+          "number": "53221206",
+          "timestamp": "1796938462",
+          "hash": "0x36ec2249439a90d67b71ba5d299e09334b94e98728191e0f49134692d18a981e"
+        },
+        {
+          "number": "53223254",
+          "timestamp": "1796939560",
+          "hash": "0x15eec6ad366ace499b0a0d87e9ca6e7d525c7c11cb5b3d8e5810956a3118c95a"
+        },
+        {
+          "number": "53231446",
+          "timestamp": "1796943954",
+          "hash": "0xe9a10e0d4cd970d3a579315d3a9e032376e4c4235eef43b4506ca9253b8fa5dd"
+        },
+        {
+          "number": "53239638",
+          "timestamp": "1796948346",
+          "hash": "0xaa3a58716f73ba20fd0910e10327ef3c5c0d1f1e289d9181a32d3b014d1b5997"
+        },
+        {
+          "number": "53243734",
+          "timestamp": "1796950543",
+          "hash": "0x79a500348e42783d35dcc8b8456e6e8e37b2007667503adf984c54c1f9b24472"
+        },
+        {
+          "number": "53245782",
+          "timestamp": "1796951640",
+          "hash": "0x62ed3155cdcf4dd95274d53ab14119e7d5b1fa46e24300bd27aed83d6a87e3d2"
+        },
+        {
+          "number": "53246806",
+          "timestamp": "1796952189",
+          "hash": "0xc839d037291186e6806db1fe262d67a6392a84135683d9be6162dd85bc2fcc02"
+        },
+        {
+          "number": "53247318",
+          "timestamp": "1796952463",
+          "hash": "0x233d6aec71cd3dad53ff19bf65b15d4a25dab5b0cd3f81f8ff93339126f3f836"
+        },
+        {
+          "number": "53247574",
+          "timestamp": "1796952600",
+          "hash": "0xe29743dfd792cffec44fca27704b6e862571a891d1ae2df4b2b2a20662fa8510"
+        },
+        {
+          "number": "53247702",
+          "timestamp": "1796952669",
+          "hash": "0x8693a67899e4ef8ab25fba383d17823fdfc3a4c03e5806d3f20fff168f2da54a"
+        },
+        {
+          "number": "53247766",
+          "timestamp": "1796952703",
+          "hash": "0xdababe0f11c2d150de898ef080e20d8af947095452d615e44bbdeacda44c6dbd"
+        },
+        {
+          "number": "53247798",
+          "timestamp": "1796952720",
+          "hash": "0x53f52beeef2856cdbad52ae6cbe189a03db68d8afc4cd5f2d33b8cc32d53cb1e"
+        },
+        {
+          "number": "53247814",
+          "timestamp": "1796952729",
+          "hash": "0xe92700253d9ccb0f84761aec3dfc47809735e960037d8194b16833957d9207bd"
+        },
+        {
+          "number": "53247822",
+          "timestamp": "1796952733",
+          "hash": "0xf0cd92b6fdea0a5c1ba667e328970ee223ef628d62cadddaea1c61fa66ea3526"
+        },
+        {
+          "number": "53247826",
+          "timestamp": "1796952736",
+          "hash": "0xb54697f1fd81276740b947c16ee3c426803bb71a36e0a33a09cd6fd50381f5d0"
+        },
+        {
+          "number": "53247828",
+          "timestamp": "1796952737",
+          "hash": "0x12e61f287bf3e2b2a43be681e72902fe24cdabd28b2fe8ebfc7eee99c947e77e"
+        }
+      ]
+    },
+    "expectBound": "0x308ebe0ab61b300626a8c6766eb7bcb45cdf9d9a4feafc706b797a1135eaa978",
+    "expectRecover": "0x353378ba5258438f253aef8965f0a5105389c6b018ad7e27d3139c697adafea2",
+    "payoutMemo": "0x1ee36d740933574ec48af0304775348b9c981aae79493562a470ae0adaefe972",
+    "status": {
+      "state": "settled",
+      "transaction": "0xe832fca5cfa8d3dec78fe345028a84e8bc8685ce086435aa260285ede66d333b",
+      "position": "68736096",
+      "finality": "finalized",
+      "moved": [
+        {
+          "asset": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+          "amount": "10000",
+          "to": "0xb2da9082b7f98e189fc6ad3bf137c8f22f44f309",
+          "transaction": "0xe832fca5cfa8d3dec78fe345028a84e8bc8685ce086435aa260285ede66d333b",
+          "place": 1
+        }
+      ],
+      "signer": "0x40e472538ad1317b8bce10e9e267caaa0e643643",
+      "presented": "yes",
+      "foreign": [],
+      "payout": {
+        "state": "found",
+        "transaction": "0x95c692e15222afa5ae4f53b3a4ac0b698bb4a273316295689aabc9850baef9b7",
+        "position": "53219687",
+        "finality": "finalized",
+        "from": "0x4345401a3475bbf6397ed65c11ca77d35fe7cc97",
+        "moved": {
+          "asset": "0x20c0000000000000000000006a37da5c996874be",
+          "amount": "10000",
+          "to": "0x40e472538ad1317b8bce10e9e267caaa0e643643",
+          "transaction": "0x95c692e15222afa5ae4f53b3a4ac0b698bb4a273316295689aabc9850baef9b7",
+          "place": 2
+        }
+      }
+    }
+  }
+}

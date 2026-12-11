@@ -1,6 +1,6 @@
-// The five pairings whose search the block walk proves (the profile eip155-block-walk): x402/exact/eip155/eip3009,
-// ap2/checkout-mandate/x402, mpp/charge/evm/authorization, mpp/charge/usdc/evm and mpp/charge/evm/permit2. Through a
-// reader with `headers`, `blockReceipts` and `raw`, on a network the profile lists, each read walks its range where it would
+// The six pairings whose search the block walk proves (the profile eip155-block-walk): x402/exact/eip155/eip3009,
+// x402/exact/eip155/tempo-settlement, ap2/checkout-mandate/x402, mpp/charge/evm/authorization, mpp/charge/usdc/evm and
+// mpp/charge/evm/permit2. Through a reader with `headers`, `blockReceipts` and `raw`, on a network the profile lists, each read walks its range where it would
 // otherwise answer `absence-unproven`: the walk finds the act a log listing leaves out, and, finding none, proves the
 // absence that lets the read answer `failed`. Without the two members, on another network, or from below the network's
 // first block, the read answers as before. The walk moves on in every call and carries its position; a reorganisation
@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import { ReaderError, type Hex } from "../src/evm.js";
 import { BINDINGS } from "../src/index.js";
 import type { EvmCursor, EvmQuery, EvmReader } from "../src/internal/evm.js";
+import { tempoSettlementNonce } from "../src/x402.js";
 import { ledgerReader, type LedgerSpec, type LedgerTx } from "./eip155-tempo-mpp-ledger.js";
 import { atIssueElsewhere, blockHash, issuedAt, signedTx, walkingReader, type Blocks } from "./evm-blocks.js";
 
@@ -50,9 +51,9 @@ const query = (search?: EvmCursor): EvmQuery<unknown> => ({ act: "payment", fina
 /** A transaction of the ledger, named by the hash of its signed bytes, which hold its recipient and call data (`signedTx`). */
 const signed = (tag: string, t: Omit<LedgerTx, "hash" | "raw">): LedgerTx => ({ ...signedTx(tag, t), ...t });
 
-/** The payer's EIP-3009 use of V on the other token, to the payee, at `block`, its signature in that token's domain. */
-async function useOnOther(block: bigint, chainId: number): Promise<LedgerTx> {
-  const message = { from: account.address, to: PAYEE, value: 1000n, validAfter: 0n, validBefore: 1400n, nonce: V };
+/** The payer's EIP-3009 use of `nonce` on the other token, to the payee, at `block`, its signature in that token's domain. */
+async function useOnOther(block: bigint, chainId: number, nonce: Hex = V): Promise<LedgerTx> {
+  const message = { from: account.address, to: PAYEE, value: 1000n, validAfter: 0n, validBefore: 1400n, nonce };
   const sig = parseSignature(
     await account.signTypedData({
       domain: { name: "USD Coin", version: "2", chainId, verifyingContract: OTHER },
@@ -75,9 +76,9 @@ async function useOnOther(block: bigint, chainId: number): Promise<LedgerTx> {
     status: 1,
     from: `0x${"fa".repeat(20)}` as Hex,
     to: OTHER,
-    input: encodeFunctionData({ abi: ABI, functionName: "transferWithAuthorization", args: [account.address, PAYEE, 1000n, 0n, 1400n, V, Number(sig.v ?? 27n + BigInt(sig.yParity)), sig.r, sig.s] }) as Hex,
+    input: encodeFunctionData({ abi: ABI, functionName: "transferWithAuthorization", args: [account.address, PAYEE, 1000n, 0n, 1400n, nonce, Number(sig.v ?? 27n + BigInt(sig.yParity)), sig.r, sig.s] }) as Hex,
     logs: [
-      { address: OTHER, topics: encodeEventTopics({ abi: ABI, eventName: "AuthorizationUsed", args: { authorizer: account.address, nonce: V } }) as Hex[], data: "0x" as Hex },
+      { address: OTHER, topics: encodeEventTopics({ abi: ABI, eventName: "AuthorizationUsed", args: { authorizer: account.address, nonce } }) as Hex[], data: "0x" as Hex },
       { address: OTHER, topics: encodeEventTopics({ abi: ABI, eventName: "Transfer", args: { from: account.address, to: PAYEE } }) as Hex[], data: encodeAbiParameters([{ type: "uint256" }], [1000n]) },
     ],
   });
@@ -163,12 +164,22 @@ function walking(spec: LedgerSpec, blocks: Omit<Blocks, "txs" | "latest"> = {}, 
   return { reader, members: reader.members, base };
 }
 
+/** The seller's address on Tempo, which `x402/exact/eip155/tempo-settlement`'s nonce holds with the chain and H, V here. */
+const SELLER_ON_TEMPO = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as Hex;
+const tempoNonce = (network: string): Hex => tempoSettlementNonce(network, SELLER_ON_TEMPO, V) as Hex;
+
 /** Each pairing: its reference, the payer's act under another single-use value, the call answers, and whether it cancels. */
 const PAIRINGS = [
   {
     id: "x402/exact/eip155/eip3009",
     ref: (network: string) => ({ network, payee: PAYEE, h: V, asset: ASSET, payer: PAYER, validBefore: BOUND, presented: { token: ASSET, from: PAYER, to: PAYEE, value: "1000", nonce: V } }),
     retry: (block: bigint, chainId: number) => useOnOther(block, chainId),
+    calls: (usedFrom?: bigint) => eip3009Calls(usedFrom),
+  },
+  {
+    id: "x402/exact/eip155/tempo-settlement",
+    ref: (network: string) => ({ network, payee: PAYEE, h: V, tempoSettlement: SELLER_ON_TEMPO, asset: ASSET, payer: PAYER, validBefore: BOUND, presented: { token: ASSET, from: PAYER, to: PAYEE, value: "1000", nonce: tempoNonce(network) } }),
+    retry: (block: bigint, chainId: number) => useOnOther(block, chainId, tempoNonce(`eip155:${chainId}`)),
     calls: (usedFrom?: bigint) => eip3009Calls(usedFrom),
   },
   {

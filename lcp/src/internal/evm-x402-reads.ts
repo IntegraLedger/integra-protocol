@@ -76,7 +76,8 @@ function isEip155(n: unknown): boolean {
   return typeof n === "string" && n.startsWith("eip155:") && chainIdOf(n) !== undefined;
 }
 
-function isEip3009Ref(r: unknown): r is Eip3009Ref {
+/** True for a reference of the EIP-3009 read's form. */
+export function isEip3009Ref(r: unknown): r is Eip3009Ref {
   return (
     isObject(r) &&
     isEip155(r["network"]) &&

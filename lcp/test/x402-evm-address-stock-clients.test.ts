@@ -39,7 +39,7 @@ const at = Math.floor(Date.UTC(2026, 11, 10) / 1000);
 const captureExtra = { name: "USDC", version: "2", captureAuthorizer: OTHER, feeRecipient: OTHER, captureDeadline: at + 3600, refundDeadline: at + 7200, minFeeBps: 0, maxFeeBps: 100 };
 
 describe("each x402 EVM profile's stock client, as its Addresses sentence states it", () => {
-  it.each(["x402-exact-eip155-eip3009.md", "x402-exact-eip155-gateway-batched.md", "x402-exact-eip155-permit2.md", "x402-upto-eip155-permit2.md", "x402-exact-eip155-erc7710.md", "x402-exact-eip155-erc7710-salt.md", "x402-batch-settlement-eip155.md", "x402-auth-capture-eip155.md"])(
+  it.each(["x402-exact-eip155-eip3009.md", "x402-exact-eip155-tempo-settlement.md", "x402-exact-eip155-gateway-batched.md", "x402-exact-eip155-permit2.md", "x402-upto-eip155-permit2.md", "x402-exact-eip155-erc7710.md", "x402-exact-eip155-erc7710-salt.md", "x402-batch-settlement-eip155.md", "x402-auth-capture-eip155.md"])(
     "%s: no profile says stock mppx refuses such an address",
     (file) => {
       expect(profile(file)).toContain("**Addresses.**");
@@ -61,6 +61,22 @@ describe("each x402 EVM profile's stock client, as its Addresses sentence states
     const sent = JSON.parse(Buffer.from(header, "base64").toString()) as { accepted: { payTo: string }; payload: { authorization: { to: string } } };
     expect(sent.payload.authorization.to).toBe(GOOD);
     expect(sent.accepted.payTo).toBe(BAD);
+  });
+
+  it("x402/exact/eip155/tempo-settlement: mppx's x402 exact client re-checksums payTo, asset and extra.tempoSettlement and pays", async () => {
+    expect(profile("x402-exact-eip155-tempo-settlement.md")).toContain("The stock client pays such an option: it re-checksums `payTo`, `asset` and `extra.tempoSettlement`");
+    const dist = dirname(createRequire(import.meta.url).resolve("mppx"));
+    const load = (file: string): Promise<unknown> => import(pathToFileURL(join(dist, "x402", file)).href);
+    const client = (await load("client/Exact.js")) as { createCredential(p: unknown): Promise<string> };
+    const settlement = (await load("internal/TempoSettlement.js")) as { nonce(p: { chainId: number; recipient: string; salt: string }): string };
+    const extra = { name: "USDC", version: "2", tempoSettlement: BAD, tempoSettlementBinding: "nonce-v1" };
+    const header = await client.createCredential({
+      challenge: { request: { ...base, asset: BAD, payTo: BAD, extra, resource: { url: "https://seller.example/x" } } },
+      config: { account },
+    });
+    const sent = JSON.parse(Buffer.from(header, "base64").toString()) as { payload: { authorization: { to: string; nonce: string }; tempoSettlementSalt: string } };
+    expect(sent.payload.authorization.to).toBe(GOOD);
+    expect(sent.payload.authorization.nonce).toBe(settlement.nonce({ chainId: 84532, recipient: GOOD, salt: sent.payload.tempoSettlementSalt }));
   });
 
   it("x402/exact/eip155/permit2: @x402/evm's exact Permit2 client re-checksums asset and payTo and pays", async () => {

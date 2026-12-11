@@ -19,6 +19,7 @@ describe("the EVM x402 profiles", () => {
     rowsOf(
       [
         ["x402-exact-eip155-eip3009.md", "x402/exact/eip155/eip3009"],
+        ["x402-exact-eip155-tempo-settlement.md", "x402/exact/eip155/tempo-settlement"],
         ["x402-exact-eip155-permit2.md", "x402/exact/eip155/permit2"],
         ["x402-upto-eip155-permit2.md", "x402/upto/eip155/permit2"],
         ["x402-exact-eip155-erc7710-salt.md", "x402/exact/eip155/erc7710-salt"],
@@ -26,7 +27,7 @@ describe("the EVM x402 profiles", () => {
         ["x402-batch-settlement-eip155.md", "x402/batch-settlement/eip155"],
       ] as const,
       "the EVM x402 profiles that carry H in a signed field",
-      { exact: 6 },
+      { exact: 7 },
     ),
   )("%s: its title, then the two shared rules first", (file, id) => {
     const all = lines(read(file));
