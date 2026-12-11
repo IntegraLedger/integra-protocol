@@ -73,6 +73,8 @@ interface Row {
     chain?: { from: number; base?: number; skipped?: number[] };
     nonceMoved?: boolean;
     filler?: number;
+    /** The most signatures a page of `getSignaturesForAddress` holds, where an endpoint pages shorter than it is asked. */
+    page?: number;
     /** The page of `getSignaturesForAddress`, counted from 1, from which the node fails the call. */
     failFrom?: number;
     /**
@@ -315,7 +317,7 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
       if (r.behind !== undefined && (page.minContextSlot ?? 0n) <= BigInt(r.behind)) list = list.filter((e) => e.slot <= BigInt(r.behind!));
       if (r.floor !== undefined) list = list.filter((e) => e.slot >= BigInt(r.floor!));
       if (page.before !== undefined) list = list.slice(list.findIndex((e) => e.signature === page.before) + 1);
-      list = list.slice(0, page.limit);
+      list = list.slice(0, r.page ?? page.limit);
       if (r.malformedFrom !== undefined && n >= r.malformedFrom) return list.map((e) => ({ ...e, slot: Number(e.slot) })) as never;
       return list;
     },
@@ -356,7 +358,15 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
       : Object.fromEntries(
           Object.entries(row.query.search).map(([k, v]) => [
             k,
-            k === "before" || k === "to" || k === "head" ? sigOf(v as string) : k === "met" ? (v as string[]).map(sigOf) : k === "for" && v === "ref" ? forOf(ref) : v,
+            k === "before" || k === "to" || k === "head"
+              ? sigOf(v as string)
+              : k === "met"
+                ? (v as string[]).map(sigOf)
+                : k === "above"
+                  ? (v as { signature: string; slot: string }[]).map((a) => ({ ...a, signature: sigOf(a.signature) }))
+                  : k === "for" && v === "ref"
+                    ? forOf(ref)
+                    : v,
           ]),
         );
   // A position the row gives sealed: its check written over its members as the read writes it.
@@ -372,7 +382,7 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
 }
 
 describe("svm-read.json: the Solana read's own rules", () => {
-  for (const row of rowsOf<Row>(V.rows, "svm-read.json rows", { exact: 46 })) {
+  for (const row of rowsOf<Row>(V.rows, "svm-read.json rows", { exact: 52 })) {
     it(`${row.case} (${row.rules})`, async () => {
       const { answer, asked } = await run(row);
       expect(answer).toEqual(row.expect);
@@ -409,6 +419,27 @@ describe("the Solana read: a listing that ends above the position at issue (read
   it("a handle whose head the node no longer lists, as one whose history has moved past it: its listing ends where the node's does, and the walk goes on", async () => {
     const txs: Tx[] = [{ id: "o1", ...none, slot: 1050 }, { id: "o2", ...none, slot: 1060 }];
     expect((await run(fresh(txs, { act: "payment", finality: "finalized", search: { head: "o0" } }))).answer).toEqual(FAILED);
+  });
+});
+
+describe("the Solana read: the listing reads the position's own slot whole (read-status rule 16)", () => {
+  it("an act in the position's slot, first on the page after the one that reaches that slot, is found: settled, wherever it lies", async () => {
+    const row: Row = {
+      case: "999 signatures above the position, then two in its own slot, the second the act's",
+      rules: "the Solana read's search; read-status 16",
+      pairing: "x402/exact/solana",
+      ref: { holds: "unsigned", tx: "t1", position: AT_1000 },
+      query: { act: "payment", finality: "finalized" },
+      txs: [
+        { id: "o1", memo: "none", to: "none", at: "finalized", slot: 1000 },
+        { id: "t1", at: "finalized", slot: 1000 },
+        { id: "o0", memo: "none", to: "none", at: "finalized", slot: 900 },
+      ],
+      // No block is read: the walk would look below the position for the message's blockhash, and meet the act there.
+      reader: { firstAvailableBlock: 0, finalized: 1100, confirmed: 1100, filler: 999 },
+      expect: undefined,
+    };
+    expect((await run(row)).answer).toMatchObject({ state: "settled", transaction: "t1", position: "1000" });
   });
 });
 

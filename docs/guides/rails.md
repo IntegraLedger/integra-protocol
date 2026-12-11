@@ -478,8 +478,8 @@ land refuses the page. Each
 page after a range's first is asked below the signature listed before the last one and must list that one first: a
 node that does not hold the signature a page is asked below answers an error from Agave 4.0.0 and an empty page before
 it, and neither ends the search. A listing ends where it lists a signature below the position at issue, or at the end of
-what the node lists, a page shorter than the 1,000 asked, as it does for an account whose first transaction is after the
-position. It shows no history there; the walk below does, so with a position at issue the read never answers
+what the node lists, a page that lists nothing below the last signature listed, as it does for an account whose first
+transaction is after the position, and the next call then lists it again. It shows no history there; the walk below does, so with a position at issue the read never answers
 `history-gap` for absence. A read whose option states no position reads the listing to the end the node lists, and makes
 no walk: a payment presented as a transaction alone, whose value the read cannot read, that the read finds nowhere answers
 `pending`, `absence-unproven`, since with no position a read proves absence only by reads of state. A pass not read
@@ -507,14 +507,17 @@ it proves absence, and the read answers `failed` where the ledger gives it: a bl
 has read the 151 blocks after its blockhash's own block with no landing. The walk holds the position to the chain: the
 first block above it must name the position's slot and blockhash as its parent's, and where it does not the answer is
 `unreadable`, `position-mismatch`, unless an act is found. The call that first shows that the message can no longer land
-fixes the search's end at its own latest head: the walk reads to that end across calls, and a `failed` answer states it
-as `through`. Under a durable nonce, no run having shown the
+fixes the search's end at the highest slot any call has reached: the walk reads to that end across calls, and a `failed`
+answer states it as `through`. Pass each call the position the last answer gave: it carries each act met only above the
+final head, which every later call looks up again, and that highest slot, so a call a node behind answers is `pending`,
+never `failed`. Where the walk meets no block whose blockhash is the message's, it ends 151 slots past the head your
+first call read, and the answer stays `pending`, `not-found`. Under a durable nonce, no run having shown the
 rule by which a transaction consumes a nonce, the read makes no walk and answers `pending`, `absence-unproven`,
 where it would answer `failed`, `before-position` included; so does a read whose option states no position. The walk
 reads one `getBlock` for each
 block of the whole chain from the position to that end, at most 32 reader calls a call, each moving the search on: on
-mainnet about 0.35 GB for the earliest `failed`, and about 37 GB more for each hour between the position and the read's
-first call. Each second by which the position is stale when you state it adds about 7 to 17 MB to the walk of every sale
+mainnet about 0.35 GB for the earliest `failed`, and about 37 GB more for each hour between the position and the call
+that first shows that the message can no longer land. Each second by which the position is stale when you state it adds about 7 to 17 MB to the walk of every sale
 that is not paid, so refresh the final head you state every second or two. The
 search position that carries the walk is bound to the read it was made for, its reference and the position at issue
 among its keys, and one that is not is `unreadable`, `unparseable`; it is the read's own state, so keep it as the read gave it. The proof rests on the

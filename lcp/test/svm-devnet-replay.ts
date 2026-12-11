@@ -114,12 +114,16 @@ export function readerFor(looked: string[]): SvmReader {
       const r = answer<RpcTransaction | null>("getTransaction", [signature, { encoding: "base64", maxSupportedTransactionVersion: 1, commitment }]);
       return r === null ? { notFound: true } : landedOf(r);
     },
-    async signatures(address, { minContextSlot, ...page }) {
+    // A listing is recorded on its one page, which holds fewer than the 1,000 asked, so all the account has: a page asked
+    // below a signature of it is what that page lists below it.
+    async signatures(address, { minContextSlot, before, ...page }) {
       const r = answer<Entry[]>("getSignaturesForAddress", [
         address,
         { ...page, ...(minContextSlot === undefined ? {} : { minContextSlot: Number(minContextSlot) }) },
       ]);
-      return r.map((e) => ({ signature: e.signature, slot: BigInt(e.slot), memo: e.memo }));
+      const from = before === undefined ? 0 : r.findIndex((e) => e.signature === before) + 1;
+      if (before !== undefined && from === 0) throw new Error(`the recorded listing holds no ${before}`);
+      return r.slice(from).map((e) => ({ signature: e.signature, slot: BigInt(e.slot), memo: e.memo }));
     },
     async slot(commitment) {
       return BigInt(answer<number>("getSlot", [{ commitment }]));

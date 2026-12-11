@@ -95,13 +95,29 @@ describe("the search's end, fixed in the call that first shows the message can n
     expect(answers.at(-1)).toMatchObject({ state: "failed", reason: "transaction-failed", position: 530_741_893n, through: 530_741_893n });
   });
 
-  it("the message presented landed, failed, which the listing left out and the walk alone finds, above the latest head the call read: the end is the landing's slot", async () => {
+  it("the message presented landed, failed, which the listing left out and the walk alone finds, above the latest head the call read: the end is the highest slot the call read, at or past the landing", async () => {
     const failed = F.reads.find((r) => r.name === "failed")!;
     const ref = { ...(await unnamed(decoded(landedAt(failed.transaction)), failed.payee)), position: recordedAt(530_741_892n) };
     const heads: Heads = { confirmed: 530_741_892n, finalized: 530_741_895n };
     const answers = await calls(ref, nodeAt(heads, [], undefined, [failed.transaction]));
     expect(answers).toHaveLength(1);
-    expect(answers[0]).toMatchObject({ state: "failed", reason: "transaction-failed", position: 530_741_893n, through: 530_741_893n });
+    expect(answers[0]).toMatchObject({ state: "failed", reason: "transaction-failed", position: 530_741_893n, through: 530_741_895n });
+  });
+
+  it("the call that shows the window read names a confirmed head below the finalized blocks it read, as a load-balanced endpoint's nodes answer: the end is the highest of them, so that through is never below a block the proof read", async () => {
+    const heads: Heads = { confirmed: 531_155_900n, finalized: HEAD };
+    expect((await calls(await refOf(hPrime), nodeAt(heads))).at(-1)).toMatchObject({ state: "failed", reason: "instrument-unused", through: HEAD });
+  });
+
+  it("the end at a confirmed slot the chain never finalizes a block at: the walk begins above it and links down past it, failed through it, never history-gap at every later call", async () => {
+    // Slot 531,155,988 is one devnet skipped; the node named it at confirmed, as before a cluster drops a block.
+    const heads: Heads = { confirmed: 531_155_988n, finalized: WINDOW_END };
+    const asked: bigint[] = [];
+    const answers = await calls(await refOf(hPrime), nodeAt(heads, asked), onceShown(heads, asked, HEAD));
+    expect(answers.at(-1)).toEqual({ state: "failed", reason: "instrument-unused", finality: "finalized", through: 531_155_988n, foreign: [] });
+    // The first call that asks for the end holds, as at any slot a descent begins at; the next begins above it.
+    expect(asked.slice(-4)).toEqual([531_155_988n, 531_155_988n, HEAD, 531_155_987n]);
+    expect(answers.some((a) => a.state === "unreadable")).toBe(false);
   });
 
   it("the end at the position itself, the message landed there: the first descent begins above it, at the block that names the position: failed, before-position, through the end", async () => {
@@ -127,7 +143,8 @@ describe("the search's end, fixed in the call that first shows the message can n
     expect(held).toMatchObject({ state: "pending", reason: "search-incomplete", rangeLeft: false, search: { end: WINDOW_END.toString() } });
     asked.length = 0;
     heads.confirmed = heads.finalized = HEAD;
-    expect(await svmStatus(ref, reader, { ...query, search: positionIn(held) })).toEqual(held);
+    const { search: _held, ...same } = held as Extract<SvmStatus, { state: "pending" }>;
+    expect(await svmStatus(ref, reader, { ...query, search: positionIn(held) })).toMatchObject({ ...same, search: { end: WINDOW_END.toString() } });
     expect(asked).toEqual([]);
   });
 });

@@ -11,8 +11,9 @@ const SEARCH =
   "with `minContextSlot` at or past every slot the single-use value was read at, before the search, and each after a " +
   "range's first below the signature listed before the last one, which it must list again, since a node that does not " +
   "hold the signature a page is asked below fails the page or lists nothing. A listing ends where it lists a signature " +
-  "below the issue slot, or at the end of what the node lists, a page shorter than the 1,000 asked. Every transaction " +
-  "the buyer signs is listed there, its " +
+  "below the issue slot, or at the end of what the node lists, a page that lists nothing below the last signature " +
+  "listed, and the next call lists again, from the head, a listing that ended so. Every transaction the buyer signs is " +
+  "listed there, its " +
   "top-level Memo instructions rendered; but the listing is an index, which a node can answer with less than the " +
   "ledger holds and say nothing of it, so the listing read whole proves no absence. Where the offer states the issue slot, " +
   "the message presented uses no durable nonce and " +
@@ -25,14 +26,20 @@ const SEARCH =
   "its reference and its own members, and one that is not is `unreadable`, `unparseable`. The walk holds the issue slot to " +
   "the chain by the blockhash the offer states with it, at no further call: the first block above it must name that slot " +
   "and that blockhash as its parent's, and where it does not the answer is `unreadable`, `position-mismatch`, an act found " +
-  "standing. The call that first shows that the message presented can no longer land fixes the search's end at its own " +
-  "latest head: the walk reads to that end across calls and no further, and a `failed` answer states it as `through`. " +
+  "standing; a seller takes both from one `getLatestBlockhash` answer at `finalized`. The call that first shows that the message presented can no longer land fixes the search's end at the " +
+  "highest slot any call has reached, its own latest head among them: the walk reads to that end across calls and no " +
+  "further, and a `failed` answer states it as `through`. Each `pending` answer carries each act met only above the " +
+  "final head and each candidate no lookup found, which every later call looks up first, and that highest slot, which " +
+  "the walk reads to before the read states any absence, so that a call a node behind answers is `pending`, never " +
+  "`failed`. Where the walk meets no block whose blockhash is the message's, it ends 151 slots past the latest head the " +
+  "first call read: `pending`, `not-found`, never `failed`. " +
   "The proof rests on the " +
   "endpoint serving the blocks as its node holds them: `getBlock` carries no commitment an RPC read can check, so an " +
   "endpoint that drops a transaction from both a `getBlock` answer and the listing can fake absence, and an operator " +
   "that relies on `failed` reads through its own node or a provider it trusts. Its cost is one `getBlock` for each block " +
   "of the whole chain from the issue slot to that end: on mainnet about 0.35 GB for the earliest `failed`, about 37 GB " +
-  "more for each hour between the issue slot and the read's first call, and about 7 to 17 MB more for each second by " +
+  "more for each hour between the issue slot and the call that first shows that the message can no longer land, and " +
+  "about 7 to 17 MB more for each second by " +
   "which the issue slot was stale when the offer stated it, on every sale that is not paid, so that a seller that states " +
   "a final head it reads in the background refreshes it every second or two. Under a durable nonce the read makes no " +
   "walk. Where the offer states " +
