@@ -724,7 +724,8 @@ type Ap2X402Family = Omit<Ap2Family, "option" | "landed" | "query" | "answer"> &
  * `pending`, `search-incomplete` with range left and `absence-unproven` read whole, where it would answer `failed`, but
  * through a reader with `headers`, `blockReceipts` and `raw`, from the position at issue the reference states
  * (`position`, which `reference` takes from the payment method the merchant issued), on a network the profile
- * `eip155-block-walk` lists, where it then walks the blocks, and the walk, read whole, proves absence. A value that is
+ * `eip155-block-walk` lists, where it walks the blocks from the first call that reads, at the final mark, that the
+ * authorization can be used no more, and the walk, read whole, proves absence. A value that is
  * not a JSON object gets `ap2/mandate-malformed`, as `bound` refuses it.
  */
 export const checkoutMandateX402 = Object.freeze({

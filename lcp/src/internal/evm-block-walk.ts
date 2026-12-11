@@ -1,18 +1,19 @@
 /**
- * The block walk, the profile `eip155-block-walk`: a search for logs that proves absence (read-status rule 25). It reads
- * every header of its range, in the pages the reader serves, each linked to the one read before it by `parentHash`;
- * it skips a block only where the header's `logsBloom`, which the network's consensus computes over every log of the
- * block, shows that no filter of the search can match; and it reads every other block's receipts, held whole to the
- * header's `receiptsRoot`, so that an answer short of the block, or another block's, shows itself. The logs of those
- * receipts that a filter matches are the search's entries. Its position carries across calls (`EvmProof`), so that a
- * reader that serves few reads a call still moves it on, and a reorganisation above the final mark shows itself as a
- * broken link. A receipt that holds an entry is kept only once the transaction hash the endpoint names it by, which
- * the receipts root does not commit to, is held to its transaction, and with it the transaction's signed bytes, from
- * which a read takes the body it classifies the transaction by. Nothing here knows a pairing: a read gives its
- * filters, and the reader's members, `headers`, `blockReceipts`, `receipt` and `raw`, which `EvmReader` and every reader
- * that extends it take.
+ * The block walk, the profile `eip155-block-walk`: a search for logs that proves absence (read-status rule 25). It
+ * reads every header of its range, in the pages the reader serves, from the block after the position at issue, whose
+ * block's hash it holds to the one the position states, to a head fixed where the walk begins, each linked to the one
+ * read before it by `parentHash`; it skips a block only where the header's `logsBloom`, which the network's consensus
+ * computes over every log of the block, shows that no filter of the search can match; and it reads every other block's
+ * receipts, held whole to the header's `receiptsRoot`, so that an answer short of the block, or another block's, shows
+ * itself. The logs of those receipts that a filter matches are the search's entries. Its position carries across calls
+ * (`EvmProof`), so that a reader that serves few reads a call still moves it on, and a reorganisation above the final
+ * mark shows itself as a broken link. A receipt that holds an entry is kept only once the transaction hash the endpoint
+ * names it by, which the receipts root does not commit to, is held to its transaction, and with it the transaction's
+ * signed bytes, from which a read takes the body it classifies the transaction by. Nothing here knows a pairing: a read
+ * gives its filters, and the reader's members, `headers`, `blockReceipts`, `receipt` and `raw`, which `EvmReader` and
+ * every reader that extends it take.
  */
-import { bytesOf, hexOf, keccak, type Hex } from "../evm-abi.js";
+import { bytesOf, hexOf, keccak, uintWord, type Hex } from "../evm-abi.js";
 import { isObject } from "../fields.js";
 import { rlpBytes, rlpList, rlpUintBytes } from "../rlp.js";
 import { isLog, isReceipt, namesAsked, rejected, type EvmLog, type EvmLogEntry, type EvmReceipt } from "./evm.js";
@@ -52,16 +53,22 @@ export interface EvmBlockReceipt {
 
 /**
  * The block walk's position, carried in `EvmCursor.proof`: `from`, the block it began at, the block after the position
- * at issue the read's reference states; `filters`, the digest of the network, the search's filters and the values the
- * read binds the search to, where it binds any (`searchDigest`); `next`, the next block it reads; `parent`, the hash of
- * block `next − 1` as it read it, absent where it has read nothing; and `settled`, the highest block it read at or
- * below the final head of the call that read it, with its hash, absent where it has read none. Every block from `from`
- * to `next − 1` has been read, each linked to the one before it, and every log a filter matches in it was found. A read
- * refuses a position whose `from` or `filters` is not its own (`unparseable`), so that a position carried from another
- * sale's search, or made under another stated position, is never read as this search's.
+ * at issue the read's reference states; `end`, the block it reads to, fixed when it began at the latest head of that
+ * call, the first that read, at the final mark, that the instrument presented can land no more, so that a chain that
+ * makes blocks faster than a reader serves them never keeps the walk from its end; `filters`, the digest of the
+ * network, the search's filters, the values the read binds the search to, the hash the position at issue states and
+ * the instrument presented with its bound among them (`searchDigest`), and `end` (`proofDigest`); `next`, the next
+ * block it reads; `parent`, the hash of block `next − 1` as it read it, absent where it has read nothing; and
+ * `settled`, the highest block it read at or below the final head of the call that read it, with its hash, absent
+ * where it has read none. Every block from `from` to `next − 1` has been read, the first linked to the block at the
+ * position at issue by the hash the position states, each other to the one before it, and every log a filter matches
+ * in it was found. A read refuses a position whose `from` or `filters` is not its own (`unparseable`, `isOfSearch`),
+ * so that a position carried from another payment's search, or made under another stated position, its number or its
+ * hash, or one whose `end` was edited, is never read as this search's.
  */
 export interface EvmProof {
   readonly from: bigint;
+  readonly end: bigint;
   readonly filters: Hex;
   readonly next: bigint;
   readonly parent?: Hex;
@@ -135,11 +142,11 @@ export interface WalkFilter {
 }
 
 /**
- * The digest a walk's position carries of the search it walks: keccak-256 of the RLP list of the network's CAIP-2 id and,
- * for each filter in order, the list of its emitter (empty where it names none) and its topics (each empty where any
- * matches), bytes compared whatever their case; and, where the search is bound to values its filters need not name
- * (`binds`, as a Tempo read binds its walk to H, `tempoWalk`), the list of those values, the list absent where it binds
- * none.
+ * The digest of the search a walk reads: keccak-256 of the RLP list of the network's CAIP-2 id and, for each filter in
+ * order, the list of its emitter (empty where it names none) and its topics (each empty where any matches), bytes
+ * compared whatever their case; and, where the search is bound to values its filters need not name (`binds`: H, the
+ * hash the position at issue states, the single-use value of the instrument presented and its signed bound,
+ * `bindWord`), the list of those values, the list absent where it binds none.
  */
 export function searchDigest(network: string, filters: readonly WalkFilter[], binds: readonly Hex[] = []): Hex {
   const empty = new Uint8Array(0);
@@ -148,6 +155,21 @@ export function searchDigest(network: string, filters: readonly WalkFilter[], bi
   );
   const bound = binds.length === 0 ? [] : [rlpList(binds.map((b) => rlpBytes(bytesOf(b)!)))];
   return hexOf(keccak(rlpList([rlpBytes(new TextEncoder().encode(network)), rlpList(items), ...bound])));
+}
+
+/** A number a search is bound to, as `searchDigest` takes it: its 32-byte word, and no bytes for one there is none of. */
+export function bindWord(n: bigint | null | undefined): Hex {
+  return n === undefined || n === null ? "0x" : hexOf(uintWord(n));
+}
+
+/** The digest a walk's position carries (`EvmProof.filters`): of its search's digest (`searchDigest`) and of its end. */
+export function proofDigest(search: Hex, end: bigint): Hex {
+  return hexOf(keccak(rlpList([rlpBytes(bytesOf(search)!), rlpBytes(uintWord(end))])));
+}
+
+/** Whether a walk position is one of the search that begins at `start` under the digest `search`, its end unedited. */
+export function isOfSearch(proof: EvmProof, start: bigint, search: Hex): boolean {
+  return proof.from === start && sameHex(proof.filters, proofDigest(search, proof.end));
 }
 
 /** The three bloom bits of an item: from each of the first three byte pairs of its keccak-256, mod 2,048. */
@@ -411,16 +433,21 @@ async function labelHeld(reader: EvmBlockReader, h: EvmHeader, index: number, r:
 export interface WalkAt {
   /** The search's start: the block after the position at issue the read's reference states. */
   readonly start: bigint;
+  /** The hash that position states, the hash of block `start − 1`, which the walk holds to the chain before it reads on. */
+  readonly issued: Hex;
   /**
    * The digest of the network, the filters and the values the read binds the search to (`searchDigest`), which the
-   * position carries.
+   * position carries with its end's (`proofDigest`).
    */
   readonly digest: Hex;
   /** The walk the search position given carries; absent where the walk begins in this call, at `start`. */
   readonly proof?: EvmProof;
   /** The final head the call read: a block read at or below it is `settled`. */
   readonly final: bigint;
-  /** The latest head the call read, where the walk ends. */
+  /**
+   * The latest head the call read, the highest block it reads: the end a walk begun in this call is fixed to read to
+   * (`EvmProof.end`), one the search position given carries keeping its own.
+   */
   readonly latest: bigint;
   /** Whether a log a filter matches is one the search keeps; absent, every one. */
   readonly entry?: (e: EvmLogEntry) => boolean;
@@ -461,8 +488,16 @@ export interface Walked {
    * by a transaction's hash that names one of these blocks.
    */
   readonly hashes: ReadonlyMap<bigint, Hex>;
-  /** True where the walk read every block to the latest head, each linked to the one before it. */
+  /** The block the walk reads to (`EvmProof.end`), the head its absence is proven to where it is read whole. */
+  readonly end: bigint;
+  /** True where the walk read every block to its end, each linked to the one before it. */
   readonly whole: boolean;
+  /**
+   * True where the block at the position at issue, read before the search's first block, has another hash than the
+   * position states: the walk read nothing from it, and the read proves nothing from that position (`Facts.start`
+   * `mismatch`).
+   */
+  readonly mismatch: boolean;
   /**
    * True where the block before the walk position given no longer had the hash the walk read for it, a reorganisation
    * having replaced it, so that the walk read on from the block after `settled`, or from its start.
@@ -737,27 +772,36 @@ export function memoCalls<R extends { call(to: Hex, input: Hex, at: bigint): Pro
 }
 
 /**
- * The walk of one call, from the position `at.proof` carries, or from `at.start`, to the latest head, within the calls
- * it may make (`MAX_WALK_CALLS`). It first reads the block before the position again, where the position names its hash,
- * and where that hash no longer stands, a reorganisation having replaced the block, it reads on from the block after
- * `settled`, its hash checked the same way, or from the start. A header whose `parentHash` is not the hash read for the
- * block before it ends the walk there, read whole no further: the next call checks it again; where that header is the
- * one at the position the call began from, the block before it read again with the hash the position carries, the
- * answer is one no chain gives, and the walk ends there `unparseable`. A block the header does not
- * skip has its receipts read and held whole to the header; the logs a filter matches in them are the entries, and each
- * receipt that holds one is kept only once the hash the endpoint names it by is held to its transaction (`labelHeld`),
- * since the receipts root does not commit to that hash, the transaction's signed bytes so held kept with it
- * (`Walked.signed`). A read the reader rejects, a header or receipts answer out of
+ * The walk of one call, from the position `at.proof` carries, or from `at.start`, towards its end (`EvmProof.end`),
+ * fixed at the latest head of the call that began it, within the calls it may make (`MAX_WALK_CALLS`) and never above
+ * the latest head of this one; an endpoint whose latest head is below the end, the walk having read every block to that
+ * head, does not hold what the walk asks, `history-gap`. It first reads the block before the position again, where the
+ * position names its hash, and where that hash no longer stands, a reorganisation having replaced the block, it reads
+ * on from the block after `settled`, its hash checked the same way, or from the start. A walk at its start, begun,
+ * carried there or returned there, first reads the block at the position at issue, block `start − 1`, and holds its
+ * hash to the one the position states (`at.issued`): under another hash it reads nothing more (`Walked.mismatch`), so
+ * that no walk proves anything from a position the chain does not hold, one whose range is empty among them. A header
+ * whose `parentHash` is not the hash read for the block before it ends the walk there, read whole no further: the next
+ * call checks it again; where that header is the one at the position the call began from, or at the start, the block
+ * before it read in the call with the hash carried or stated, the answer is one no chain gives, and the walk ends there
+ * `unparseable`. A block the header does not skip has its receipts read and held whole to the header; the logs a filter
+ * matches in them are the entries, and each receipt that holds one is kept only once the hash the endpoint names it by
+ * is held to its transaction (`labelHeld`), since the receipts root does not commit to that hash, the transaction's
+ * signed bytes so held kept with it (`Walked.signed`). A read the reader rejects, a header or receipts answer out of
  * form, a header the endpoint does not hold, receipts it answers short, or a kept receipt whose hash does not hold, ends
  * the walk at that block, by its reason, the blocks before it read.
  */
 export async function walkBlocks(reader: EvmBlockReader, filters: readonly WalkFilter[], at: WalkAt): Promise<Walked> {
   const most = at.calls ?? MAX_WALK_CALLS;
+  const end = at.proof?.end ?? at.latest;
+  // The highest block the call reads.
+  const top = end < at.latest ? end : at.latest;
   let next = at.proof?.next ?? at.start;
-  let parent = at.proof?.parent;
+  let parent = at.proof?.parent ?? at.issued;
   let settled = at.proof?.settled;
-  // The block before `next`, read again to show its hash still stands, where the position names that hash.
-  let check: { block: bigint; hash: Hex } | undefined = parent === undefined ? undefined : { block: next - 1n, hash: parent };
+  // The block before `next`, read to show that the hash the position carries for it, or, at the start, the hash the
+  // position at issue states, is the chain's.
+  let check: { block: bigint; hash: Hex } | undefined = { block: next - 1n, hash: parent };
   const hashes = new Map<bigint, Hex>();
   const entries: EvmLogEntry[] = [];
   const receipts = new Map<string, EvmReceipt>();
@@ -767,41 +811,47 @@ export async function walkBlocks(reader: EvmBlockReader, filters: readonly WalkF
   let calls = 0;
   let restarted = false;
   let whole = false;
+  let mismatch = false;
   let failed: UnreadableReason | undefined;
   const restart = (): void => {
     restarted = true;
     if (settled !== undefined && check !== undefined && check.block !== settled.block) {
       next = settled.block + 1n;
       parent = settled.hash;
-      check = { block: settled.block, hash: settled.hash };
     } else {
       next = at.start;
-      parent = undefined;
+      parent = at.issued;
       settled = undefined;
-      check = undefined;
     }
+    check = { block: next - 1n, hash: parent };
     hashes.clear();
     readFrom = next;
+  };
+  // Every block up to the highest the call reads, read: the walk whole where that is its end, and otherwise an endpoint
+  // whose latest head is below its end.
+  const atTop = (): void => {
+    if (next > end) whole = true;
+    else failed = "history-gap";
   };
 
   walk: for (;;) {
     const from = check?.block ?? next;
-    if (from > at.latest) {
+    if (from > top) {
       // An endpoint whose latest head is below the walk's position does not hold what the walk has read.
-      if (check !== undefined || next > at.latest + 1n) failed = "history-gap";
-      else whole = true;
+      if (check !== undefined) failed = "history-gap";
+      else atTop();
       break;
     }
     if (calls >= most) break;
     calls++;
     let page: unknown;
     try {
-      page = await reader.headers(from, at.latest);
+      page = await reader.headers(from, top);
     } catch (e) {
       failed = rejected(e);
       break;
     }
-    if (!Array.isArray(page) || page.length === 0 || BigInt(page.length) > at.latest - from + 1n) {
+    if (!Array.isArray(page) || page.length === 0 || BigInt(page.length) > top - from + 1n) {
       failed = "unparseable";
       break;
     }
@@ -818,19 +868,25 @@ export async function walkBlocks(reader: EvmBlockReader, filters: readonly WalkF
       }
       if (check !== undefined && b === check.block) {
         if (!sameHex(h.hash, check.hash)) {
+          if (b < at.start) {
+            mismatch = true;
+            break walk;
+          }
           restart();
           continue walk;
         }
-        hashes.set(b, h.hash);
+        // The block at the position at issue is none of the search's.
+        if (b >= at.start) hashes.set(b, h.hash);
         check = undefined;
         continue;
       }
-      if (parent !== undefined && !sameHex(h.parentHash, parent)) {
-        // A broken link at the walk's position as the call began, the block before it read again in this call with the
-        // hash the position carries: no chain answers both, since a reorganisation shows at that read and restarts the
+      if (!sameHex(h.parentHash, parent)) {
+        // A broken link at the start, or at the walk's position as the call began, the block before it read in this call
+        // with the hash the position at issue states, or the one the walk's position carries: no chain answers both,
+        // since the block at the position is final, and a reorganisation above it shows at that read and restarts the
         // walk. It is a fault no call passes, out of the reader's form. A break further on is a chain that changed below
         // the block since the walk read the one before it: the walk ends there, and the next call's read decides.
-        if (!restarted && at.proof?.parent !== undefined && b === at.proof.next && hashes.has(b - 1n)) failed = "unparseable";
+        if (b === at.start || (!restarted && b === at.proof?.next && hashes.has(b - 1n))) failed = "unparseable";
         break walk;
       }
       if (!skips(h, filters)) {
@@ -896,8 +952,8 @@ export async function walkBlocks(reader: EvmBlockReader, filters: readonly WalkF
       next = b + 1n;
       if (b <= at.final) settled = { block: b, hash: h.hash };
     }
-    if (next > at.latest) {
-      whole = true;
+    if (next > top) {
+      atTop();
       break;
     }
   }
@@ -909,13 +965,24 @@ export async function walkBlocks(reader: EvmBlockReader, filters: readonly WalkF
         filters.some((f) => filterMatches(f, l)) &&
         (at.entry?.({ address: l.address, topics: l.topics, data: l.data, transactionHash: r.transactionHash as Hex, blockNumber: r.blockNumber, logIndex }) ?? true),
     );
-  const reached = { from: at.start, filters: at.digest, next, ...(parent === undefined ? {} : { parent }), ...(settled === undefined ? {} : { settled }) };
+  // The walk's position at block `n`, the hash of the block before it where it has read one of the search's.
+  const proofAt = (n: bigint, before: Hex, s: EvmProof["settled"]): EvmProof => ({
+    from: at.start,
+    end,
+    filters: proofDigest(at.digest, end),
+    next: n,
+    ...(n === at.start ? {} : { parent: before }),
+    ...(s === undefined ? {} : { settled: s }),
+  });
   const position = (hold?: bigint): EvmProof => {
-    if (hold === undefined || hold >= next) return reached;
-    const before = hashes.get(hold - 1n);
+    if (hold === undefined || hold >= next) return proofAt(next, parent, settled);
     let s = settled !== undefined && settled.block < hold ? settled : undefined;
     for (const [b, hash] of hashes) if (b < hold && b <= at.final && (s === undefined || b > s.block)) s = { block: b, hash };
-    return { from: at.start, filters: at.digest, next: hold, ...(before === undefined ? {} : { parent: before }), ...(s === undefined ? {} : { settled: s }) };
+    const before = hashes.get(hold - 1n);
+    if (before !== undefined || hold === at.start) return proofAt(hold, before ?? at.issued, s);
+    // The walk did not read the block before the one it is held at in this call: the next call reads on from the block
+    // after the highest it read at or below the final head, or from the start, so that every block stays linked.
+    return s === undefined ? proofAt(at.start, at.issued, undefined) : proofAt(s.block + 1n, s.hash, s);
   };
   return {
     entries,
@@ -924,7 +991,9 @@ export async function walkBlocks(reader: EvmBlockReader, filters: readonly WalkF
     from: readFrom,
     next,
     hashes,
+    end,
     whole: whole && failed === undefined,
+    mismatch,
     restarted,
     ...(failed === undefined ? {} : { failed }),
     calls,

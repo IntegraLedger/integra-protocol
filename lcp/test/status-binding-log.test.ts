@@ -21,8 +21,8 @@ import {
   KEY_REVOKED_TOPIC,
   TRANSFER_WITH_MEMO_TOPIC,
 } from "../src/tempo.js";
-import { rowsOf } from "./rows.js";
 import { atIssue } from "./evm-blocks.js";
+import { rowsOf } from "./rows.js";
 
 const NET = "eip155:84532" as const;
 const TOKEN = "0x036CbD53842c5426634e7929541eC2318f3dCF7e" as Hex;

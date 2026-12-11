@@ -20,6 +20,7 @@ import {
   type MppChallenge,
   type MppCredential,
 } from "../src/mpp.js";
+import { RECORDED } from "./evm-blocks.js";
 import { load } from "./mpp-fixtures.js";
 import { rowsOf } from "./rows.js";
 
@@ -63,4 +64,24 @@ describe.each([
       expect("refused" in got ? got : { position: got.position }).toEqual(want);
     });
   }
+});
+
+// A position at issue names a block its network holds: each block the EVM and Tempo vectors state is one recorded from a
+// public endpoint (test/fixtures/evm-blocks.json.gz), or the one after it, by the hash that endpoint answered.
+describe("the blocks the EVM and Tempo vectors state as positions at issue", () => {
+  const held = new Map<string, string>(RECORDED.flatMap((b) => [[`${b.header.number}`, b.header.hash] as const, ...(b.next === undefined ? [] : [[`${b.next.number}`, b.next.hash] as const])]));
+  it.each([
+    "mpp-charge-evm-authorization.json",
+    "mpp-charge-evm-permit2.json",
+    "mpp-charge-usdc-evm.json",
+    "mpp-charge-tempo-split-memo.json",
+    "mpp-session-evm.json",
+    "mpp-session-tempo.json",
+    "mpp-subscription-tempo.json",
+    "x402-exact-eip155-eip3009.json",
+  ])("%s: each by its recorded hash", (file) => {
+    const stated = [...JSON.stringify(load(file).positionAtIssue.rows).matchAll(/\{"number":"([1-9][0-9]*)","hash":"(0x[0-9a-f]{64})"\}/g)];
+    expect(stated.length).toBeGreaterThan(3);
+    for (const [, number, hash] of stated) expect(hash, number).toBe(held.get(number!));
+  });
 });

@@ -1,5 +1,5 @@
 {
- "about": "The position at issue (read-status rule 4): the final block of the ledger the seller read before it made H, which the offer states as issued in the member legalContextPosition, an object of exactly number, the block's position in the pairing's own spelling as a decimal string with no sign and no leading zero, and hash, that block's hash as the ledger writes it. Each protocol reads it from the seller's own offer with its own positionOf: x402 from an option's extra (x402), MPP from a challenge's opaque, where it rides as one string holding the JSON text of that object in one form, what JSON.stringify({ number, hash }) writes, every other text of it refused (mpp), spend-permissions from the offer's top level (spendPermissions), and AP2 from its x402 payment method (ap2). Each row gives the offer and the position read, null where it states none; each refusal row the code. A block's hash is held to its ledger's spelling, by the namespace of the offer's network: on EVM networks, Polkadot, Aptos and Stacks 0x and 64 hex digits in lower case; on Cardano, under its CIP-34 aliases too, Tron, Casper, Concordium and Stellar 64 hex digits in lower case; on the XRP Ledger 64 in upper case; on Solana, Sui and NEAR the base58 of 32 bytes; on Hedera 0x and the hex of 48 bytes or of 32; on Algorand the base32 of 32 bytes with no padding; on Starknet a field element, below 2^251 + 17·2^192 + 1, as 0x and hex with no leading zero; on TON the base64 of 32 bytes with its padding, as TON Center v3 writes a masterchain block's root_hash; and on a network no pairing reads, a token of 1 to 128 printable ASCII characters. The hashes of the Sui, Starknet, NEAR, TON, Aptos, Casper and Concordium rows are their mainnets' own for those blocks, as graphql.mainnet.sui.io, starknet-rpc.publicnode.com, archival-rpc.mainnet.near.org, toncenter.com, archive.mainnet.aptoslabs.com (the block that holds the version), node.mainnet.casper.network and grpc.mainnet.concordium.software answered on 2026-12-11. The number is below 2^64, and below 2^32 on the XRP Ledger and Stellar.",
+ "about": "The position at issue (read-status rule 4): the final block of the ledger the seller read before it made H, which the offer states as issued in the member legalContextPosition, an object of exactly number, the block's position in the pairing's own spelling as a decimal string with no sign and no leading zero, and hash, that block's hash as the ledger writes it. Each protocol reads it from the seller's own offer with its own positionOf: x402 from an option's extra (x402), MPP from a challenge's opaque, where it rides as one string holding the JSON text of that object in one form, what JSON.stringify({ number, hash }) writes, every other text of it refused (mpp), spend-permissions from the offer's top level (spendPermissions), and AP2 from its x402 payment method (ap2). Each row gives the offer and the position read, null where it states none; each refusal row the code. A block's hash is held to its ledger's spelling, by the namespace of the offer's network: on EVM networks, Polkadot, Aptos and Stacks 0x and 64 hex digits in lower case; on Cardano, under its CIP-34 aliases too, Tron, Casper, Concordium and Stellar 64 hex digits in lower case; on the XRP Ledger 64 in upper case; on Solana, Sui and NEAR the base58 of 32 bytes; on Hedera 0x and the hex of 48 bytes or of 32; on Algorand the base32 of 32 bytes with no padding; on Starknet a field element, below 2^251 + 17·2^192 + 1, as 0x and hex with no leading zero; on TON the base64 of 32 bytes with its padding, as TON Center v3 writes a masterchain block's root_hash; and on a network no pairing reads, a token of 1 to 128 printable ASCII characters. The hashes of the Sui, Starknet, NEAR, TON, Aptos, Casper and Concordium rows are their mainnets' own for those blocks, as graphql.mainnet.sui.io, starknet-rpc.publicnode.com, archival-rpc.mainnet.near.org, toncenter.com, archive.mainnet.aptoslabs.com (the block that holds the version), node.mainnet.casper.network and grpc.mainnet.concordium.software answered on 2026-12-11. The number is below 2^64, and below 2^32 on the XRP Ledger and Stellar. On EVM networks each block stated is one the network holds, its hash as a public endpoint answered it: Base's block 68499023, https://base-rpc.publicnode.com on 2026-12-10 (test/fixtures/evm-blocks.json.gz), and its block 0, https://mainnet.base.org on 2026-12-11; and Base Sepolia's block 69871048, https://sepolia.base.org on 2026-12-10 (test/fixtures/evm-blocks.json.gz).",
  "x402": [
   {
    "case": "eip155: a block in the ledger's own spelling",
@@ -12,14 +12,14 @@
     "maxTimeoutSeconds": 60,
     "extra": {
      "legalContextPosition": {
-      "number": "23904051",
-      "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+      "number": "68499023",
+      "hash": "0x1f506c5d29b5a6fc4953d36309af2346e640671e4cb146f29c9616a7825b8c49"
      }
     }
    },
    "expect": {
-    "number": "23904051",
-    "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+    "number": "68499023",
+    "hash": "0x1f506c5d29b5a6fc4953d36309af2346e640671e4cb146f29c9616a7825b8c49"
    }
   },
   {
@@ -398,13 +398,13 @@
     "extra": {
      "legalContextPosition": {
       "number": "0",
-      "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+      "hash": "0xf712aa9241cc24369b143cf6dce85f0902a9731e70d66818a3a5845b296c73dd"
      }
     }
    },
    "expect": {
     "number": "0",
-    "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+    "hash": "0xf712aa9241cc24369b143cf6dce85f0902a9731e70d66818a3a5845b296c73dd"
    }
   }
  ],
@@ -420,8 +420,8 @@
     "maxTimeoutSeconds": 60,
     "extra": {
      "legalContextPosition": {
-      "number": "023904051",
-      "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+      "number": "068499023",
+      "hash": "0x1f506c5d29b5a6fc4953d36309af2346e640671e4cb146f29c9616a7825b8c49"
      }
     }
    },
@@ -438,8 +438,8 @@
     "maxTimeoutSeconds": 60,
     "extra": {
      "legalContextPosition": {
-      "number": 23904051,
-      "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+      "number": 68499023,
+      "hash": "0x1f506c5d29b5a6fc4953d36309af2346e640671e4cb146f29c9616a7825b8c49"
      }
     }
    },
@@ -457,7 +457,7 @@
     "extra": {
      "legalContextPosition": {
       "number": "-1",
-      "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+      "hash": "0x1f506c5d29b5a6fc4953d36309af2346e640671e4cb146f29c9616a7825b8c49"
      }
     }
    },
@@ -475,7 +475,7 @@
     "extra": {
      "legalContextPosition": {
       "number": "18446744073709551616",
-      "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+      "hash": "0x1f506c5d29b5a6fc4953d36309af2346e640671e4cb146f29c9616a7825b8c49"
      }
     }
    },
@@ -528,8 +528,8 @@
     "maxTimeoutSeconds": 60,
     "extra": {
      "legalContextPosition": {
-      "number": "23904051",
-      "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b",
+      "number": "68499023",
+      "hash": "0x1f506c5d29b5a6fc4953d36309af2346e640671e4cb146f29c9616a7825b8c49",
       "timestamp": "1765400000"
      }
     }
@@ -547,7 +547,7 @@
     "maxTimeoutSeconds": 60,
     "extra": {
      "legalContextPosition": {
-      "number": "23904051"
+      "number": "68499023"
      }
     }
    },
@@ -564,7 +564,7 @@
     "maxTimeoutSeconds": 60,
     "extra": {
      "legalContextPosition": {
-      "number": "23904051",
+      "number": "68499023",
       "hash": null
      }
     }
@@ -582,8 +582,8 @@
     "maxTimeoutSeconds": 60,
     "extra": {
      "legalContextPosition": {
-      "number": "23904051",
-      "hash": "0x5D8A3B1E0C2F4A6B9D7E1F3A5C7B9D1E3F5A7C9B1D3E5F7A9C1B3D5E7F9A1C3B"
+      "number": "68499023",
+      "hash": "0x1F506C5D29B5A6FC4953D36309AF2346E640671E4CB146F29C9616A7825B8C49"
      }
     }
    },
@@ -600,8 +600,8 @@
     "maxTimeoutSeconds": 60,
     "extra": {
      "legalContextPosition": {
-      "number": "23904051",
-      "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c"
+      "number": "68499023",
+      "hash": "0x1f506c5d29b5a6fc4953d36309af2346e640671e4cb146f29c9616a7825b8c"
      }
     }
    },
@@ -618,8 +618,8 @@
     "maxTimeoutSeconds": 60,
     "extra": {
      "legalContextPosition": {
-      "number": "23904051",
-      "hash": "5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+      "number": "68499023",
+      "hash": "1f506c5d29b5a6fc4953d36309af2346e640671e4cb146f29c9616a7825b8c49"
      }
     }
    },
@@ -834,8 +834,8 @@
     "maxTimeoutSeconds": 60,
     "extra": {
      "legalContextPosition": [
-      "23904051",
-      "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+      "68499023",
+      "0x1f506c5d29b5a6fc4953d36309af2346e640671e4cb146f29c9616a7825b8c49"
      ]
     }
    },
@@ -851,7 +851,7 @@
     "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
     "maxTimeoutSeconds": 60,
     "extra": {
-     "legalContextPosition": "{\"number\":\"23904051\",\"hash\":\"0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b\"}"
+     "legalContextPosition": "{\"number\":\"68499023\",\"hash\":\"0x1f506c5d29b5a6fc4953d36309af2346e640671e4cb146f29c9616a7825b8c49\"}"
     }
    },
    "expect": "x402/issue-position-malformed"
@@ -867,11 +867,11 @@
     "intent": "charge",
     "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzLCJjcmVkZW50aWFsVHlwZXMiOlsiYXV0aG9yaXphdGlvbiJdfSwicmVjaXBpZW50IjoiMHgyMDk2OTNCYzZhZmMwQzUzMjhiQTM2RmFGMDNDNTE0RUYzMTIyODdDIn0",
     "expires": "2026-12-31T00:00:00Z",
-    "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcIm51bWJlclwiOlwiMjM5MDQwNTFcIixcImhhc2hcIjpcIjB4NWQ4YTNiMWUwYzJmNGE2YjlkN2UxZjNhNWM3YjlkMWUzZjVhN2M5YjFkM2U1ZjdhOWMxYjNkNWU3ZjlhMWMzYlwifSJ9"
+    "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcIm51bWJlclwiOlwiNjg0OTkwMjNcIixcImhhc2hcIjpcIjB4MWY1MDZjNWQyOWI1YTZmYzQ5NTNkMzYzMDlhZjIzNDZlNjQwNjcxZTRjYjE0NmYyOWM5NjE2YTc4MjViOGM0OVwifSJ9"
    },
    "expect": {
-    "number": "23904051",
-    "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+    "number": "68499023",
+    "hash": "0x1f506c5d29b5a6fc4953d36309af2346e640671e4cb146f29c9616a7825b8c49"
    }
   },
   {
@@ -883,11 +883,11 @@
     "intent": "charge",
     "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzLCJjcmVkZW50aWFsVHlwZXMiOlsiYXV0aG9yaXphdGlvbiJdfSwicmVjaXBpZW50IjoiMHgyMDk2OTNCYzZhZmMwQzUzMjhiQTM2RmFGMDNDNTE0RUYzMTIyODdDIn0",
     "expires": "2026-12-31T00:00:00Z",
-    "opaque": "eyJvcmRlciI6Im8tMSIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCIyMzkwNDA1MVwiLFwiaGFzaFwiOlwiMHg1ZDhhM2IxZTBjMmY0YTZiOWQ3ZTFmM2E1YzdiOWQxZTNmNWE3YzliMWQzZTVmN2E5YzFiM2Q1ZTdmOWExYzNiXCJ9In0"
+    "opaque": "eyJvcmRlciI6Im8tMSIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCI2ODQ5OTAyM1wiLFwiaGFzaFwiOlwiMHgxZjUwNmM1ZDI5YjVhNmZjNDk1M2QzNjMwOWFmMjM0NmU2NDA2NzFlNGNiMTQ2ZjI5Yzk2MTZhNzgyNWI4YzQ5XCJ9In0"
    },
    "expect": {
-    "number": "23904051",
-    "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+    "number": "68499023",
+    "hash": "0x1f506c5d29b5a6fc4953d36309af2346e640671e4cb146f29c9616a7825b8c49"
    }
   },
   {
@@ -926,7 +926,7 @@
     "intent": "charge",
     "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzLCJjcmVkZW50aWFsVHlwZXMiOlsiYXV0aG9yaXphdGlvbiJdfSwicmVjaXBpZW50IjoiMHgyMDk2OTNCYzZhZmMwQzUzMjhiQTM2RmFGMDNDNTE0RUYzMTIyODdDIn0",
     "expires": "2026-12-31T00:00:00Z",
-    "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IjIzOTA0MDUxIn0"
+    "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IjY4NDk5MDIzIn0"
    },
    "expect": "mpp/issue-position-malformed"
   },
@@ -939,7 +939,7 @@
     "intent": "charge",
     "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzLCJjcmVkZW50aWFsVHlwZXMiOlsiYXV0aG9yaXphdGlvbiJdfSwicmVjaXBpZW50IjoiMHgyMDk2OTNCYzZhZmMwQzUzMjhiQTM2RmFGMDNDNTE0RUYzMTIyODdDIn0",
     "expires": "2026-12-31T00:00:00Z",
-    "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcIm51bWJlclwiOjIzOTA0MDUxLFwiaGFzaFwiOlwiMHg1ZDhhM2IxZTBjMmY0YTZiOWQ3ZTFmM2E1YzdiOWQxZTNmNWE3YzliMWQzZTVmN2E5YzFiM2Q1ZTdmOWExYzNiXCJ9In0"
+    "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcIm51bWJlclwiOjY4NDk5MDIzLFwiaGFzaFwiOlwiMHgxZjUwNmM1ZDI5YjVhNmZjNDk1M2QzNjMwOWFmMjM0NmU2NDA2NzFlNGNiMTQ2ZjI5Yzk2MTZhNzgyNWI4YzQ5XCJ9In0"
    },
    "expect": "mpp/issue-position-malformed"
   },
@@ -965,7 +965,7 @@
     "intent": "charge",
     "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzLCJjcmVkZW50aWFsVHlwZXMiOlsiYXV0aG9yaXphdGlvbiJdfSwicmVjaXBpZW50IjoiMHgyMDk2OTNCYzZhZmMwQzUzMjhiQTM2RmFGMDNDNTE0RUYzMTIyODdDIn0",
     "expires": "2026-12-31T00:00:00Z",
-    "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcIm51bWJlclwiOlwiMjM5MDQwNTFcIixcImhhc2hcIjpcIjB4NWQ4YTNiMWUwYzJmNGE2YjlkN2UxZjNhNWM3YjlkMWUzZjVhN2M5YjFkM2U1ZjdhOWMxYjNkNWU3ZjlhMWMzYlwifSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIn0"
+    "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcIm51bWJlclwiOlwiNjg0OTkwMjNcIixcImhhc2hcIjpcIjB4MWY1MDZjNWQyOWI1YTZmYzQ5NTNkMzYzMDlhZjIzNDZlNjQwNjcxZTRjYjE0NmYyOWM5NjE2YTc4MjViOGM0OVwifSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIn0"
    },
    "expect": "mpp/issue-position-malformed"
   },
@@ -978,7 +978,7 @@
     "intent": "charge",
     "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzLCJjcmVkZW50aWFsVHlwZXMiOlsiYXV0aG9yaXphdGlvbiJdfSwicmVjaXBpZW50IjoiMHgyMDk2OTNCYzZhZmMwQzUzMjhiQTM2RmFGMDNDNTE0RUYzMTIyODdDIn0",
     "expires": "2026-12-31T00:00:00Z",
-    "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcIm51bWJlclwiOlwiMjM5MDQwNTFcIixcImhhc2hcIjpcIjB4NWQ4YTNiMWUwYzJmNGE2YjlkN2UxZjNhNWM3YjlkMWUzZjVhN2M5YjFkM2U1ZjdhOWMxYjNkNWU3ZjlhMWMzYlwiLFwibnVtYmVyXCI6XCI5XCJ9In0"
+    "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcIm51bWJlclwiOlwiNjg0OTkwMjNcIixcImhhc2hcIjpcIjB4MWY1MDZjNWQyOWI1YTZmYzQ5NTNkMzYzMDlhZjIzNDZlNjQwNjcxZTRjYjE0NmYyOWM5NjE2YTc4MjViOGM0OVwiLFwibnVtYmVyXCI6XCI5XCJ9In0"
    },
    "expect": "mpp/issue-position-malformed"
   },
@@ -991,7 +991,7 @@
     "intent": "charge",
     "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzLCJjcmVkZW50aWFsVHlwZXMiOlsiYXV0aG9yaXphdGlvbiJdfSwicmVjaXBpZW50IjoiMHgyMDk2OTNCYzZhZmMwQzUzMjhiQTM2RmFGMDNDNTE0RUYzMTIyODdDIn0",
     "expires": "2026-12-31T00:00:00Z",
-    "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcIm51bWJlclwiOlwiMjM5MDQwNTFcIiwgXCJoYXNoXCI6XCIweDVkOGEzYjFlMGMyZjRhNmI5ZDdlMWYzYTVjN2I5ZDFlM2Y1YTdjOWIxZDNlNWY3YTljMWIzZDVlN2Y5YTFjM2JcIn0ifQ"
+    "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcIm51bWJlclwiOlwiNjg0OTkwMjNcIiwgXCJoYXNoXCI6XCIweDFmNTA2YzVkMjliNWE2ZmM0OTUzZDM2MzA5YWYyMzQ2ZTY0MDY3MWU0Y2IxNDZmMjljOTYxNmE3ODI1YjhjNDlcIn0ifQ"
    },
    "expect": "mpp/issue-position-malformed"
   },
@@ -1004,7 +1004,7 @@
     "intent": "charge",
     "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzLCJjcmVkZW50aWFsVHlwZXMiOlsiYXV0aG9yaXphdGlvbiJdfSwicmVjaXBpZW50IjoiMHgyMDk2OTNCYzZhZmMwQzUzMjhiQTM2RmFGMDNDNTE0RUYzMTIyODdDIn0",
     "expires": "2026-12-31T00:00:00Z",
-    "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcIm51bWJlclwiOlwiMjM5MDQwNTFcIixcImhhc2hcIjpcIjB4NWQ4YTNiMWUwYzJmNGE2YjlkN2UxZjNhNWM3YjlkMWUzZjVhN2M5YjFkM2U1ZjdhOWMxYjNkNWU3ZjlhMWMzYlwifVxuIn0"
+    "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcIm51bWJlclwiOlwiNjg0OTkwMjNcIixcImhhc2hcIjpcIjB4MWY1MDZjNWQyOWI1YTZmYzQ5NTNkMzYzMDlhZjIzNDZlNjQwNjcxZTRjYjE0NmYyOWM5NjE2YTc4MjViOGM0OVwifVxuIn0"
    },
    "expect": "mpp/issue-position-malformed"
   },
@@ -1017,7 +1017,7 @@
     "intent": "charge",
     "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzLCJjcmVkZW50aWFsVHlwZXMiOlsiYXV0aG9yaXphdGlvbiJdfSwicmVjaXBpZW50IjoiMHgyMDk2OTNCYzZhZmMwQzUzMjhiQTM2RmFGMDNDNTE0RUYzMTIyODdDIn0",
     "expires": "2026-12-31T00:00:00Z",
-    "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcImhhc2hcIjpcIjB4NWQ4YTNiMWUwYzJmNGE2YjlkN2UxZjNhNWM3YjlkMWUzZjVhN2M5YjFkM2U1ZjdhOWMxYjNkNWU3ZjlhMWMzYlwiLFwibnVtYmVyXCI6XCIyMzkwNDA1MVwifSJ9"
+    "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcImhhc2hcIjpcIjB4MWY1MDZjNWQyOWI1YTZmYzQ5NTNkMzYzMDlhZjIzNDZlNjQwNjcxZTRjYjE0NmYyOWM5NjE2YTc4MjViOGM0OVwiLFwibnVtYmVyXCI6XCI2ODQ5OTAyM1wifSJ9"
    },
    "expect": "mpp/issue-position-malformed"
   },
@@ -1030,7 +1030,7 @@
     "intent": "charge",
     "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzLCJjcmVkZW50aWFsVHlwZXMiOlsiYXV0aG9yaXphdGlvbiJdfSwicmVjaXBpZW50IjoiMHgyMDk2OTNCYzZhZmMwQzUzMjhiQTM2RmFGMDNDNTE0RUYzMTIyODdDIn0",
     "expires": "2026-12-31T00:00:00Z",
-    "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcIm5cXHUwMDc1bWJlclwiOlwiMjM5MDQwNTFcIixcImhhc2hcIjpcIjB4NWQ4YTNiMWUwYzJmNGE2YjlkN2UxZjNhNWM3YjlkMWUzZjVhN2M5YjFkM2U1ZjdhOWMxYjNkNWU3ZjlhMWMzYlwifSJ9"
+    "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcIm5cXHUwMDc1bWJlclwiOlwiNjg0OTkwMjNcIixcImhhc2hcIjpcIjB4MWY1MDZjNWQyOWI1YTZmYzQ5NTNkMzYzMDlhZjIzNDZlNjQwNjcxZTRjYjE0NmYyOWM5NjE2YTc4MjViOGM0OVwifSJ9"
    },
    "expect": "mpp/issue-position-malformed"
   }
@@ -1054,13 +1054,13 @@
      "signature"
     ],
     "legalContextPosition": {
-     "number": "23904051",
-     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+     "number": "68499023",
+     "hash": "0x1f506c5d29b5a6fc4953d36309af2346e640671e4cb146f29c9616a7825b8c49"
     }
    },
    "expect": {
-    "number": "23904051",
-    "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+    "number": "68499023",
+    "hash": "0x1f506c5d29b5a6fc4953d36309af2346e640671e4cb146f29c9616a7825b8c49"
    }
   },
   {
@@ -1103,8 +1103,8 @@
      "signature"
     ],
     "legalContextPosition": {
-     "number": "23904051",
-     "hash": "0x5D8A3B1E0C2F4A6B9D7E1F3A5C7B9D1E3F5A7C9B1D3E5F7A9C1B3D5E7F9A1C3B"
+     "number": "68499023",
+     "hash": "0x1F506C5D29B5A6FC4953D36309AF2346E640671E4CB146F29C9616A7825B8C49"
     }
    },
    "expect": "spend-permissions/issue-position-malformed"
@@ -1127,8 +1127,8 @@
      "signature"
     ],
     "legalContextPosition": {
-     "number": "023904051",
-     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+     "number": "068499023",
+     "hash": "0x1f506c5d29b5a6fc4953d36309af2346e640671e4cb146f29c9616a7825b8c49"
     }
    },
    "expect": "spend-permissions/issue-position-malformed"
@@ -1143,13 +1143,13 @@
     "network": "base-sepolia",
     "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
     "legalContextPosition": {
-     "number": "23904051",
-     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+     "number": "69871048",
+     "hash": "0xd6e68ae65fe772fd62dc35fd7eafb4590598375916642db018ed825134fe50f4"
     }
    },
    "expect": {
-    "number": "23904051",
-    "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+    "number": "69871048",
+    "hash": "0xd6e68ae65fe772fd62dc35fd7eafb4590598375916642db018ed825134fe50f4"
    }
   },
   {
@@ -1172,8 +1172,8 @@
     "network": "base-sepolia",
     "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
     "legalContextPosition": {
-     "number": "23904051",
-     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b",
+     "number": "69871048",
+     "hash": "0xd6e68ae65fe772fd62dc35fd7eafb4590598375916642db018ed825134fe50f4",
      "slot": "1"
     }
    },
@@ -1193,8 +1193,8 @@
     "name": "USDC",
     "version": "2",
     "legalContextPosition": {
-     "number": "39270100",
-     "hash": "0x8f3c1a5e7b9d2f4a6c8e0b1d3f5a7c9e1b3d5f7a9c0e2b4d6f8a1c3e5b7d9f0a"
+     "number": "69871048",
+     "hash": "0xd6e68ae65fe772fd62dc35fd7eafb4590598375916642db018ed825134fe50f4"
     }
    }
   },
@@ -1206,8 +1206,8 @@
   },
   "atrId": "7b0d5c2e-4f1a-4c3b-9e8d-2a6f1b3c5d7e",
   "terms": "{\"text\":\"One quote for 10000 base units of USDC.\"}",
-  "atr": "eyJhdHJWZXJzaW9uIjoiMSIsImlkIjoiN2IwZDVjMmUtNGYxYS00YzNiLTllOGQtMmE2ZjFiM2M1ZDdlIiwieDQwMiI6eyJhY2NlcHRzIjpbeyJzY2hlbWUiOiJleGFjdCIsIm5ldHdvcmsiOiJlaXAxNTU6ODQ1MzIiLCJhbW91bnQiOiIxMDAwMCIsImFzc2V0IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwicGF5VG8iOiIweDIwOTY5M0JjNmFmYzBDNTMyOGJBMzZGYUYwM0M1MTRFRjMxMjI4N0MiLCJtYXhUaW1lb3V0U2Vjb25kcyI6NjAsImV4dHJhIjp7Im5hbWUiOiJVU0RDIiwidmVyc2lvbiI6IjIiLCJsZWdhbENvbnRleHRQb3NpdGlvbiI6eyJudW1iZXIiOiIzOTI3MDEwMCIsImhhc2giOiIweDhmM2MxYTVlN2I5ZDJmNGE2YzhlMGIxZDNmNWE3YzllMWIzZDVmN2E5YzBlMmI0ZDZmOGExYzNlNWI3ZDlmMGEifX19XSwicmVxdWVzdCI6eyJtZXRob2QiOiJHRVQiLCJwYXRoIjoiL3YxL3F1b3RlIiwicXVlcnkiOiIiLCJib2R5RGlnZXN0IjoiMHhlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In19LCJ0ZXJtcyI6eyJ0ZXh0IjoiT25lIHF1b3RlIGZvciAxMDAwMCBiYXNlIHVuaXRzIG9mIFVTREMuIn19",
-  "h": "0x30c7b89ae06b246e72aaae203ce292b8280c3789f75922b131cfc09ba5356557",
+  "atr": "eyJhdHJWZXJzaW9uIjoiMSIsImlkIjoiN2IwZDVjMmUtNGYxYS00YzNiLTllOGQtMmE2ZjFiM2M1ZDdlIiwieDQwMiI6eyJhY2NlcHRzIjpbeyJzY2hlbWUiOiJleGFjdCIsIm5ldHdvcmsiOiJlaXAxNTU6ODQ1MzIiLCJhbW91bnQiOiIxMDAwMCIsImFzc2V0IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwicGF5VG8iOiIweDIwOTY5M0JjNmFmYzBDNTMyOGJBMzZGYUYwM0M1MTRFRjMxMjI4N0MiLCJtYXhUaW1lb3V0U2Vjb25kcyI6NjAsImV4dHJhIjp7Im5hbWUiOiJVU0RDIiwidmVyc2lvbiI6IjIiLCJsZWdhbENvbnRleHRQb3NpdGlvbiI6eyJudW1iZXIiOiI2OTg3MTA0OCIsImhhc2giOiIweGQ2ZTY4YWU2NWZlNzcyZmQ2MmRjMzVmZDdlYWZiNDU5MDU5ODM3NTkxNjY0MmRiMDE4ZWQ4MjUxMzRmZTUwZjQifX19XSwicmVxdWVzdCI6eyJtZXRob2QiOiJHRVQiLCJwYXRoIjoiL3YxL3F1b3RlIiwicXVlcnkiOiIiLCJib2R5RGlnZXN0IjoiMHhlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In19LCJ0ZXJtcyI6eyJ0ZXh0IjoiT25lIHF1b3RlIGZvciAxMDAwMCBiYXNlIHVuaXRzIG9mIFVTREMuIn19",
+  "h": "0x0430cdd48e7eb73048beda908dc5bb70a1df852d8021df6b571f371c1a8ce483",
   "payment": {
    "x402Version": 2,
    "resource": {
@@ -1224,20 +1224,20 @@
      "name": "USDC",
      "version": "2",
      "legalContextPosition": {
-      "number": "39270100",
-      "hash": "0x8f3c1a5e7b9d2f4a6c8e0b1d3f5a7c9e1b3d5f7a9c0e2b4d6f8a1c3e5b7d9f0a"
+      "number": "69871048",
+      "hash": "0xd6e68ae65fe772fd62dc35fd7eafb4590598375916642db018ed825134fe50f4"
      }
     }
    },
    "payload": {
-    "signature": "0xdf096ecb78dff1bddd1586d08bf0c9d06e6ef86c10b4eb15915d19360b32fa956e13fe41dd52e91063151d3ca087fdb118ca6e83222e2fe2a8bc4ab89fa288501b",
+    "signature": "0xc2c8a5c486b6ddba48496378791546a94a4b6fda2fc99e855ac9fc93cd13abc53e91b002669c1794646c897cda2a828644aac30e4a0af5c4ccbfef7e06938e871b",
     "authorization": {
      "from": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
      "to": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
      "value": "10000",
      "validAfter": "0",
-     "validBefore": "1790000060",
-     "nonce": "0x30c7b89ae06b246e72aaae203ce292b8280c3789f75922b131cfc09ba5356557"
+     "validBefore": "1796896160",
+     "nonce": "0x0430cdd48e7eb73048beda908dc5bb70a1df852d8021df6b571f371c1a8ce483"
     }
    }
   },
@@ -1245,33 +1245,33 @@
    "network": "eip155:84532",
    "asset": "0x036cbd53842c5426634e7929541ec2318f3dcf7e",
    "payer": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
-   "validBefore": "1790000060",
-   "h": "0x30c7b89ae06b246e72aaae203ce292b8280c3789f75922b131cfc09ba5356557",
+   "validBefore": "1796896160",
+   "h": "0x0430cdd48e7eb73048beda908dc5bb70a1df852d8021df6b571f371c1a8ce483",
    "presented": {
     "token": "0x036cbd53842c5426634e7929541ec2318f3dcf7e",
     "from": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
     "to": "0x209693bc6afc0c5328ba36faf03c514ef312287c",
     "value": "10000",
-    "nonce": "0x30c7b89ae06b246e72aaae203ce292b8280c3789f75922b131cfc09ba5356557"
+    "nonce": "0x0430cdd48e7eb73048beda908dc5bb70a1df852d8021df6b571f371c1a8ce483"
    },
    "payee": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
    "position": {
-    "number": "39270100",
-    "hash": "0x8f3c1a5e7b9d2f4a6c8e0b1d3f5a7c9e1b3d5f7a9c0e2b4d6f8a1c3e5b7d9f0a"
+    "number": "69871048",
+    "hash": "0xd6e68ae65fe772fd62dc35fd7eafb4590598375916642db018ed825134fe50f4"
    }
   },
   "chain": {
-   "finalized": "39270120",
-   "latest": "39270124",
+   "finalized": "69871068",
+   "latest": "69871072",
    "transaction": "0x4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e",
-   "block": "39270108",
+   "block": "69871056",
    "logs": [
     {
      "address": "0x036cbd53842c5426634e7929541ec2318f3dcf7e",
      "topics": [
       "0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5",
       "0x00000000000000000000000070997970c51812dc3a010c7d01b50e0d17dc79c8",
-      "0x30c7b89ae06b246e72aaae203ce292b8280c3789f75922b131cfc09ba5356557"
+      "0x0430cdd48e7eb73048beda908dc5bb70a1df852d8021df6b571f371c1a8ce483"
      ],
      "data": "0x"
     },
@@ -1286,17 +1286,17 @@
     }
    ]
   },
-  "searchFrom": "39270101",
+  "searchFrom": "69871049",
   "expect": {
    "state": "settled",
    "transaction": "0x4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e",
-   "position": "39270108",
+   "position": "69871056",
    "finality": "finalized",
    "presented": "yes"
   },
   "behind": {
-   "finalized": "39270090",
-   "latest": "39270094"
+   "finalized": "69871038",
+   "latest": "69871042"
   },
   "expectBehind": {
    "state": "pending",
@@ -1313,32 +1313,32 @@
    "method": "evm",
    "intent": "charge",
    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzMiwiY3JlZGVudGlhbFR5cGVzIjpbImF1dGhvcml6YXRpb24iXX0sInJlY2lwaWVudCI6IjB4MjA5NjkzQmM2YWZjMEM1MzI4YkEzNkZhRjAzQzUxNEVGMzEyMjg3QyJ9",
-   "expires": "2026-09-21T14:14:20Z",
-   "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcIm51bWJlclwiOlwiMzkyNzAxMDBcIixcImhhc2hcIjpcIjB4OGYzYzFhNWU3YjlkMmY0YTZjOGUwYjFkM2Y1YTdjOWUxYjNkNWY3YTljMGUyYjRkNmY4YTFjM2U1YjdkOWYwYVwifSJ9"
+   "expires": "2026-12-10T09:49:20Z",
+   "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcIm51bWJlclwiOlwiNjk4NzEwNDhcIixcImhhc2hcIjpcIjB4ZDZlNjhhZTY1ZmU3NzJmZDYyZGMzNWZkN2VhZmI0NTkwNTk4Mzc1OTE2NjQyZGIwMThlZDgyNTEzNGZlNTBmNFwifSJ9"
   },
   "atrId": "2d9f4a61-8c3e-4b57-a1d0-6e7b8c9d0f12",
   "terms": "{\"text\":\"One quote for 10000 base units of USDC.\"}",
-  "atr": "eyJhdHJWZXJzaW9uIjoiMSIsImlkIjoiMmQ5ZjRhNjEtOGMzZS00YjU3LWExZDAtNmU3YjhjOWQwZjEyIiwibXBwIjp7ImNoYWxsZW5nZXMiOlt7InJlYWxtIjoiYXBpLnNlbGxlci5leGFtcGxlIiwibWV0aG9kIjoiZXZtIiwiaW50ZW50IjoiY2hhcmdlIiwicmVxdWVzdCI6ImV5SmhiVzkxYm5RaU9pSXhNREF3TUNJc0ltTjFjbkpsYm1ONUlqb2lNSGd3TXpaRFlrUTFNemcwTW1NMU5ESTJOak0wWlRjNU1qazFOREZsUXpJek1UaG1NMlJEUmpkbElpd2liV1YwYUc5a1JHVjBZV2xzY3lJNmV5SmphR0ZwYmtsa0lqbzRORFV6TWl3aVkzSmxaR1Z1ZEdsaGJGUjVjR1Z6SWpwYkltRjFkR2h2Y21sNllYUnBiMjRpWFgwc0luSmxZMmx3YVdWdWRDSTZJakI0TWpBNU5qa3pRbU0yWVdaak1FTTFNekk0WWtFek5rWmhSakF6UXpVeE5FVkdNekV5TWpnM1F5SjkiLCJleHBpcmVzIjoiMjAyNi0wOS0yMVQxNDoxNDoyMFoiLCJvcGFxdWUiOiJleUpzWldkaGJFTnZiblJsZUhSUWIzTnBkR2x2YmlJNkludGNJbTUxYldKbGNsd2lPbHdpTXpreU56QXhNREJjSWl4Y0ltaGhjMmhjSWpwY0lqQjRPR1l6WXpGaE5XVTNZamxrTW1ZMFlUWmpPR1V3WWpGa00yWTFZVGRqT1dVeFlqTmtOV1kzWVRsak1HVXlZalJrTm1ZNFlURmpNMlUxWWpka09XWXdZVndpZlNKOSJ9XX0sInRlcm1zIjp7InRleHQiOiJPbmUgcXVvdGUgZm9yIDEwMDAwIGJhc2UgdW5pdHMgb2YgVVNEQy4ifX0=",
-  "h": "0x212e1c1779152bcd9927bf06fca26720066fca0dd5bf62642fa8bd0e10870a3f",
+  "atr": "eyJhdHJWZXJzaW9uIjoiMSIsImlkIjoiMmQ5ZjRhNjEtOGMzZS00YjU3LWExZDAtNmU3YjhjOWQwZjEyIiwibXBwIjp7ImNoYWxsZW5nZXMiOlt7InJlYWxtIjoiYXBpLnNlbGxlci5leGFtcGxlIiwibWV0aG9kIjoiZXZtIiwiaW50ZW50IjoiY2hhcmdlIiwicmVxdWVzdCI6ImV5SmhiVzkxYm5RaU9pSXhNREF3TUNJc0ltTjFjbkpsYm1ONUlqb2lNSGd3TXpaRFlrUTFNemcwTW1NMU5ESTJOak0wWlRjNU1qazFOREZsUXpJek1UaG1NMlJEUmpkbElpd2liV1YwYUc5a1JHVjBZV2xzY3lJNmV5SmphR0ZwYmtsa0lqbzRORFV6TWl3aVkzSmxaR1Z1ZEdsaGJGUjVjR1Z6SWpwYkltRjFkR2h2Y21sNllYUnBiMjRpWFgwc0luSmxZMmx3YVdWdWRDSTZJakI0TWpBNU5qa3pRbU0yWVdaak1FTTFNekk0WWtFek5rWmhSakF6UXpVeE5FVkdNekV5TWpnM1F5SjkiLCJleHBpcmVzIjoiMjAyNi0xMi0xMFQwOTo0OToyMFoiLCJvcGFxdWUiOiJleUpzWldkaGJFTnZiblJsZUhSUWIzTnBkR2x2YmlJNkludGNJbTUxYldKbGNsd2lPbHdpTmprNE56RXdORGhjSWl4Y0ltaGhjMmhjSWpwY0lqQjRaRFpsTmpoaFpUWTFabVUzTnpKbVpEWXlaR016Tldaa04yVmhabUkwTlRrd05UazRNemMxT1RFMk5qUXlaR0l3TVRobFpEZ3lOVEV6TkdabE5UQm1ORndpZlNKOSJ9XX0sInRlcm1zIjp7InRleHQiOiJPbmUgcXVvdGUgZm9yIDEwMDAwIGJhc2UgdW5pdHMgb2YgVVNEQy4ifX0=",
+  "h": "0x5d4aa588b13a6e6eda11fdb8d5979f3de3991583e6e283be8d6b0829c4fc8455",
   "link": "https://atr.seller.example/2d9f4a61-8c3e-4b57-a1d0-6e7b8c9d0f12",
   "placed": {
-   "id": "IS4cF3kVK82ZJ78G_KJnIAZvyg3Vv2JkL6i9DhCHCj8.0",
+   "id": "XUqliLE6bm7aEf241ZefPeOZFYPm4oO-jWsIKcT8hFU.0",
    "realm": "api.seller.example",
    "method": "evm",
    "intent": "charge",
    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzMiwiY3JlZGVudGlhbFR5cGVzIjpbImF1dGhvcml6YXRpb24iXX0sInJlY2lwaWVudCI6IjB4MjA5NjkzQmM2YWZjMEM1MzI4YkEzNkZhRjAzQzUxNEVGMzEyMjg3QyJ9",
-   "expires": "2026-09-21T14:14:20Z",
-   "opaque": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4MjEyZTFjMTc3OTE1MmJjZDk5MjdiZjA2ZmNhMjY3MjAwNjZmY2EwZGQ1YmY2MjY0MmZhOGJkMGUxMDg3MGEzZiIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCIzOTI3MDEwMFwiLFwiaGFzaFwiOlwiMHg4ZjNjMWE1ZTdiOWQyZjRhNmM4ZTBiMWQzZjVhN2M5ZTFiM2Q1ZjdhOWMwZTJiNGQ2ZjhhMWMzZTViN2Q5ZjBhXCJ9IiwibGVnYWxDb250ZXh0VXJsIjoiaHR0cHM6Ly9hdHIuc2VsbGVyLmV4YW1wbGUvMmQ5ZjRhNjEtOGMzZS00YjU3LWExZDAtNmU3YjhjOWQwZjEyIn0"
+   "expires": "2026-12-10T09:49:20Z",
+   "opaque": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4NWQ0YWE1ODhiMTNhNmU2ZWRhMTFmZGI4ZDU5NzlmM2RlMzk5MTU4M2U2ZTI4M2JlOGQ2YjA4MjljNGZjODQ1NSIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCI2OTg3MTA0OFwiLFwiaGFzaFwiOlwiMHhkNmU2OGFlNjVmZTc3MmZkNjJkYzM1ZmQ3ZWFmYjQ1OTA1OTgzNzU5MTY2NDJkYjAxOGVkODI1MTM0ZmU1MGY0XCJ9IiwibGVnYWxDb250ZXh0VXJsIjoiaHR0cHM6Ly9hdHIuc2VsbGVyLmV4YW1wbGUvMmQ5ZjRhNjEtOGMzZS00YjU3LWExZDAtNmU3YjhjOWQwZjEyIn0"
   },
   "credential": {
    "challenge": {
-    "id": "IS4cF3kVK82ZJ78G_KJnIAZvyg3Vv2JkL6i9DhCHCj8.0",
+    "id": "XUqliLE6bm7aEf241ZefPeOZFYPm4oO-jWsIKcT8hFU.0",
     "realm": "api.seller.example",
     "method": "evm",
     "intent": "charge",
     "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzMiwiY3JlZGVudGlhbFR5cGVzIjpbImF1dGhvcml6YXRpb24iXX0sInJlY2lwaWVudCI6IjB4MjA5NjkzQmM2YWZjMEM1MzI4YkEzNkZhRjAzQzUxNEVGMzEyMjg3QyJ9",
-    "expires": "2026-09-21T14:14:20Z",
-    "opaque": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4MjEyZTFjMTc3OTE1MmJjZDk5MjdiZjA2ZmNhMjY3MjAwNjZmY2EwZGQ1YmY2MjY0MmZhOGJkMGUxMDg3MGEzZiIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCIzOTI3MDEwMFwiLFwiaGFzaFwiOlwiMHg4ZjNjMWE1ZTdiOWQyZjRhNmM4ZTBiMWQzZjVhN2M5ZTFiM2Q1ZjdhOWMwZTJiNGQ2ZjhhMWMzZTViN2Q5ZjBhXCJ9IiwibGVnYWxDb250ZXh0VXJsIjoiaHR0cHM6Ly9hdHIuc2VsbGVyLmV4YW1wbGUvMmQ5ZjRhNjEtOGMzZS00YjU3LWExZDAtNmU3YjhjOWQwZjEyIn0"
+    "expires": "2026-12-10T09:49:20Z",
+    "opaque": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4NWQ0YWE1ODhiMTNhNmU2ZWRhMTFmZGI4ZDU5NzlmM2RlMzk5MTU4M2U2ZTI4M2JlOGQ2YjA4MjljNGZjODQ1NSIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCI2OTg3MTA0OFwiLFwiaGFzaFwiOlwiMHhkNmU2OGFlNjVmZTc3MmZkNjJkYzM1ZmQ3ZWFmYjQ1OTA1OTgzNzU5MTY2NDJkYjAxOGVkODI1MTM0ZmU1MGY0XCJ9IiwibGVnYWxDb250ZXh0VXJsIjoiaHR0cHM6Ly9hdHIuc2VsbGVyLmV4YW1wbGUvMmQ5ZjRhNjEtOGMzZS00YjU3LWExZDAtNmU3YjhjOWQwZjEyIn0"
    },
    "source": "did:pkh:eip155:84532:0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
    "payload": {
@@ -1347,19 +1347,19 @@
     "to": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
     "value": "10000",
     "validAfter": "0",
-    "validBefore": "1790000060",
-    "nonce": "0x6a11511955173e8a79f358b65ad7f8fad80b35e2fd6dd65c37b3fc3a44652bf4",
-    "signature": "0xc486048587b51b0aa6397fb03b3cf2d7f2bf056d7cd6d6ae9b05d347a5a329777bfc8d9de752197ca0cd950075da4f60814add3b9b5eeb46fecd151de1a712391b"
+    "validBefore": "1796896160",
+    "nonce": "0x585614b7a91f3061c408fad508ad0f06a25ea58a4c200ae0b7f8f3944d7e8757",
+    "signature": "0xf4f951c115c2233d3e01ae0cb91325a9d55316ce614f5127254e2f15751a4e644a43ed5b9cbd7cb872c2196f1d6a3fab1aa1314d072731c2b2f76ac2c6092b081b"
    }
   },
   "reference": {
    "network": "eip155:84532",
-   "settleBy": "1790000060",
+   "settleBy": "1796896160",
    "bindingLog": {
     "address": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
     "topic0": "0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5",
     "index": 2,
-    "value": "0x6a11511955173e8a79f358b65ad7f8fad80b35e2fd6dd65c37b3fc3a44652bf4"
+    "value": "0x585614b7a91f3061c408fad508ad0f06a25ea58a4c200ae0b7f8f3944d7e8757"
    },
    "transferLog": {
     "address": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
@@ -1372,14 +1372,14 @@
     "topics": [
      "0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5",
      null,
-     "0x6a11511955173e8a79f358b65ad7f8fad80b35e2fd6dd65c37b3fc3a44652bf4"
+     "0x585614b7a91f3061c408fad508ad0f06a25ea58a4c200ae0b7f8f3944d7e8757"
     ]
    },
    "authorization": {
     "scheme": "eip3009",
     "at": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
-    "nonce": "0x6a11511955173e8a79f358b65ad7f8fad80b35e2fd6dd65c37b3fc3a44652bf4",
-    "deadline": "1790000060",
+    "nonce": "0x585614b7a91f3061c408fad508ad0f06a25ea58a4c200ae0b7f8f3944d7e8757",
+    "deadline": "1796896160",
     "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
    },
    "payer": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
@@ -1388,26 +1388,26 @@
     "from": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
     "to": "0x209693bc6afc0c5328ba36faf03c514ef312287c",
     "value": "10000",
-    "nonce": "0x6a11511955173e8a79f358b65ad7f8fad80b35e2fd6dd65c37b3fc3a44652bf4"
+    "nonce": "0x585614b7a91f3061c408fad508ad0f06a25ea58a4c200ae0b7f8f3944d7e8757"
    },
    "payee": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
    "position": {
-    "number": "39270100",
-    "hash": "0x8f3c1a5e7b9d2f4a6c8e0b1d3f5a7c9e1b3d5f7a9c0e2b4d6f8a1c3e5b7d9f0a"
+    "number": "69871048",
+    "hash": "0xd6e68ae65fe772fd62dc35fd7eafb4590598375916642db018ed825134fe50f4"
    }
   },
   "chain": {
-   "finalized": "39270120",
-   "latest": "39270124",
+   "finalized": "69871068",
+   "latest": "69871072",
    "transaction": "0x4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f",
-   "block": "39270108",
+   "block": "69871056",
    "logs": [
     {
      "address": "0x036cbd53842c5426634e7929541ec2318f3dcf7e",
      "topics": [
       "0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5",
       "0x00000000000000000000000070997970c51812dc3a010c7d01b50e0d17dc79c8",
-      "0x6a11511955173e8a79f358b65ad7f8fad80b35e2fd6dd65c37b3fc3a44652bf4"
+      "0x585614b7a91f3061c408fad508ad0f06a25ea58a4c200ae0b7f8f3944d7e8757"
      ],
      "data": "0x"
     },
@@ -1422,17 +1422,17 @@
     }
    ]
   },
-  "searchFrom": "39270101",
+  "searchFrom": "69871049",
   "expect": {
    "state": "settled",
    "transaction": "0x4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f",
-   "position": "39270108",
+   "position": "69871056",
    "finality": "finalized",
    "presented": "yes"
   },
   "behind": {
-   "finalized": "39270090",
-   "latest": "39270094"
+   "finalized": "69871038",
+   "latest": "69871042"
   },
   "expectBehind": {
    "state": "pending",

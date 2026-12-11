@@ -44,7 +44,8 @@ const NONCE_ITEM = 7;
  * A reader of a Tempo network: an `EvmSearchReader` that also reads a storage slot, an account's protocol nonce and the
  * transactions of a block, each in the state after the block named. Every failure rejects. Where it also has `headers`
  * and `blockReceipts`, which it takes from `EvmReader`, the Tempo reads walk the blocks from the position at issue
- * their reference states where their log listing proves no absence (the profile `eip155-block-walk`), each receipt the
+ * their reference states, from the first call that reads that the instrument can land no more (the profile
+ * `eip155-block-walk`), each receipt the
  * walk keeps held to its transaction through `receipt` and `raw`, a receipt naming its block's hash and its index in
  * it.
  */

@@ -237,6 +237,22 @@ export function recorded(network: string, number: bigint): RecordedBlock {
   return b;
 }
 
+/**
+ * A stand-in for the block before a recorded one, the block at the position at issue of a walk that starts at it: it
+ * bears the recorded block's parent hash as its own, and no transaction, its receipts root the empty trie's and its gas
+ * none, so that the walk reads it for its hash alone.
+ */
+export function blockBefore(h: Header): Header {
+  return {
+    number: h.number - 1n,
+    hash: h.parentHash,
+    parentHash: `0x${"00".repeat(32)}`,
+    logsBloom: hex(new Uint8Array(256)),
+    receiptsRoot: rootOf([]),
+    gasUsed: 0n,
+  };
+}
+
 // ── A constructed ledger's blocks.
 
 /** A transaction of a constructed ledger, as both test ledgers give one: where it gives its signed bytes, `raw`. */
@@ -318,6 +334,11 @@ export function blockHash(b: Blocks, n: bigint): Hex {
  */
 export function atIssue(n: bigint): { readonly number: bigint; readonly hash: Hex } {
   return { number: n, hash: blockHash({ txs: [], latest: n }, n) };
+}
+
+/** A position at issue at block `n` under another hash than the block's: the block's on another fork (`blockHash`). */
+export function atIssueElsewhere(n: bigint): { readonly number: bigint; readonly hash: Hex } {
+  return { number: n, hash: blockHash({ txs: [], latest: n, fork: { from: n, tag: 1 } }, n) };
 }
 
 /** `ref` stating the position at issue at block `n` (`atIssue`), as `reference` gives it from an option that states it. */

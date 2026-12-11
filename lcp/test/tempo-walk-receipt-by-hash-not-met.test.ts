@@ -172,7 +172,7 @@ describe("split-memo pull: a receipt by hash stating success at block 30, which 
     // The first call's walk reads blocks 11 to 19, then the endpoint refuses its page from block 20.
     const blocks: Omit<Blocks, "txs" | "latest"> & { headersFault?: Blocks["headersFault"] } = { headersFault: { from: 20n, error: () => new ReaderError("transport", "rate limited") } };
     const base = stale(ledger(), pay.hash, pay.raw, () => (answer ? succeeded(paidLogs(pay.raw), 30n, which === "replaced" ? replaced(30n) : canonical(30n)) : null), blocks);
-    const reader = { ...base, headers: async (from: bigint, to: bigint) => (from === 11n ? (await base.headers(from, to)).slice(0, 9) : base.headers(from, to)) };
+    const reader = { ...base, headers: async (from: bigint, to: bigint) => (from === 10n ? (await base.headers(from, to)).slice(0, 10) : base.headers(from, to)) };
     const ref = { ...pay.ref, transaction: pay.hash };
     const first = await tempoSplitMemo.status(issuedAt(ref, 10n), reader, split());
     expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 20n } } });

@@ -30,8 +30,8 @@ import { slotConsumedAt, slotConsumer, type KeySlot } from "../src/internal/temp
 import { EXPIRING_NONCE_KEY, NONCE_PRECOMPILE, consumerOf, sameValue, tempoValueOf, type TempoValue } from "../src/internal/tempo-nonce.js";
 import { tempoLedgerReader } from "./eip155-tempo-mpp-tempo-ledger.js";
 import type { LedgerTx } from "./eip155-tempo-mpp-ledger.js";
-import { rowsOf } from "./rows.js";
 import { atIssue } from "./evm-blocks.js";
+import { rowsOf } from "./rows.js";
 
 interface Row {
   name: string;

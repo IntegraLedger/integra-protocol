@@ -56,14 +56,15 @@ describe("the search position of an EVM read behind backends at different heads"
     expect(await evmAuthorization.status(ref, caughtUp, { ...query, search: position! })).toMatchObject({ state: "settled", transaction: tx });
   });
 
-  it("names a transaction the search met above the final mark, which the caller gives back: the position is the search's own", async () => {
-    // Block 5 is above the finalized block, 3: the act is named, and is not yet the answer.
+  it("names a transaction the search met above the final mark, which the position carries: the position is the search's own", async () => {
+    // Block 5 is above the finalized block, 3: the act is named, and is not yet the answer. The position resumes from the
+    // block after the final head, which the next call reads again, and carries the act at the block it was seen in.
     const above: LedgerSpec = { ...spec, heads: { latest: 20n, safe: 3n, finalized: 3n }, call: (_to, _data, block) => word(block >= 5n ? 1n : 0n) };
     const first = await evmAuthorization.status(ref, ledgerReader(above), query);
-    expect(first).toMatchObject({ state: "pending", reason: "below-mark", transaction: tx, search: { block: 8n, found: tx } });
-    // The caller keeps the name with the position: the next call reads the transaction named beside the search.
+    expect(first).toMatchObject({ state: "pending", reason: "below-mark", transaction: tx, search: { block: 4n, acts: [{ transaction: tx, block: 5n }] } });
+    // The next call reads the act the position carries before anything else.
     const final = ledgerReader({ ...spec, call: () => word(1n) });
-    expect(await evmAuthorization.status({ ...ref, transaction: tx }, final, { ...query, search: { block: 8n } })).toMatchObject({ state: "settled", transaction: tx });
+    expect(await evmAuthorization.status(ref, final, { ...query, search: (first as { search: EvmCursor }).search })).toMatchObject({ state: "settled", transaction: tx });
   });
 
   it("is not past the transaction it could not read where it also met one it could not decode above it", async () => {

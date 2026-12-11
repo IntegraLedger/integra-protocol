@@ -511,7 +511,7 @@
     ]
   },
   "positionAtIssue": {
-    "about": "The position at issue (read-status rule 4) rides in the merchant's x402 payment method as legalContextPosition, an object of number, a block's number as a decimal string, and hash, that block's hash, 0x and 64 hex digits in lower case. reference takes it from the method it is given and gives it as position, the number a bigint, from which status reads; a malformed one is ap2/issue-position-malformed. The credential carries no method, so no buyer can change the position. Each row's credential is fixed.bundle's, and reference is given the row's method. expect is the reference's position, its number as a decimal string, or the refusal.",
+    "about": "The position at issue (read-status rule 4) rides in the merchant's x402 payment method as legalContextPosition, an object of number, a block's number as a decimal string, and hash, that block's hash, 0x and 64 hex digits in lower case. reference takes it from the method it is given and gives it as position, the number a bigint, from which status reads; a malformed one is ap2/issue-position-malformed. The credential carries no method, so no buyer can change the position. Each row's credential is fixed.bundle's, and reference is given the row's method. expect is the reference's position, its number as a decimal string, or the refusal. The position stated is Base Sepolia's block 69871048, its hash as https://sepolia.base.org answered it on 2026-12-10 (test/fixtures/evm-blocks.json.gz).",
     "rows": [
       {
         "case": "the method states the position: the reference carries it",
@@ -522,14 +522,14 @@
           "facilitator": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
           "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
           "legalContextPosition": {
-            "number": "23904051",
-            "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+            "number": "69871048",
+            "hash": "0xd6e68ae65fe772fd62dc35fd7eafb4590598375916642db018ed825134fe50f4"
           }
         },
         "expect": {
           "position": {
-            "number": "23904051",
-            "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+            "number": "69871048",
+            "hash": "0xd6e68ae65fe772fd62dc35fd7eafb4590598375916642db018ed825134fe50f4"
           }
         }
       },
@@ -542,8 +542,8 @@
           "facilitator": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
           "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
           "legalContextPosition": {
-            "number": "23904051",
-            "hash": "0x5D8A3B1E0C2F4A6B9D7E1F3A5C7B9D1E3F5A7C9B1D3E5F7A9C1B3D5E7F9A1C3B"
+            "number": "69871048",
+            "hash": "0xD6E68AE65FE772FD62DC35FD7EAFB4590598375916642DB018ED825134FE50F4"
           }
         },
         "expect": {

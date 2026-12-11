@@ -7,14 +7,18 @@
 // above the final mark restarts it from there, never `unreadable`; a read that fails where the walk began is.
 // Constructed ledger (eip155-tempo-mpp-ledger.ts) with its blocks (evm-blocks.ts); signatures and calls come from viem
 // 2.57.4 over EIP-3009 as FiatTokenV2_2 publishes it and Permit2 as Uniswap/permit2 publishes it.
-import { encodeAbiParameters, encodeEventTopics, encodeFunctionData, parseAbi, parseSignature } from "viem";
+import { encodeAbiParameters, encodeEventTopics, encodeFunctionData, keccak256, parseAbi, parseSignature } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { describe, expect, it } from "vitest";
 import { ReaderError, type Hex } from "../src/evm.js";
 import { BINDINGS } from "../src/index.js";
-import type { EvmCursor, EvmQuery, EvmReader } from "../src/internal/evm.js";
+import { isEvmProof, type EvmCursor, type EvmQuery, type EvmReader } from "../src/internal/evm.js";
+import { proofDigest, searchDigest, walkBlocks } from "../src/internal/evm-block-walk.js";
 import { ledgerReader, type LedgerSpec, type LedgerTx } from "./eip155-tempo-mpp-ledger.js";
-import { blockHash, issuedAt, signedTx, walkingReader, type Blocks } from "./evm-blocks.js";
+import { atIssueElsewhere, blockHash, issuedAt, signedTx, walkingReader, type Blocks } from "./evm-blocks.js";
+
+/** keccak256("AuthorizationUsed(address,bytes32)") */
+const AUTHORIZATION_USED = "0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5" as Hex;
 
 const ABI = parseAbi([
   "function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, uint8 v, bytes32 r, bytes32 s)",
@@ -23,7 +27,7 @@ const ABI = parseAbi([
   "event AuthorizationCanceled(address indexed authorizer, bytes32 indexed nonce)",
   "event Transfer(address indexed from, address indexed to, uint256 value)",
 ]);
-type Status = (ref: unknown, reader: EvmReader, query: EvmQuery<unknown>) => Promise<{ state: string; reason?: string; search?: EvmCursor }>;
+type Status = (ref: unknown, reader: EvmReader, query: EvmQuery<unknown>) => Promise<{ state: string; reason?: string; search?: EvmCursor; rangeLeft?: boolean; through?: bigint }>;
 const statusOf = (id: string): Status => {
   const e = BINDINGS.find((b) => b.id === id) as { status?: Status } | undefined;
   if (e?.status === undefined) throw new Error(`${id} has no status`);
@@ -213,8 +217,9 @@ describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s, through a reader tha
     expect(await status(issuedAt(p.ref(NETWORK), 10n), holedOnly, query())).toMatchObject({ state: "pending", reason: "absence-unproven" });
     const { reader, members } = walking(spec, {}, retry.hash);
     expect(await status(issuedAt(p.ref(NETWORK), 10n), reader, query())).toMatchObject({ state: "settled", transaction: retry.hash, finality: "finalized", presented: "no" });
-    // The exercise: the walk read the headers from the block after the position, and the act's block's receipts alone.
-    expect(members.asked).toEqual(["headers 11-50", "receipts 20"]);
+    // The exercise: the walk read the headers from the block at the position, which holds it to its hash, and the act's
+    // block's receipts alone.
+    expect(members.asked).toEqual(["headers 10-50", "receipts 20"]);
   });
 
   it("answers failed, instrument-unused, where nothing landed and the bound passed: the walk, read whole, proves the absence", async () => {
@@ -222,7 +227,7 @@ describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s, through a reader tha
     expect(await status(issuedAt(p.ref(NETWORK), 10n), ledgerReader(spec), query())).toMatchObject({ state: "pending", reason: "absence-unproven" });
     const { reader, members } = walking(spec);
     expect(await status(issuedAt(p.ref(NETWORK), 10n), reader, query())).toMatchObject({ state: "failed", reason: "instrument-unused", finality: "finalized" });
-    expect(members.asked).toEqual(["headers 11-50"]);
+    expect(members.asked).toEqual(["headers 10-50"]);
   });
 
   it("starts from the position at issue the reference states, never from an after the caller writes into the query", async () => {
@@ -275,9 +280,10 @@ describe("x402/exact/eip155/eip3009, the walk's position across calls", () => {
       nexts.push(a.search!.proof!.next);
       search = a.search;
     }
-    // Sixty-four header calls a call, the first block of each later call the one before it read again to check its hash.
-    expect(nexts).toEqual([75n, 138n]);
-    expect(members.asked.length).toBe(64 + 64 + (200 - 137 + 1));
+    // Sixty-four header calls a call, the first block of each the one before the block it reads on from: the position's
+    // own, held to the hash it states, then the one the call before read last, read again.
+    expect(nexts).toEqual([74n, 137n, 200n]);
+    expect(members.asked.length).toBe(64 + 64 + 64 + (200 - 199 + 1));
   });
 
   it("restarts after a reorganisation above the final mark from the block after its settled one, and answers pending, never unreadable", async () => {
@@ -286,12 +292,12 @@ describe("x402/exact/eip155/eip3009, the walk's position across calls", () => {
     const { reader } = walking(spec, blocks);
     const first = await status(issuedAt(ref, 10n), reader, query());
     expect(first).toMatchObject({ state: "pending", reason: "search-incomplete" });
-    expect(first.search!.proof).toMatchObject({ next: 75n, settled: { block: 40n } });
-    // Blocks 50 on are replaced: the block before the position, 74, no longer has the hash the walk read.
+    expect(first.search!.proof).toMatchObject({ next: 74n, settled: { block: 40n } });
+    // Blocks 50 on are replaced: the block before the position, 73, no longer has the hash the walk read.
     blocks.fork = { from: 50n, tag: 1 };
     const second = await status(issuedAt(ref, 10n), reader, query(first.search));
     expect(second).toMatchObject({ state: "pending", reason: "search-incomplete" });
-    // The block before the position, 74, read and found replaced (one call); block 40, the settled one, read and found
+    // The block before the position, 73, read and found replaced (one call); block 40, the settled one, read and found
     // standing (one call); and on from 41, one block a call, to 102.
     expect(second.search!.proof).toMatchObject({ next: 103n, settled: { block: 40n } });
     // A read that fails after the restart, before the walk passes the position it began from: the chain changed, and no
@@ -308,7 +314,7 @@ describe("x402/exact/eip155/eip3009, the walk's position across calls", () => {
     const { reader } = walking(spec, { page: 1 });
     const first = await status(issuedAt(ref, 10n), reader, query());
     const proof = first.search!.proof!;
-    expect(proof).toMatchObject({ next: 75n, settled: { block: 40n } });
+    expect(proof).toMatchObject({ next: 74n, settled: { block: 40n } });
     const edited = { ...first.search!, proof: { ...proof, settled: { ...proof.settled!, block: proof.next } } };
     expect(await status(issuedAt(ref, 10n), reader, query(edited))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
@@ -333,12 +339,12 @@ describe("x402/exact/eip155/eip3009, the walk's position across calls", () => {
     };
     const named = { ...ref, transaction: c.hash };
     const first = await status(issuedAt(named, 10n), lookup, query());
-    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 75n } } });
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 74n } } });
     answered = true;
     const second = await status(issuedAt(named, 10n), lookup, query(first.search));
     expect(second).toMatchObject({ state: "pending", reason: "search-incomplete" });
     expect(second).not.toHaveProperty("transaction");
-    expect(second.search?.proof?.next).toBe(138n);
+    expect(second.search?.proof?.next).toBe(137n);
     expect(second.search?.found).toBeUndefined();
     answered = false;
     let a = second;
@@ -348,7 +354,7 @@ describe("x402/exact/eip155/eip3009, the walk's position across calls", () => {
 
   it("answers unreadable where the read at the walk's position fails, and pending where the call that begins the walk fails there", async () => {
     const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [], call: eip3009Calls() };
-    const failing: Omit<Blocks, "txs" | "latest"> = { headersFault: { from: 11n, error: () => new ReaderError("transport", "rate limited") } };
+    const failing: Omit<Blocks, "txs" | "latest"> = { headersFault: { from: 10n, error: () => new ReaderError("transport", "rate limited") } };
     const { reader } = walking(spec, failing);
     const begun = await status(issuedAt(ref, 10n), reader, query());
     expect(begun).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 11n } } });
@@ -363,7 +369,7 @@ describe("x402/exact/eip155/eip3009, the walk's position across calls", () => {
     expect(below.members.asked).toEqual([]);
     const from = walking(spec);
     expect(await status(issuedAt(PAIRINGS[0].ref("eip155:137"), 80_084_799n), from.reader, query())).toMatchObject({ state: "failed", reason: "instrument-unused" });
-    expect(from.members.asked).toEqual(["headers 80084800-80084850"]);
+    expect(from.members.asked).toEqual(["headers 80084799-80084850"]);
   });
 
   it("mpp/charge/evm/permit2 makes no walk from below the network's first block either", async () => {
@@ -375,7 +381,7 @@ describe("x402/exact/eip155/eip3009, the walk's position across calls", () => {
     expect(below.members.asked).toEqual([]);
     const from = walking(spec);
     expect(await status2(issuedAt(PERMIT2_CHARGE.ref("eip155:137"), 80_084_799n), from.reader, query())).toMatchObject({ state: "failed", reason: "instrument-unused" });
-    expect(from.members.asked).toEqual(["headers 80084800-80084850"]);
+    expect(from.members.asked).toEqual(["headers 80084799-80084850"]);
   });
 });
 
@@ -553,7 +559,7 @@ describe("x402/exact/eip155/eip3009: a walk position that is not this search's",
     const spec: LedgerSpec = { network: NETWORK, heads, txs: [retry], call: p.calls() };
     const reader = walking(spec, { page: 1 }).reader;
     const a = await status(issuedAt(saleA, 10n), reader, query());
-    expect(a).toMatchObject({ state: "pending", search: { proof: { next: 75n } } });
+    expect(a).toMatchObject({ state: "pending", search: { proof: { next: 74n } } });
     expect(await toEnd(p.ref(NETWORK), reader, 10n, a.search)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
     // Read on its own position, this sale's walk finds the act at block 20.
     expect(await toEnd(p.ref(NETWORK), reader, 10n, undefined)).toMatchObject({ state: "settled", transaction: retry.hash });
@@ -564,7 +570,7 @@ describe("x402/exact/eip155/eip3009: a walk position that is not this search's",
     const spec: LedgerSpec = { network: NETWORK, heads, txs: [retry], call: p.calls() };
     const reader = walking(spec, { page: 1 }, retry.hash).reader;
     const a = await status(issuedAt(p.ref(NETWORK), 10n), reader, query());
-    expect(a).toMatchObject({ state: "pending", search: { proof: { next: 75n } } });
+    expect(a).toMatchObject({ state: "pending", search: { proof: { next: 74n } } });
     expect(await toEnd(p.ref(NETWORK), reader, 5n, a.search)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 });
@@ -658,7 +664,7 @@ describe("a read given no position makes no walk, on any network", () => {
     expect(below.members.asked).toEqual([]);
     const from = walking(spec);
     expect(await status(issuedAt(EXACT.ref("eip155:1"), 4_369_999n), from.reader, query())).toMatchObject({ state: "failed", reason: "instrument-unused" });
-    expect(from.members.asked).toEqual(["headers 4370000-4370050"]);
+    expect(from.members.asked).toEqual(["headers 4369999-4370050"]);
   });
 });
 
@@ -801,5 +807,521 @@ describe("mpp/charge/evm/permit2: the block in hand, its classification reads fi
     const { reader, asked } = spent(walking(spec, { page: 10 }, retry.hash).reader, retry.hash);
     expect(await status(issuedAt(p.ref(NETWORK), 10n), reader, query())).toMatchObject({ state: "settled", transaction: retry.hash, finality: "finalized", presented: "no" });
     expect(asked).toEqual(["call 20", "call 19"]);
+  });
+});
+
+/** `ref` stating the position at issue at block `n` under another hash than the block's. */
+const elsewhere = <R>(ref: R, n: bigint): R => ({ ...(ref as object), position: atIssueElsewhere(n) }) as R;
+
+// The position at issue names its block by its hash too, and the walk holds the two together before it proves anything
+// from it (rule 5): a block hash commits to every block before it, so a position whose hash the chain holds names a
+// block that existed before the option did. Before this check, a position whose number the chain holds under another
+// block was read as the seller's, and the read answered failed from it.
+describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s: the position at issue held to the chain by its block's hash", (id, p) => {
+  const status = statusOf(id);
+  const POSITION_MISMATCH = { state: "unreadable", reason: "position-mismatch", foreign: [] };
+
+  it("under another hash, nothing landed and the bound passed: position-mismatch at every call, never failed, nothing read past the position", async () => {
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [], call: p.calls() };
+    const { reader, members } = walking(spec, { page: 1 });
+    expect(await status(elsewhere(p.ref(NETWORK), 10n), reader, query())).toEqual(POSITION_MISMATCH);
+    expect(await status(elsewhere(p.ref(NETWORK), 10n), reader, query())).toEqual(POSITION_MISMATCH);
+    expect(members.asked).toEqual(["headers 10-50", "headers 10-50"]);
+  });
+
+  it("under another hash, an act the listing finds: settled", async () => {
+    const retry = await p.retry(20n, 84532);
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [retry], call: p.calls(undefined, 20n) };
+    expect(await status(elsewhere(p.ref(NETWORK), 10n), walking(spec).reader, query())).toMatchObject({ state: "settled", transaction: retry.hash });
+  });
+
+  it("at the latest head, where the walk has no block to read: held all the same", async () => {
+    const spec: LedgerSpec = { network: NETWORK, heads: { finalized: 50n, safe: 50n, latest: 50n }, txs: [], call: p.calls() };
+    expect(await status(elsewhere(p.ref(NETWORK), 50n), walking(spec).reader, query())).toEqual(POSITION_MISMATCH);
+    const { reader, members } = walking(spec);
+    expect(await status(issuedAt(p.ref(NETWORK), 50n), reader, query())).toMatchObject({ state: "failed", reason: "instrument-unused", through: 50n });
+    expect(members.asked).toEqual(["headers 50-50"]);
+  });
+
+  it("the walk's position is bound to the hash: carried to a reference stating the same block under another, unparseable", async () => {
+    const spec: LedgerSpec = { network: NETWORK, heads: { finalized: 190n, safe: 195n, latest: 200n }, txs: [], call: p.calls() };
+    const { reader, members } = walking(spec, { page: 1 });
+    const first = await status(issuedAt(p.ref(NETWORK), 10n), reader, query());
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 74n } } });
+    const asked = members.asked.length;
+    expect(await status(elsewhere(p.ref(NETWORK), 10n), reader, query(first.search))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+    expect(members.asked.length).toBe(asked);
+  });
+});
+
+// The walk's end is fixed at the latest head of the call that begins it, the first that shows the instrument presented
+// can no longer land, and the position carries it (rule 13). A walk that followed the head never ended through a reader
+// that serves headers slower than the chain makes blocks: every call read 63 headers here, and the chain made 100.
+describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s: the walk's end, fixed where the walk begins", (id, p) => {
+  const status = statusOf(id);
+  /** A ledger whose heads and blocks `to` moves on, its reader serving one header a call, 64 calls a `status` call. */
+  function growing(call: NonNullable<LedgerSpec["call"]>, txs: LedgerTx[] = []) {
+    const heads = { finalized: 190n, safe: 195n, latest: 200n };
+    const blocks: Omit<Blocks, "txs" | "latest"> = { page: 1 };
+    const { reader, members } = walking({ network: NETWORK, heads, txs, call }, blocks);
+    const to = (latest: bigint): void => {
+      Object.assign(heads, { finalized: latest - 10n, safe: latest - 5n, latest });
+      (blocks as { latest?: bigint }).latest = latest;
+    };
+    return { reader, members, to };
+  }
+
+  it("a chain that makes blocks faster than the reader serves them: the walk reads to the first call's head, failed, through it", async () => {
+    const { reader, to } = growing(p.calls());
+    const answers: Awaited<ReturnType<Status>>[] = [];
+    let latest = 200n;
+    for (let call = 0; call < 10; call++) {
+      const a = await status(issuedAt(p.ref(NETWORK), 10n), reader, query(answers.at(-1)?.search));
+      answers.push(a);
+      if (a.state !== "pending") break;
+      expect(a).toMatchObject({ reason: "search-incomplete", rangeLeft: true, search: { proof: { end: 200n } } });
+      to((latest += 100n));
+    }
+    expect(answers.map((a) => a.search?.proof?.next)).toEqual([74n, 137n, 200n, undefined]);
+    expect(answers.at(-1)).toMatchObject({ state: "failed", reason: "instrument-unused", finality: "finalized", through: 200n });
+  });
+
+  // The pages beside the walk read on from where they stood to each call's latest head, and find an act above the end;
+  // `failed` claims nothing above its `through` (rule 13). Before lcp 0.9.0's fix round the walk, once begun, replaced
+  // the pages, and the read answered failed, through the end, with the retry at 250 landed and final.
+  it("an act that lands after that end: the pages beside the walk find it, settled, never failed", async () => {
+    const txs: LedgerTx[] = [];
+    const { reader, to } = growing(p.calls(undefined, 250n), txs);
+    const first = await status(issuedAt(p.ref(NETWORK), 10n), reader, query());
+    const retry = await p.retry(250n, 84532);
+    txs.push(retry);
+    to(300n);
+    let a = first;
+    for (let call = 0; call < 10 && a.state === "pending"; call++) a = await status(issuedAt(p.ref(NETWORK), 10n), reader, query(a.search));
+    expect(a).toMatchObject({ state: "settled", transaction: retry.hash, position: 250n });
+  });
+
+  it("an endpoint whose latest head is below the end: pending while the walk moves on, unreadable, history-gap, once it does not, and failed once it serves the end", async () => {
+    const { reader, to } = growing(p.calls());
+    const first = await status(issuedAt(p.ref(NETWORK), 10n), reader, query());
+    expect(first).toMatchObject({ state: "pending", search: { proof: { next: 74n, end: 200n } } });
+    // Another backend, its latest head block 100.
+    to(100n);
+    const second = await status(issuedAt(p.ref(NETWORK), 10n), reader, query({ ...first.search!, block: 11n }));
+    expect(second).toMatchObject({ state: "pending", reason: "search-incomplete", rangeLeft: true, search: { proof: { next: 101n, end: 200n } } });
+    expect(await status(issuedAt(p.ref(NETWORK), 10n), reader, query(second.search))).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+    to(300n);
+    let a = second;
+    for (let call = 0; call < 10 && a.state === "pending"; call++) a = await status(issuedAt(p.ref(NETWORK), 10n), reader, query(a.search));
+    expect(a).toMatchObject({ state: "failed", reason: "instrument-unused", through: 200n });
+  });
+});
+
+// The instrument presented lapsed, the walk began, and its single-use value is then taken by a transaction above the
+// walk's end: a cancellation, which EIP-3009 takes after `validBefore`, or another signature of the payer's over the
+// same Permit2 nonce with a later deadline. A value read consumed is never failed without its transaction (read-status
+// rule 23), which no block below the end holds: the pages beside the walk find it, and the end never moves.
+describe("the value taken above the walk's end, after the walk began", () => {
+  it.each([
+    [EXACT.id, EXACT, (block: bigint) => cancellation(block), (from: bigint) => eip3009Calls(from), { state: "failed", reason: "instrument-consumed", through: 200n }],
+    [
+      PERMIT2_CHARGE.id,
+      PERMIT2_CHARGE,
+      (block: bigint) => permit2Transfer("the payer's later transfer under the same nonce", block, NONCE),
+      (from: bigint) => bitmap([[NONCE, from]]),
+      { state: "settled", finality: "finalized" },
+    ],
+  ] as const)("%s: never failed, instrument-unused; the pages beside the walk find the transaction", async (id, p, taking, calls, want) => {
+    const status = statusOf(id);
+    const heads = { finalized: 190n, safe: 195n, latest: 200n };
+    // At block 250, which the first call's chain has not reached.
+    const taker = taking(250n);
+    const blocks: Omit<Blocks, "txs" | "latest"> = { page: 1 };
+    const { reader } = walking({ network: NETWORK, heads, txs: [taker], call: calls(250n) }, blocks);
+    const first = await status(issuedAt(p.ref(NETWORK), 10n), reader, query());
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 74n, end: 200n } } });
+    Object.assign(heads, { finalized: 290n, safe: 295n, latest: 300n });
+    (blocks as { latest?: bigint }).latest = 300n;
+    const answers = [first];
+    for (let call = 0; call < 12 && answers.at(-1)!.state === "pending"; call++) {
+      answers.push(await status(issuedAt(p.ref(NETWORK), 10n), reader, query(answers.at(-1)!.search)));
+    }
+    for (const a of answers.slice(0, -1)) expect(a).toMatchObject({ state: "pending", reason: "search-incomplete", rangeLeft: true, search: { proof: { end: 200n } } });
+    expect(answers.at(-1)).toMatchObject({ ...want, transaction: taker.hash });
+  });
+});
+
+// The value taken at or below the position at issue, its transaction first named by a stale listing at a block the walk
+// then read and did not meet it in (eip155-block-walk rule 8): the value read consumed where the walk's end was fixed,
+// so no transaction above that end took it, and the read looks below the position, as it does with no walk.
+describe("the value read consumed where the walk's end was fixed, its transaction not met by the walk", () => {
+  it("x402/exact/eip155/eip3009: the end stays fixed while the chain grows, and the read below the position finds it, failed, before-position", async () => {
+    const status = statusOf(EXACT.id);
+    const heads = { finalized: 190n, safe: 195n, latest: 200n };
+    const taker = cancellation(8n);
+    // The stale backend's row: the cancellation, at block 150, which no block the walk reads holds there.
+    const stale = { ...taker, block: 150n };
+    const blocks: Omit<Blocks, "txs" | "latest"> = { page: 20 };
+    const spec: LedgerSpec = { network: NETWORK, heads, txs: [taker], call: eip3009Calls(8n) };
+    const { reader } = walking(spec, blocks);
+    let lying = true;
+    const of = ledgerReader({ ...spec, txs: [stale] });
+    const balanced = {
+      ...reader,
+      logs: async (f: Parameters<typeof of.logs>[0]) => (lying ? of.logs(f) : reader.logs(f)),
+      receipt: async (h: Hex) => (lying ? of.receipt(h) : reader.receipt(h)),
+    };
+    const first = await status(issuedAt(EXACT.ref(NETWORK), 10n), balanced, query());
+    // The walk, read whole in the call, met no such transaction, and its row is dropped.
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 201n, end: 200n } } });
+    lying = false;
+    Object.assign(heads, { finalized: 290n, safe: 295n, latest: 300n });
+    (blocks as { latest?: bigint }).latest = 300n;
+    expect(await status(issuedAt(EXACT.ref(NETWORK), 10n), balanced, query(first.search))).toMatchObject({
+      state: "failed",
+      reason: "before-position",
+      transaction: taker.hash,
+      through: 200n,
+    });
+  });
+});
+
+// ── lcp 0.9.0's fix round: the search's end (rule 13), the acts a position carries, the pages beside the walk.
+
+/** A chain at final head `final` and latest head `latest`, its blocks of fork `fork`, through a reader that walks. */
+function chainAt(x: {
+  final: bigint;
+  latest: bigint;
+  txs: readonly LedgerTx[];
+  call: NonNullable<LedgerSpec["call"]>;
+  fork?: Blocks["fork"];
+  page?: number;
+  network?: string;
+  logRange?: bigint;
+  /** `none`, a listing that names nothing; `refused`, one the endpoint refuses, as publicnode refuses a filter with no address. */
+  logs?: "none" | "refused";
+}) {
+  const spec: LedgerSpec = {
+    network: x.network ?? NETWORK,
+    heads: { finalized: x.final, safe: x.final, latest: x.latest },
+    txs: x.txs,
+    call: x.call,
+    ...(x.logRange === undefined ? {} : { logRange: x.logRange }),
+  };
+  const { reader, members } = walking(spec, { page: x.page ?? 4096, ...(x.fork === undefined ? {} : { fork: x.fork }) });
+  if (x.logs === "none") return { reader: { ...reader, logs: async () => [] }, members };
+  if (x.logs === "refused") return { reader: { ...reader, logs: () => Promise.reject(new ReaderError("transport", "an address is required")) }, members };
+  return { reader, members };
+}
+const at10 = <R>(ref: R): R => issuedAt(ref, 10n);
+const TWO = [EXACT, PERMIT2_CHARGE] as const;
+
+// The end the walk reads to is the latest head of the call that fixes it, and `failed` claims no block above the final
+// head of the call that answers. A walk that ended at the final head would leave the payer's retry under another
+// single-use value, landed above it, to the pages alone: here a listing that names nothing.
+describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s: the walk reads to the latest head, and failed claims the final head", (id, p) => {
+  const status = statusOf(id);
+  it("a retry above the final head that no listing names: the walk meets it, pending, below-mark, naming it", async () => {
+    const retry = await p.retry(195n, 84532);
+    const { reader } = chainAt({ final: 190n, latest: 200n, txs: [retry], call: p.calls(undefined, 195n), logs: "none" });
+    expect(await status(at10(p.ref(NETWORK)), reader, query())).toMatchObject({ state: "pending", reason: "below-mark", transaction: retry.hash, position: 195n });
+  });
+
+  // Before lcp 0.9.0's fix round the answer stated the latest head, 200, though a reorganisation could still land the
+  // payer's retry at 198, inside what it claimed.
+  it("nothing landed: failed, through the final head of the call that answers, below the end", async () => {
+    const { reader } = chainAt({ final: 190n, latest: 200n, txs: [], call: p.calls() });
+    expect(await status(at10(p.ref(NETWORK)), reader, query())).toMatchObject({ state: "failed", reason: "instrument-unused", through: 190n });
+  });
+});
+
+// An act once named is never forgotten (rule 4): the position carries each act found above the final head, by its
+// transaction and the block it was seen in, and the next call reads it first. Before lcp 0.9.0's fix round each form here
+// answered failed, instrument-unused, at the second call: the read had named the payment and lost it.
+describe.each(TWO.map((p) => [p.id, p] as const))("%s: an act named above the final head", (id, p) => {
+  const status = statusOf(id);
+  it("the next call's backend is one block behind it: never failed, and a later call settles on it", async () => {
+    const retry = await p.retry(200n, 84532);
+    const one = await status(at10(p.ref(NETWORK)), chainAt({ final: 190n, latest: 200n, txs: [retry], call: p.calls(undefined, 200n) }).reader, query());
+    expect(one).toMatchObject({ state: "pending", reason: "below-mark", transaction: retry.hash, search: { acts: [{ transaction: retry.hash, block: 200n }] } });
+    const two = await status(at10(p.ref(NETWORK)), chainAt({ final: 190n, latest: 199n, txs: [retry], call: p.calls(undefined, 200n) }).reader, query(one.search));
+    expect(two).toMatchObject({ state: "pending", reason: "absence-unproven", search: { acts: [{ transaction: retry.hash, block: 200n }] } });
+    const three = await status(at10(p.ref(NETWORK)), chainAt({ final: 290n, latest: 300n, txs: [retry], call: p.calls(undefined, 200n) }).reader, query(two.search));
+    expect(three).toMatchObject({ state: "settled", transaction: retry.hash, position: 200n });
+  });
+
+  it("a one-block reorganisation lands it one block later, where no listing names it: pending, below-mark, naming it there", async () => {
+    const retry = await p.retry(200n, 84532);
+    const one = await status(at10(p.ref(NETWORK)), chainAt({ final: 190n, latest: 200n, txs: [retry], call: p.calls(undefined, 200n), logs: "none" }).reader, query());
+    expect(one).toMatchObject({ state: "pending", reason: "below-mark", transaction: retry.hash, position: 200n });
+    const later = { ...retry, block: 201n };
+    const fork = { from: 200n, tag: 1 };
+    const two = await status(at10(p.ref(NETWORK)), chainAt({ final: 191n, latest: 203n, txs: [later], call: p.calls(undefined, 201n), fork, logs: "none" }).reader, query(one.search));
+    expect(two).toMatchObject({ state: "pending", reason: "below-mark", transaction: retry.hash, position: 201n });
+  });
+
+  it("one a reorganisation replaced for good: proves nothing until the final head passes its block, then failed", async () => {
+    const retry = await p.retry(200n, 84532);
+    const one = await status(at10(p.ref(NETWORK)), chainAt({ final: 190n, latest: 200n, txs: [retry], call: p.calls(undefined, 200n) }).reader, query());
+    const fork = { from: 200n, tag: 1 };
+    const two = await status(at10(p.ref(NETWORK)), chainAt({ final: 195n, latest: 210n, txs: [], call: p.calls(), fork }).reader, query(one.search));
+    // The walk began in that call, its end its latest head, 210.
+    expect(two).toMatchObject({ state: "pending", reason: "absence-unproven", rangeLeft: false, search: { proof: { end: 210n }, acts: [{ transaction: retry.hash, block: 200n }] } });
+    const three = await status(at10(p.ref(NETWORK)), chainAt({ final: 205n, latest: 210n, txs: [], call: p.calls(), fork }).reader, query(two.search));
+    expect(three).toMatchObject({ state: "failed", reason: "instrument-unused", through: 205n });
+  });
+});
+
+describe("the payer's second signature over the presented Permit2 nonce, a later deadline, named above the final head", () => {
+  // Its proxy's call: permit (token, amount, nonce, deadline), owner, witness (to, validAfter).
+  it("the next call's backend is one block behind it: never failed, the bit's two reads its search", async () => {
+    const status = statusOf("x402/exact/eip155/permit2");
+    const proxy = "0x402085c248eea27d92e8b30b2c58ed07f9e20001" as Hex;
+    const w = (x: string | bigint): string => (typeof x === "bigint" ? x.toString(16) : x.slice(2).toLowerCase()).padStart(64, "0");
+    const input = `0x13cd3b53${w(ASSET)}${w(1000n)}${w(NONCE)}${w(9000n)}${w(PAYER)}${w(PAYEE)}${w(0n)}${w(0x100n)}${w(0n)}` as Hex;
+    const t = signed("the payer's second signature", { block: 200n, status: 1, from: PAYEE, to: proxy, input, logs: [paid(PAYEE)] });
+    const ref = at10({
+      network: NETWORK,
+      payee: PAYEE,
+      h: NONCE,
+      asset: ASSET,
+      payer: PAYER,
+      deadline: BOUND,
+      presented: { token: ASSET, amount: "1000", nonce: NONCE, deadline: BOUND, spender: proxy, owner: PAYER, to: PAYEE, validAfter: "0" },
+    });
+    const call = bitmap([[NONCE, 200n]]);
+    const one = await status(ref, chainAt({ final: 190n, latest: 200n, txs: [t], call }).reader, query());
+    expect(one).toMatchObject({ state: "pending", reason: "below-mark", transaction: t.hash });
+    const two = await status(ref, chainAt({ final: 190n, latest: 199n, txs: [t], call }).reader, query(one.search));
+    expect(two.state).toBe("pending");
+    expect(await status(ref, chainAt({ final: 290n, latest: 300n, txs: [t], call }).reader, query(two.search))).toMatchObject({ state: "settled", transaction: t.hash });
+  });
+
+  it("mpp/charge/evm/permit2, the payer's later transfer under the presented nonce: never failed, and a later call settles on it", async () => {
+    const p = PERMIT2_CHARGE;
+    const status = statusOf(p.id);
+    const t = permit2Transfer("the payer's later transfer under the same nonce", 200n, NONCE);
+    const call = bitmap([[NONCE, 200n]]);
+    const one = await status(at10(p.ref(NETWORK)), chainAt({ final: 190n, latest: 200n, txs: [t], call }).reader, query());
+    expect(one).toMatchObject({ state: "pending", reason: "below-mark", transaction: t.hash });
+    const two = await status(at10(p.ref(NETWORK)), chainAt({ final: 190n, latest: 199n, txs: [t], call }).reader, query(one.search));
+    expect(two).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(await status(at10(p.ref(NETWORK)), chainAt({ final: 290n, latest: 300n, txs: [t], call }).reader, query(two.search))).toMatchObject({ state: "settled", transaction: t.hash });
+  });
+});
+
+// The end is fixed by the first call that reads, at the final mark, that the instrument can land no more, whatever its
+// pages did, and the walk begins there. Before lcp 0.9.0's fix round the walk began only once the pages were read whole:
+// through an endpoint that refuses `eth_getLogs`, or serves 10 blocks of it a page, it never began.
+describe.each(TWO.map((p) => [p.id, p] as const))("%s: pages that are refused, narrow or not served never keep the walk from beginning", (id, p) => {
+  const status = statusOf(id);
+  it("refused: failed, through the final head, in the first call", async () => {
+    const { reader } = chainAt({ final: 1990n, latest: 2000n, txs: [], call: p.calls(), logs: "refused" });
+    expect(await status(at10(p.ref(NETWORK)), reader, query())).toMatchObject({ state: "failed", reason: "instrument-unused", through: 1990n });
+  });
+  it("refused: the walk finds the payer's retry, settled", async () => {
+    const retry = await p.retry(150n, 84532);
+    const { reader } = chainAt({ final: 1990n, latest: 2000n, txs: [retry], call: p.calls(undefined, 150n), logs: "refused" });
+    expect(await status(at10(p.ref(NETWORK)), reader, query())).toMatchObject({ state: "settled", transaction: retry.hash });
+  });
+  it("ten blocks a page: failed, through the final head, in the first call", async () => {
+    const { reader } = chainAt({ final: 1990n, latest: 2000n, txs: [], call: p.calls(), logRange: 10n });
+    expect(await status(at10(p.ref(NETWORK)), reader, query())).toMatchObject({ state: "failed", reason: "instrument-unused", through: 1990n });
+  });
+  it("a reader that serves no log query: failed, through the final head", async () => {
+    const { reader } = chainAt({ final: 1990n, latest: 2000n, txs: [], call: p.calls() });
+    const { logs: _, ...unlisted } = reader;
+    expect(await status(at10(p.ref(NETWORK)), unlisted, query())).toMatchObject({ state: "failed", reason: "instrument-unused", through: 1990n });
+  });
+});
+
+// A walk read to its end that cannot answer `failed` keeps looking above it by the pages beside it (rule 3). Before lcp
+// 0.9.0's fix round it never read above its end, and a landed payment was never found.
+describe("a walk read whole to its end that cannot answer failed: the pages beside it find the payer's act above the end", () => {
+  /** A transaction of the payer's whose signed bytes are no transaction the read decodes. */
+  const odd = (tag: string, to: Hex, logs: LedgerTx["logs"]): LedgerTx => {
+    const raw = `0x7e${Buffer.from(tag).toString("hex")}` as Hex;
+    return { hash: keccak256(raw) as Hex, raw, block: 20n, status: 1, from: PAYER, to, input: "0x", logs };
+  };
+  it.each([
+    ["mpp/charge/evm/permit2, an item it cannot decode", PERMIT2_CHARGE, () => odd("odd", ASSET, [paid(OTHER)]), PERMIT2_CHARGE.calls(undefined, 250n)],
+    [
+      "mpp/charge/evm/permit2, an invalidation shown to take the bit only within its block",
+      PERMIT2_CHARGE,
+      () => signed("the invalidation", { block: 20n, status: 1, from: PAYER, to: PERMIT2, input: "0x", logs: [invalidation(NONCE)] }),
+      bitmap([
+        [NONCE, 20n],
+        [RETRY_NONCE, 250n],
+      ]),
+    ],
+  ] as const)("%s, the retry at 250", async (_, p, first, call) => {
+    const status = statusOf(p.id);
+    const retry = await p.retry(250n, 84532);
+    const one = await status(at10(p.ref(NETWORK)), chainAt({ final: 190n, latest: 200n, txs: [first()], call }).reader, query());
+    expect(one).toMatchObject({ state: "pending", rangeLeft: false, search: { proof: { next: 201n, end: 200n } } });
+    const two = await status(at10(p.ref(NETWORK)), chainAt({ final: 290n, latest: 300n, txs: [first(), retry], call }).reader, query(one.search));
+    expect(two).toMatchObject({ state: "settled", transaction: retry.hash, position: 250n });
+  });
+
+  it("x402/exact/eip155/eip3009, the cancellation at the latest head, which a reorganisation lands one block later: failed, instrument-consumed, naming it", async () => {
+    const status = statusOf(EXACT.id);
+    const one = await status(at10(EXACT.ref(NETWORK)), chainAt({ final: 190n, latest: 200n, txs: [], call: eip3009Calls(), page: 1 }).reader, query());
+    const two = await status(at10(EXACT.ref(NETWORK)), chainAt({ final: 290n, latest: 300n, txs: [cancellation(300n)], call: eip3009Calls(300n) }).reader, query(one.search));
+    expect(two.state).toBe("pending");
+    const fork = { from: 299n, tag: 1 };
+    let a = two;
+    for (let call = 0; call < 6 && a.state === "pending"; call++) {
+      a = await status(at10(EXACT.ref(NETWORK)), chainAt({ final: 390n, latest: 400n, txs: [cancellation(301n)], call: eip3009Calls(301n), fork }).reader, query(a.search));
+    }
+    expect(a).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: cancellation(301n).hash, through: 200n });
+  });
+});
+
+// A search position belongs to one payment (rule 5): the walk's position is bound to its end and to the instrument
+// presented with its bound. Before lcp 0.9.0's fix round an end edited lower answered failed with the act at block 100
+// unread, and the same H signed again with a later `validBefore` read on from the first payment's end.
+describe("x402/exact/eip155/eip3009: a walk position whose end was edited, or that is another payment's", () => {
+  const status = statusOf(EXACT.id);
+  it("an end edited lower, or to the position at issue: unparseable", async () => {
+    const retry = await EXACT.retry(100n, 84532);
+    const { reader } = chainAt({ final: 190n, latest: 200n, txs: [retry], call: EXACT.calls(), page: 1, logs: "none" });
+    const first = await status(at10(EXACT.ref(NETWORK)), reader, query());
+    const proof = first.search!.proof!;
+    expect(proof).toMatchObject({ next: 74n, end: 200n });
+    for (const edited of [{ ...proof, end: 73n }, { from: proof.from, end: 10n, filters: proof.filters, next: proof.from }]) {
+      expect(await status(at10(EXACT.ref(NETWORK)), reader, query({ ...first.search!, proof: edited }))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+    }
+    let a = first;
+    for (let call = 0; call < 6 && a.state === "pending"; call++) a = await status(at10(EXACT.ref(NETWORK)), reader, query(a.search));
+    expect(a).toMatchObject({ state: "settled", transaction: retry.hash });
+  });
+  it("the same H under a later validBefore: unparseable", async () => {
+    const { reader } = chainAt({ final: 190n, latest: 200n, txs: [], call: EXACT.calls(), page: 1 });
+    const first = await status(at10(EXACT.ref(NETWORK)), reader, query());
+    expect(first.search?.proof).toBeDefined();
+    expect(await status(at10({ ...EXACT.ref(NETWORK), validBefore: "1500" }), reader, query(first.search))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+  });
+});
+
+// A resumed search never starts above the block after the final head (rule 6). Before lcp 0.9.0's fix round pages that
+// stopped above it resumed there, and the payer's act a reorganisation then landed in a block they had passed was never
+// found: here on a network the walk does not list, so the pages are the whole search.
+describe("x402/exact/eip155/eip3009: pages that stop above the block after the final head resume from it", () => {
+  it("a reorganisation lands the payer's retry in a block the pages had passed: found, settled", async () => {
+    const status = statusOf(EXACT.id);
+    const network = "eip155:43113";
+    const ref = at10(EXACT.ref(network));
+    let a = await status(ref, chainAt({ network, final: 40n, latest: 400n, txs: [], call: EXACT.calls(), logRange: 10n }).reader, query());
+    expect(a).toMatchObject({ state: "pending", search: { block: 41n } });
+    const retry = await useOnOther(150n, 43113);
+    for (let call = 0; call < 8 && a.state === "pending"; call++) {
+      a = await status(ref, chainAt({ network, final: 900n, latest: 1000n, txs: [retry], call: EXACT.calls(), logRange: 4000n }).reader, query(a.search));
+    }
+    expect(a).toMatchObject({ state: "settled", transaction: retry.hash });
+  });
+  it("ap2/checkout-mandate/x402, at coverage none: the payer's use found above the final head, a reorganisation landing its replacement below where the pages stopped: found, settled", async () => {
+    const p = PAIRINGS.find((x) => x.id === "ap2/checkout-mandate/x402")!;
+    const status = statusOf(p.id);
+    const network = "eip155:43113";
+    const ref = at10(p.ref(network));
+    // Final head 40, an endpoint that serves ten blocks of logs at most: the pages read eight narrow pages from 11 and
+    // stop above the block after the final head, the payer's use at 50 among what they read.
+    const first = await useOnOther(50n, 43113);
+    const one = await status(ref, chainAt({ network, final: 40n, latest: 400n, txs: [first], call: p.calls(), logRange: 10n }).reader, query());
+    expect(one).toMatchObject({ state: "pending", reason: "below-mark", transaction: first.hash, search: { block: 41n } });
+    // A reorganisation replaced block 45 on: the payer's use landed again, as another transaction, at block 45, below
+    // where the pages stopped.
+    expect(one.search!.span! * 8n + 11n).toBeGreaterThan(45n);
+    const { hash: _hash, raw: _raw, ...body } = first;
+    const again = signed("the payer's use of V on the other token, landed again", { ...body, block: 45n });
+    let a = one;
+    for (let call = 0; call < 4 && a.state === "pending"; call++) {
+      a = await status(ref, chainAt({ network, final: 60n, latest: 400n, txs: [again], call: p.calls(), logRange: 10n }).reader, query(a.search));
+    }
+    expect(a).toMatchObject({ state: "settled", transaction: again.hash, position: 45n });
+  });
+
+  it("one that read the most a call reads from that block: no range left that a call made at once reads", async () => {
+    const network = "eip155:43113";
+    const a = await statusOf(EXACT.id)(at10(EXACT.ref(network)), chainAt({ network, final: 40n, latest: 400n, txs: [], call: EXACT.calls(), logRange: 10n }).reader, query({ block: 41n }));
+    expect(a).toMatchObject({ state: "pending", reason: "search-incomplete", rangeLeft: false, search: { block: 41n } });
+  });
+});
+
+// On a mismatch under a carried walk, the pages read from the search's start, and an act they find decides (read-status
+// rule 19). Before lcp 0.9.0's fix round the read answered position-mismatch.
+describe("x402/exact/eip155/eip3009: the position's own block replaced after the walk began", () => {
+  const status = statusOf(EXACT.id);
+  it("nothing landed: position-mismatch, never failed", async () => {
+    const first = await status(at10(EXACT.ref(NETWORK)), chainAt({ final: 190n, latest: 200n, txs: [], call: EXACT.calls(), page: 1 }).reader, query());
+    const fork = { from: 5n, tag: 1 };
+    expect(await status(at10(EXACT.ref(NETWORK)), chainAt({ final: 290n, latest: 300n, txs: [], call: EXACT.calls(), fork }).reader, query(first.search))).toEqual({
+      state: "unreadable",
+      reason: "position-mismatch",
+      foreign: [],
+    });
+  });
+  it("the payer's act at 150, below the pages' position: settled", async () => {
+    const first = await status(at10(EXACT.ref(NETWORK)), chainAt({ final: 190n, latest: 200n, txs: [], call: EXACT.calls(), page: 1 }).reader, query());
+    const retry = await EXACT.retry(150n, 84532);
+    const fork = { from: 5n, tag: 1 };
+    const later = chainAt({ final: 290n, latest: 300n, txs: [retry], call: EXACT.calls(), fork }).reader;
+    expect(await status(at10(EXACT.ref(NETWORK)), later, query({ ...first.search!, block: 191n }))).toMatchObject({ state: "settled", transaction: retry.hash });
+  });
+});
+
+// The blocks at or below `through` must be the ones the walk read, standing in the chain at the call that answers. The
+// walk holds the block before its position, the end's own where an earlier call finished it, to the hash it read.
+describe("mpp/charge/evm/permit2: a block replaced between the walk's last call and the answer", () => {
+  it("the payer's retry lands in the replaced block 195: the walk reads on from its settled block and finds it, never failed", async () => {
+    const p = PERMIT2_CHARGE;
+    const status = statusOf(p.id);
+    const raw = `0x7e${Buffer.from("odd").toString("hex")}` as Hex;
+    const item: LedgerTx = { hash: keccak256(raw) as Hex, raw, block: 20n, status: 1, from: PAYER, to: ASSET, input: "0x", logs: [paid(OTHER)] };
+    const one = await status(at10(p.ref(NETWORK)), chainAt({ final: 190n, latest: 200n, txs: [item], call: p.calls() }).reader, query());
+    expect(one).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 201n, end: 200n } } });
+    // The caller gives the item it could not decode as another act, and a reorganisation replaced blocks 195 on.
+    const retry = await p.retry(195n, 84532);
+    const { reader, members } = chainAt({ final: 196n, latest: 205n, txs: [item, retry], call: p.calls(undefined, 195n), fork: { from: 195n, tag: 1 }, logs: "none" });
+    const two = await status(at10(p.ref(NETWORK)), reader, { ...query(one.search), others: [{ transaction: item.hash }] });
+    expect(two).toMatchObject({ state: "settled", transaction: retry.hash, position: 195n });
+    expect(members.asked[0]).toBe("headers 200-200");
+  });
+});
+
+describe("the walk position's form and links", () => {
+  it("a position whose end is below the block before its next, or that has read a block and names no parent: not of the form", async () => {
+    const { reader } = chainAt({ final: 190n, latest: 200n, txs: [], call: EXACT.calls(), page: 1 });
+    const proof = (await statusOf(EXACT.id)(at10(EXACT.ref(NETWORK)), reader, query())).search!.proof!;
+    expect(isEvmProof(proof)).toBe(true);
+    expect(isEvmProof({ ...proof, end: proof.next - 2n })).toBe(false);
+    const { parent: _, ...unlinked } = proof;
+    expect(isEvmProof(unlinked)).toBe(false);
+  });
+
+  it("a header at the search's first block whose parent is not the block at the position: pending where the walk begins, unreadable, unparseable, at the next call", async () => {
+    const { reader } = chainAt({ final: 190n, latest: 200n, txs: [], call: EXACT.calls() });
+    const broken = {
+      ...reader,
+      headers: async (a: bigint, b: bigint) => (await reader.headers(a, b)).map((h) => (h !== null && h.number === 11n ? { ...h, parentHash: blockHash({ txs: [], latest: 200n }, 3n) } : h)),
+    };
+    const first = await statusOf(EXACT.id)(at10(EXACT.ref(NETWORK)), broken, query());
+    expect(first).toMatchObject({ state: "pending", search: { proof: { next: 11n } } });
+    expect(await statusOf(EXACT.id)(at10(EXACT.ref(NETWORK)), broken, query(first.search))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+  });
+
+  it("held at a block whose predecessor the call did not read: the position reads on from a block it can link, never from the hold", async () => {
+    const chain: Blocks = { txs: [], latest: 200n };
+    const { reader } = walking({ network: NETWORK, heads: { finalized: 190n, safe: 190n, latest: 200n }, txs: [], call: EXACT.calls() });
+    const members = { headers: reader.headers, blockReceipts: reader.blockReceipts, receipt: reader.receipt, raw: reader.raw };
+    const digest = searchDigest(NETWORK, [{ topics: [AUTHORIZATION_USED] }], []);
+    const settled = { block: 90n, hash: blockHash(chain, 90n) };
+    const proof = { from: 11n, end: 200n, filters: proofDigest(digest, 200n), next: 100n, parent: blockHash(chain, 99n), settled };
+    const w = await walkBlocks(members, [{ topics: [AUTHORIZATION_USED] }], { start: 11n, issued: blockHash(chain, 10n), digest, proof, final: 190n, latest: 200n });
+    expect(w.whole).toBe(true);
+    // The call read block 99 to check the position given, and no block before it: no block below the hold is one it read
+    // at or below the final head, so the next call reads on from the start.
+    expect(w.at(99n)).toEqual({ from: 11n, end: 200n, filters: proofDigest(digest, 200n), next: 11n });
+    expect(w.at(150n)).toMatchObject({ next: 150n, parent: blockHash(chain, 149n) });
   });
 });

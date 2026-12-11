@@ -1,6 +1,7 @@
 // A constructed EVM endpoint for the eip155 reads' tests and read-kit forms: blocks with their times and three heads,
 // transactions with their receipts and inputs, `eth_getLogs` over them by address and topics, `eth_call` by a handler,
-// a widest range the endpoint takes, and a lowest block it holds. Every answer is built from these, so a read sees one
+// a widest range the endpoint takes, and a lowest block it holds. A block's hash is the constructed one of
+// evm-blocks.ts (`atIssue`), which a position at issue there states. Every answer is built from these, so a read sees one
 // consistent ledger; nothing here is a recorded endpoint's answer.
 import { atIssue } from "./evm-blocks.js";
 import { ReaderError, type EvmLog, type EvmLogEntry, type EvmReader, type EvmTransaction, type Hex } from "../src/evm.js";

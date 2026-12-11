@@ -171,34 +171,34 @@
   ]
  },
  "positionAtIssue": {
-  "about": "The position at issue (read-status rule 4) rides in the issued challenge's opaque as legalContextPosition, one string holding the JSON text of an object of number, a block's number as a decimal string, and hash, that block's hash, 0x and 64 hex digits in lower case. reference takes it from the challenge it is given as the one the payment answers, the seller's, never from the challenge the credential echoes, and gives it as position, the number a bigint, from which status reads; a credential whose echoed challenge is not that challenge, a position the buyer changed, dropped or added among its opaque members, is mpp/challenge-not-option, and a malformed position mpp/issue-position-malformed. Each row's credential is buyer B6's presented with its echoed challenge stating echoed, and reference is given B6's challenge stating option: an object written by withPosition, null for none, a string for the member's text as it stands. expect is the reference's position, its number as a decimal string, or the refusal.",
+  "about": "The position at issue (read-status rule 4) rides in the issued challenge's opaque as legalContextPosition, one string holding the JSON text of an object of number, a block's number as a decimal string, and hash, that block's hash, 0x and 64 hex digits in lower case. reference takes it from the challenge it is given as the one the payment answers, the seller's, never from the challenge the credential echoes, and gives it as position, the number a bigint, from which status reads; a credential whose echoed challenge is not that challenge, a position the buyer changed, dropped or added among its opaque members, is mpp/challenge-not-option, and a malformed position mpp/issue-position-malformed. Each row's credential is buyer B6's presented with its echoed challenge stating echoed, and reference is given B6's challenge stating option: an object written by withPosition, null for none, a string for the member's text as it stands. expect is the reference's position, its number as a decimal string, or the refusal. The position stated is Base Sepolia's block 69871048 and the later one its block 69871049, their hashes as https://sepolia.base.org answered them on 2026-12-10 (test/fixtures/evm-blocks.json.gz).",
   "rows": [
    {
     "case": "the challenge states the position, and the credential echoes it: the reference carries it",
     "option": {
-     "number": "23904051",
-     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+     "number": "69871048",
+     "hash": "0xd6e68ae65fe772fd62dc35fd7eafb4590598375916642db018ed825134fe50f4"
     },
     "echoed": {
-     "number": "23904051",
-     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+     "number": "69871048",
+     "hash": "0xd6e68ae65fe772fd62dc35fd7eafb4590598375916642db018ed825134fe50f4"
     },
     "expect": {
      "position": {
-      "number": "23904051",
-      "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+      "number": "69871048",
+      "hash": "0xd6e68ae65fe772fd62dc35fd7eafb4590598375916642db018ed825134fe50f4"
      }
     }
    },
    {
     "case": "the echoed challenge states a later position than the challenge: mpp/challenge-not-option",
     "option": {
-     "number": "23904051",
-     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+     "number": "69871048",
+     "hash": "0xd6e68ae65fe772fd62dc35fd7eafb4590598375916642db018ed825134fe50f4"
     },
     "echoed": {
-     "number": "23904052",
-     "hash": "0x7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c"
+     "number": "69871049",
+     "hash": "0x65794df1db0a2050467edaadd33a605cb823d2c6294607b26f1cf5512b8831d4"
     },
     "expect": {
      "refused": true,
@@ -208,8 +208,8 @@
    {
     "case": "the echoed challenge drops the position the challenge states: mpp/challenge-not-option",
     "option": {
-     "number": "23904051",
-     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+     "number": "69871048",
+     "hash": "0xd6e68ae65fe772fd62dc35fd7eafb4590598375916642db018ed825134fe50f4"
     },
     "echoed": null,
     "expect": {
@@ -221,8 +221,8 @@
     "case": "the echoed challenge adds a position the challenge does not state: mpp/challenge-not-option",
     "option": null,
     "echoed": {
-     "number": "23904051",
-     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+     "number": "69871048",
+     "hash": "0xd6e68ae65fe772fd62dc35fd7eafb4590598375916642db018ed825134fe50f4"
     },
     "expect": {
      "refused": true,
@@ -231,8 +231,8 @@
    },
    {
     "case": "the challenge states a number with a leading zero, the credential echoing it: mpp/issue-position-malformed",
-    "option": "{\"number\":\"023904051\",\"hash\":\"0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b\"}",
-    "echoed": "{\"number\":\"023904051\",\"hash\":\"0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b\"}",
+    "option": "{\"number\":\"069871048\",\"hash\":\"0xd6e68ae65fe772fd62dc35fd7eafb4590598375916642db018ed825134fe50f4\"}",
+    "echoed": "{\"number\":\"069871048\",\"hash\":\"0xd6e68ae65fe772fd62dc35fd7eafb4590598375916642db018ed825134fe50f4\"}",
     "expect": {
      "refused": true,
      "code": "mpp/issue-position-malformed"

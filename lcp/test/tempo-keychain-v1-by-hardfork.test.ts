@@ -19,8 +19,8 @@ import { NONCE_PRECOMPILE, consumerOf, tempoValueOf, type TempoSearchReader, typ
 import { FETCHED } from "../src/mpp-challenge.js";
 import { tempoSplitMemoPush } from "../src/mpp-tempo.js";
 import { ACCOUNT_KEYCHAIN, expiringNonceHash } from "../src/tempo.js";
-import { rowsOf } from "./rows.js";
 import { atIssue } from "./evm-blocks.js";
+import { rowsOf } from "./rows.js";
 
 interface Mark {
   slot?: Hex;
