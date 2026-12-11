@@ -848,6 +848,7 @@
     },
     "query": {
      "search": {
+      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
       "from": "0",
       "nonce": "1"
      }
@@ -879,12 +880,10 @@
      "rangeLeft": true,
      "foreign": [],
      "search": {
+      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
       "from": "0",
       "nonce": "33",
-      "end": {
-       "nonce": "40",
-       "height": "9021900"
-      }
+      "end": "9021900"
      }
     }
    },
@@ -912,12 +911,10 @@
      "rangeLeft": true,
      "foreign": [],
      "search": {
+      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
       "from": "0",
       "nonce": "3",
-      "end": {
-       "nonce": "40",
-       "height": "9021900"
-      }
+      "end": "9021900"
      }
     }
    },
@@ -1066,12 +1063,10 @@
      "rangeLeft": true,
      "foreign": [],
      "search": {
+      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
       "from": "0",
       "nonce": "1",
-      "end": {
-       "nonce": "1",
-       "height": "9021900"
-      }
+      "end": "9021900"
      }
     }
    },
@@ -1429,12 +1424,10 @@
      "rangeLeft": true,
      "foreign": [],
      "search": {
+      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
       "from": "0",
       "nonce": "3",
-      "end": {
-       "nonce": "40",
-       "height": "9021900"
-      }
+      "end": "9021900"
      }
     }
    },
@@ -1466,7 +1459,7 @@
     ],
     "failFrom": {
      "nextTenureBurn": {
-      "from": 2,
+      "from": 3,
       "kind": "too-large"
      }
     },
@@ -1476,12 +1469,10 @@
      "rangeLeft": true,
      "foreign": [],
      "search": {
+      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
       "from": "0",
       "nonce": "2",
-      "end": {
-       "nonce": "2",
-       "height": "9021900"
-      }
+      "end": "9021900"
      }
     }
    },
@@ -1503,6 +1494,7 @@
     ],
     "query": {
      "search": {
+      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
       "from": "0",
       "nonce": "1"
      }
@@ -1513,14 +1505,12 @@
      "rangeLeft": true,
      "foreign": [],
      "search": {
+      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
       "from": "0",
       "nonce": "1",
       "low": "9021845",
       "high": "9021845",
-      "end": {
-       "nonce": "2",
-       "height": "9021900"
-      }
+      "end": "9021900"
      }
     }
    },
@@ -1542,6 +1532,7 @@
     ],
     "query": {
      "search": {
+      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
       "from": "0",
       "nonce": "1",
       "low": "9021845",
@@ -1570,6 +1561,7 @@
     "finalThrough": "9021800",
     "query": {
      "search": {
+      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
       "from": "0",
       "nonce": "1"
      }
@@ -1596,12 +1588,9 @@
      "rangeLeft": true,
      "foreign": [],
      "search": {
+      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
       "from": "0",
-      "nonce": "1",
-      "end": {
-       "nonce": "1",
-       "height": "9021900"
-      }
+      "nonce": "1"
      }
     }
    },
@@ -1641,12 +1630,9 @@
      "rangeLeft": true,
      "foreign": [],
      "search": {
+      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
       "from": "0",
-      "nonce": "1",
-      "end": {
-       "nonce": "1",
-       "height": "9021900"
-      }
+      "nonce": "1"
      }
     }
    },
@@ -1728,12 +1714,9 @@
      ],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
      "search": {
+      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
       "from": "1",
-      "nonce": "1",
-      "end": {
-       "nonce": "1",
-       "height": "9021900"
-      }
+      "nonce": "1"
      },
      "rangeLeft": true,
      "foreign": []
@@ -1782,15 +1765,13 @@
      "rangeLeft": true,
      "foreign": [],
      "search": {
+      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
       "from": "0",
       "nonce": "1",
       "low": "9021840",
       "high": "9021840",
       "page": 1,
-      "end": {
-       "nonce": "1",
-       "height": "9021900"
-      }
+      "end": "9021900"
      }
     }
    },
@@ -1832,14 +1813,12 @@
      "rangeLeft": true,
      "foreign": [],
      "search": {
+      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
       "from": "0",
       "nonce": "1",
       "low": "8986660",
       "high": "9021900",
-      "end": {
-       "nonce": "1",
-       "height": "9021900"
-      }
+      "end": "9021900"
      }
     }
    },

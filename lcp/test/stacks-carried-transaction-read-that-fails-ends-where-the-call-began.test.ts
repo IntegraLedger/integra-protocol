@@ -108,7 +108,7 @@ describe("the origin's transaction a search position carries as `found`, whose r
       // The caller keeps the position it holds where an answer gives none.
       if (a.state === "pending" && a.search !== undefined) query = { ...Q, search: a.search };
     }
-    const position = { from: "0", nonce: "1", low: BLOCK.toString(), high: BLOCK.toString(), page: 1, found: RETRY, end: { nonce: "1", height: "9021900" } };
+    const position = { for: ref.signed, from: "0", nonce: "1", low: BLOCK.toString(), high: BLOCK.toString(), page: 1, found: RETRY, end: "9021900" };
     expect(answers).toEqual([
       // The first call read the block's first page, which holds the retry, and the node rejected the second.
       { state: "pending", reason: "search-incomplete", search: position, rangeLeft: true, foreign: [] },

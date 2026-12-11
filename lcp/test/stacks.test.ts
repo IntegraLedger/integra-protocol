@@ -848,7 +848,7 @@ type Row = {
   query?: {
     act?: "payment" | "agreement";
     finality?: "block" | "bitcoin";
-    search?: { from: string; nonce: string; low?: string; high?: string; page?: number; found?: string };
+    search?: { for: string; from: string; nonce: string; low?: string; high?: string; page?: number; found?: string; again?: string; acts?: string[]; end?: string };
     others?: unknown[];
   };
   finalThrough?: string;
@@ -952,12 +952,16 @@ const UNPARSEABLE = { state: "unreadable", reason: "unparseable", foreign: [] };
 /** A search position as the vector file writes it, its heights and nonce decimal strings. */
 function cursorOf(c: NonNullable<NonNullable<Row["query"]>["search"]>): StacksCursor {
   return {
+    for: c.for as `0x${string}`,
     from: BigInt(c.from),
     nonce: BigInt(c.nonce),
     ...(c.low === undefined ? {} : { low: BigInt(c.low) }),
     ...(c.high === undefined ? {} : { high: BigInt(c.high) }),
     ...(c.page === undefined ? {} : { page: c.page }),
     ...(c.found === undefined ? {} : { found: c.found as `0x${string}` }),
+    ...(c.again === undefined ? {} : { again: BigInt(c.again) }),
+    ...(c.acts === undefined ? {} : { acts: c.acts as `0x${string}`[] }),
+    ...(c.end === undefined ? {} : { end: BigInt(c.end) }),
   };
 }
 
@@ -1032,7 +1036,7 @@ describe("usdc/stacks status and recover (M4b, a constructed API ledger)", () =>
     const row = (V.M4b.rows as Row[]).find((r) => r.case.startsWith("one read searches at most 32"))!;
     const first = await stacksStatus(ref, rowReader(row), Q);
     expect(withBigints(first)).toEqual(row.expect);
-    const second = await stacksStatus(ref, rowReader(row), { ...Q, search: { from: 0n, nonce: 33n } });
+    const second = await stacksStatus(ref, rowReader(row), { ...Q, search: { for: ref.signed, from: 0n, nonce: 33n } });
     expect(withBigints(second)).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: `0x${"f0".repeat(32)}` });
   });
 
@@ -1083,7 +1087,7 @@ describe("usdc/stacks status and recover (M4b, a constructed API ledger)", () =>
       return byNonce(p, n);
     };
     const a = await stacksStatus(ref, first, Q);
-    expect(withBigints(a)).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "0", nonce: "2", end: { nonce: "3", height: "9021900" } }, rangeLeft: true, foreign: [] });
+    expect(withBigints(a)).toEqual({ state: "pending", reason: "search-incomplete", search: { for: ref.signed, from: "0", nonce: "2", end: "9021900" }, rangeLeft: true, foreign: [] });
     if (a.state !== "pending" || a.search === undefined) throw new Error("no search position");
     expect(withBigints(await stacksStatus(ref, rowReader(row), { ...Q, search: a.search }))).toMatchObject({ state: "settled", transaction: act, finality: "bitcoin" });
   });

@@ -230,8 +230,8 @@ function arrange(c: ReadCase, act: Act) {
     // The search's position at a nonce maps back to the case's; one inside the lookup's fallback no case holds. The
     // items it carries are the answer's own `undecoded`, which the case states.
     if ("search" in a && a.search !== undefined) {
-      const { nonce, undecoded: _, from: _from, end: _end, ...within } = a.search;
-      out["search"] = Object.keys(within).length === 0 ? (nonces.get(nonce) ?? `nonce ${nonce}`) : `nonce ${nonce}, in its fallback`;
+      const { nonce, low, high } = a.search;
+      out["search"] = low === undefined && high === undefined ? (nonces.get(nonce) ?? `nonce ${nonce}`) : `nonce ${nonce}, in its fallback`;
     }
     if ("undecoded" in a && a.undecoded !== undefined) out["undecoded"] = [...new Set(a.undecoded.map(nameOf))];
     if ("moved" in a && a.moved !== undefined) out["moved"] = a.moved.map((m) => movedBack(m, nameOf));

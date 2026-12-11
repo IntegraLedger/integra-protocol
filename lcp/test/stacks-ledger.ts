@@ -81,8 +81,10 @@ export function ledgerReader(l: Ledger): StacksReader & { calls: string[] } {
     },
     async accountNonce(principal, tip) {
       return answered("accountNonce", () => {
-        const height = BigInt(tip);
-        if (indexBlockHash(height) !== tip.toLowerCase() || unknown(height)) return { unknownTip: true as const };
+        // A `tip` that is not 64 hex digits, one with `0x` among them, is none to the node, which answers from its
+        // latest block without saying so, as api.testnet.hiro.so's did on 2026-12-11.
+        const height = /^[0-9a-f]{64}$/i.test(tip) ? BigInt(`0x${tip}`) : l.tipHeight;
+        if (unknown(height)) return { unknownTip: true as const };
         const ns = landed()
           .filter((t) => included(t) && t.sender.address === principal && t.blockHeight <= height)
           .map((t) => t.sender.nonce);
