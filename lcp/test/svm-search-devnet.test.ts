@@ -7,7 +7,7 @@
 // both Memo programs the read takes, v3 and v4. The recording shows each on the transactions it holds, which is what the
 // search needs to meet every act of the buyer's that carries H. The listing proves no absence: a node can list less than
 // the ledger holds and say nothing of it (read-status rule 25). The walk of the chain's blocks proves it: the buyer's
-// failed payment, read at a head where fixtures/svm-walk-devnet.json holds the blocks above the position given, answers
+// failed payment, read at a head where fixtures/svm-walk-devnet.json holds the blocks above the position at issue, answers
 // `failed`, `transaction-failed`. The reader answers as `SvmReader` documents (getTransaction's base64 wire, its loaded
 // addresses, inner instructions and token balances; getSignaturesForAddress's entries; getBlock's blocks) from the
 // recorded answers alone, refusing a request not recorded, and the last case checks that every recorded request was
@@ -17,7 +17,6 @@ import { toLcpString } from "../src/index.js";
 import { MEMO_V3, MEMO_V4, svmStatus } from "../src/svm.js";
 import { keyString } from "../src/internal/svm.js";
 import { F, at, MINT, answer, asked, decoded, landedAt, listing, readerFor, rendering, roles, unnamed, type Block } from "./svm-devnet-replay.js";
-import { issuedAt } from "./svm-chain.js";
 import { recordedAt } from "./svm-devnet-blocks.js";
 
 it("the recording is Solana devnet's, served by solana-core 4.5.0-rc.1", () => {
@@ -48,8 +47,8 @@ it.each(F.reads.filter((r) => r.name === "sponsored"))(
       slot: landed.slot,
     });
     const looked: string[] = [];
-    // The reference states the read's position at issue, its blockhash constructed: no block at that slot is read.
-    const status = await svmStatus({ ...ref, position: issuedAt(BigInt(r.after)) }, readerFor(looked), { act: "payment", finality: "finalized" });
+    // The reference states the read's position at issue, the recorded block at that slot.
+    const status = await svmStatus({ ...ref, position: { number: BigInt(r.after), hash: r.hash } }, readerFor(looked), { act: "payment", finality: "finalized" });
     expect(status).toEqual({
       state: "settled",
       transaction: r.transaction,

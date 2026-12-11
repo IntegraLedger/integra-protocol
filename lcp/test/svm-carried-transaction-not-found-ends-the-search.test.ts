@@ -14,7 +14,6 @@ import { describe, expect, it } from "vitest";
 import { svmStatus } from "../src/svm.js";
 import type { SvmReader } from "../src/internal/svm-read.js";
 import { F, decoded, landedAt, readerFor, unnamed } from "./svm-devnet-replay.js";
-import { issuedAt } from "./svm-chain.js";
 
 const SPONSORED = F.reads.filter((r) => r.name === "sponsored");
 /** A transaction signature the recorded node does not hold. */
@@ -44,8 +43,8 @@ describe("a Solana handle carrying a transaction in met that the node does not h
   it.each(SPONSORED.map((r) => [r.transaction.slice(0, 8), r] as const))(
     "payment %s: unreadable, history-gap, at the handle given, though the ranges moved on; an act the pass finds decides",
     async (_short, r) => {
-      // The reference states the read's position at issue, its blockhash constructed: no block at that slot is read.
-      const ref = { ...(await unnamed(decoded(landedAt(r.transaction)), r.payee)), position: issuedAt(BigInt(r.after)) };
+      // The reference states the read's position at issue, the recorded block at that slot.
+      const ref = { ...(await unnamed(decoded(landedAt(r.transaction)), r.payee)), position: { number: BigInt(r.after), hash: r.hash } };
       const query = { act: "payment" as const, finality: "finalized" as const, search: { met: [CARRIED] } };
 
       const asked: string[] = [];

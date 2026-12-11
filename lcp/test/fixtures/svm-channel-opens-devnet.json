@@ -1,5 +1,5 @@
 {
- "description": "Solana devnet JSON-RPC answers to two reads of payment-channel openings, recorded from the public endpoint api.devnet.solana.com on 2026-11-20. Both opens name the seller's account as the open's payee (account 2) and hold an empty distribution (no splits), as @solana/mpp 0.7.0 composes an open for a session challenge with no splits. `memo` is an mpp/session/solana/memo opening, carrying the session challenge's H in a Memo instruction beside the open, read by svmChannelStatus with the search for H; `stock` is an mpp/session/solana/stock opening, carrying no H, read by svmOpeningStatus at coverage none (its H, which that read does not search for, is the one the buyer's agreement transaction before it carries). `calls` holds each request the reads made and the result member of its answer.",
+ "description": "Solana devnet JSON-RPC answers to two reads of payment-channel openings, recorded from the public endpoint api.devnet.solana.com on 2026-11-20. Both opens name the seller's account as the open's payee (account 2) and hold an empty distribution (no splits), as @solana/mpp 0.7.0 composes an open for a session challenge with no splits. `memo` is an mpp/session/solana/memo opening, carrying the session challenge's H in a Memo instruction beside the open, read by svmChannelStatus with the search for H; `stock` is an mpp/session/solana/stock opening, carrying no H, read by svmOpeningStatus at coverage none (its H, which that read does not search for, is the one the buyer's agreement transaction before it carries). `after` and `hash` are the position at issue each reference states, a slot below the opening's and its block's blockhash, as the same endpoint answered getBlock at `finalized` on 2026-12-11. `calls` holds each request the reads made and the result member of its answer.",
  "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
  "payee": "HKYFoPTxnKr9JdFFjL3DQpbbXU1K9GVpnuusmuQAKomV",
  "reads": [
@@ -9,6 +9,7 @@
    "transaction": "5FatUG4y5LbaFXKSbsxZmB5LhcW4f9rfHX946ZuYqpGLQi7Em4V6gAygyweZ9YcJSWxi17jFeGb4ZmV8tkSsCCWx",
    "h": "0x40409d1732d014ee2f3d300377952d4246c0f60178a7d0db22280d350dd3173d",
    "after": "524257900",
+   "hash": "En8Au5uwDy6TMUYgB6dagetxKh8ufLyHqDLkF43BkUx4",
    "channel": "ooYjErfHsrTP8L3GdAWbAHGiLdjWEWSbn3JBoR851Lf"
   },
   {
@@ -17,6 +18,7 @@
    "transaction": "4cM366VPLaoNZrsNA8GCXvHb6TKHjMSw8s8RHzSi2YT6TdNLUH83hMEyfYkPXTN6iPD89WKe96ozZFm1Hn34pFqi",
    "h": "0x9c9e58a10e77a3d6da8c62f1f1df54307994bd19816289b30646562f084daff4",
    "after": "524276000",
+   "hash": "HPGPjH2jY7bdifFQBoSQUgQUAWf36Z7eSwx87Vq6963M",
    "channel": "7m6RfnGTv5cKo3E9QJ4YGmHhuuZjL7jnABZSUiD9tKxu"
   }
  ],

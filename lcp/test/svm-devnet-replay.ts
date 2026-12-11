@@ -16,7 +16,7 @@ export interface Call {
 export const F = JSON.parse(readFileSync(new URL("./fixtures/svm-search-devnet.json", import.meta.url), "utf8")) as {
   network: SolanaNetwork;
   buyer: string;
-  reads: { name: "sponsored" | "failed"; transaction: string; payee: string; after: string }[];
+  reads: { name: "sponsored" | "failed"; transaction: string; payee: string; after: string; hash: string }[];
   rendered: string[];
   listed: string[];
   blocks: number[];
