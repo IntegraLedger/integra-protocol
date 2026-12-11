@@ -791,8 +791,12 @@ async function classify(
  * fixed at the last nonce the origin had taken at that call's tip, which each position of the search carries with that
  * tip's height (`StacksCursor.end`); a node whose tip is below that height ends the search, `history-gap`. A `failed`
  * comes once the search has read the transaction of every nonce up to the end at `bitcoin`, whatever the origin took
- * after it. The end bounds nothing else: each call reads on to the tip's last nonce, and an act it finds above the end
- * is answered as found. A nonce the search passes whose transaction is below `bitcoin`, which a reorganisation can
+ * after it, and once the call has read on past the end to a nonce whose transaction lies in a block above `through`, or
+ * to the last nonce the tip shows taken: a reorganisation below `bitcoin` can put the origin's next nonce in the end
+ * nonce's own block, so a call that stops before, at a read that fails or at its bound, answers `pending`,
+ * `search-incomplete`, at the nonce it stopped at, and a nonce past the end that no lookup finds before that block holds
+ * the `failed` as one up to the end does. The end bounds nothing else: each call reads on to the tip's last nonce, and
+ * an act it finds above the end is answered as found. A nonce the search passes whose transaction is below `bitcoin`, which a reorganisation can
  * replace, or is found by no lookup, is not passed for good: a position past it carries the lowest
  * (`StacksCursor.again`) and the tip's last nonce when it was passed (`StacksCursor.to`), and once the search has read
  * to that one it reads on from the lowest; where it has read to the tip's last nonce, only a later tip gives it more to
@@ -1069,12 +1073,18 @@ async function readStacks(
     held = at;
     if (samePlace(at, start)) ended = reason;
   };
-  // The lowest nonce up to the end this call passed that the search must read again: one whose transaction is below the
-  // final mark, which a reorganisation can replace, or one whose transaction no lookup found.
+  // The lowest nonce this call passed that the search must read again: one up to the end whose transaction is below the
+  // final mark, which a reorganisation can replace, or one whose transaction no lookup found, up to the end or past it
+  // before the call read a nonce above `through` (`past`).
   let open: bigint | undefined;
   let missing: bigint | undefined;
   // The highest block the read found final, of the transactions up to the end: the head a `failed` is proven to.
   let through = final && atNonce !== undefined ? atNonce.blockHeight : tip.height;
+  // Whether this call read, past the end, a nonce whose transaction lies above `through`. A reorganisation can put the
+  // origin's next nonce in a block at or below `through`, the end nonce's own among them, so a `failed` rests on reading
+  // on past the end to a block above `through`, every later nonce's block being no lower, or on the tip showing no nonce
+  // taken past the end; a nonce past the end before it that no lookup found, or that the read could not decode, holds it.
+  let past = false;
   for (let read = 0; next <= limit; next++) {
     // The transaction at the signed nonce, which every call reads again before its search.
     if (next === k.nonce && consumed) continue;
@@ -1090,7 +1100,7 @@ async function readStacks(
     if (isHeld(t) && t.missing === true) {
       // A nonce the node names taken whose transaction no read finds holds every `failed`, and the search reads on past
       // it, so that an act after it is found.
-      if (next <= bound) {
+      if (next <= bound || !past) {
         open ??= next;
         missing ??= next;
       }
@@ -1110,7 +1120,10 @@ async function readStacks(
       stop(t.at, u.unreadable);
       break;
     }
-    if (next > bound) continue;
+    if (next > bound) {
+      if (t.landed.blockHeight > through) past = true;
+      continue;
+    }
     const mark = t.landed.unanchored ? "block" : await markAt(t.landed.blockHeight);
     if (isUnread(mark)) {
       stop(t.at, mark.unreadable);
@@ -1133,9 +1146,11 @@ async function readStacks(
   const again = given?.again ?? open;
   const stands = undecoded.length > 0 || (given?.undecoded ?? []).length > 0;
   let search: Facts<bigint, StacksMark, Unsealed>["search"];
-  if (end !== undefined && next > bound && again === undefined && !stands && shown && !mismatch) {
-    // Every nonce up to the end is read at the final mark, and nothing holds the answer: what a read above the end did
-    // not reach decides nothing, and an act one found there stands.
+  // Past the end, the call read on to a block above `through`, or to the last nonce the tip shows taken.
+  const beyond = past || (held === undefined && next > top);
+  if (end !== undefined && next > bound && beyond && again === undefined && !stands && shown && !mismatch) {
+    // Every nonce up to the end is read at the final mark, and every nonce in a block at or below `through`, and nothing
+    // holds the answer: what a read above that did not reach decides nothing, and an act one found there stands.
     // An act found there that a reorganisation can still take off the chain is carried, past what need not be read again.
     search = { whole: true, proven: true, ...(acts.length === 0 ? {} : { at: at({ nonce: bound + 1n }) }) };
     ended = undefined;
