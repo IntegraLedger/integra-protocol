@@ -50,7 +50,7 @@ describe("position-at-issue.json", () => {
       }
     });
   }
-  for (const row of rowsOf([...V.mpp, ...V.mppRefused], "position-at-issue.json mpp and mppRefused", { exact: 8 })) {
+  for (const row of rowsOf([...V.mpp, ...V.mppRefused], "position-at-issue.json mpp and mppRefused", { exact: 13 })) {
     it(`MPP positionOf: ${row.case}`, () => {
       expect(codeOf(mppPositionOf(row.challenge))).toEqual(row.expect);
       if (typeof row.expect === "string") expect(codeOf(pairingsOf(row.challenge))).toBe(row.expect);
@@ -118,6 +118,16 @@ describe("the checks every MPP pairing shares, on a position at issue", () => {
     if (isRefusal(placed)) throw new Error(placed.code);
     expect(mppPositionOf(placed[0])).toEqual(V.mpp[0].expect);
     expect(codeOf(place([malformed], H, LINK, malformed, 0))).toBe("mpp/issue-position-malformed");
+  });
+
+  // withPosition wrote the member by JSON.stringify before it checked it, so a number JSON cannot write threw.
+  it("withPosition refuses a number or a hash that is no string, and throws on none", () => {
+    const circular: { self?: unknown } = {};
+    circular.self = circular;
+    for (const number of [23904051n, circular, undefined]) {
+      expect(codeOf(mppWithPosition(beside!.challenge, { number, hash: V.mpp[0].expect.hash } as never))).toBe("mpp/issue-position-malformed");
+    }
+    expect(codeOf(mppWithPosition(beside!.challenge, { number: "1", hash: 1n } as never))).toBe("mpp/issue-position-malformed");
   });
 
   it("tie and issuedDigest bind the position: two challenges that differ in it alone are two challenges", async () => {

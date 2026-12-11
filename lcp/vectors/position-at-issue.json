@@ -1,5 +1,5 @@
 {
- "about": "The position at issue (read-status rule 4): the final block of the ledger the seller read before it made H, which the offer states as issued in the member legalContextPosition, an object of exactly number, the block's position in the pairing's own spelling as a decimal string with no sign and no leading zero, and hash, that block's hash as the ledger writes it. Each protocol reads it from the seller's own offer with its own positionOf: x402 from an option's extra (x402), MPP from a challenge's opaque, where it rides as one string holding the JSON text of that object (mpp), spend-permissions from the offer's top level (spendPermissions), and AP2 from its x402 payment method (ap2). Each row gives the offer and the position read, null where it states none; each refusal row the code. A block's hash is held to its ledger's spelling, by the namespace of the offer's network: on EVM networks, Polkadot, Aptos and Stacks 0x and 64 hex digits in lower case; on Cardano, under its CIP-34 aliases too, Tron, Casper, Concordium and Stellar 64 hex digits in lower case; on the XRP Ledger 64 in upper case; on Solana, Sui and NEAR the base58 of 32 bytes; on Hedera 0x and the hex of 48 bytes or of 32; on Algorand the base32 of 32 bytes with no padding; on Starknet a field element as 0x and hex with no leading zero; on TON, whose spelling is not yet settled, and on a network no pairing reads, a token of 1 to 128 printable ASCII characters. The number is below 2^64, and below 2^32 on the XRP Ledger and Stellar.",
+ "about": "The position at issue (read-status rule 4): the final block of the ledger the seller read before it made H, which the offer states as issued in the member legalContextPosition, an object of exactly number, the block's position in the pairing's own spelling as a decimal string with no sign and no leading zero, and hash, that block's hash as the ledger writes it. Each protocol reads it from the seller's own offer with its own positionOf: x402 from an option's extra (x402), MPP from a challenge's opaque, where it rides as one string holding the JSON text of that object in one form, what JSON.stringify({ number, hash }) writes, every other text of it refused (mpp), spend-permissions from the offer's top level (spendPermissions), and AP2 from its x402 payment method (ap2). Each row gives the offer and the position read, null where it states none; each refusal row the code. A block's hash is held to its ledger's spelling, by the namespace of the offer's network: on EVM networks, Polkadot, Aptos and Stacks 0x and 64 hex digits in lower case; on Cardano, under its CIP-34 aliases too, Tron, Casper, Concordium and Stellar 64 hex digits in lower case; on the XRP Ledger 64 in upper case; on Solana, Sui and NEAR the base58 of 32 bytes; on Hedera 0x and the hex of 48 bytes or of 32; on Algorand the base32 of 32 bytes with no padding; on Starknet a field element as 0x and hex with no leading zero; on TON, whose spelling is not yet settled, and on a network no pairing reads, a token of 1 to 128 printable ASCII characters. The number is below 2^64, and below 2^32 on the XRP Ledger and Stellar.",
  "x402": [
   {
    "case": "eip155: a block in the ledger's own spelling",
@@ -894,6 +894,71 @@
     "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzLCJjcmVkZW50aWFsVHlwZXMiOlsiYXV0aG9yaXphdGlvbiJdfSwicmVjaXBpZW50IjoiMHgyMDk2OTNCYzZhZmMwQzUzMjhiQTM2RmFGMDNDNTE0RUYzMTIyODdDIn0",
     "expires": "2026-12-31T00:00:00Z",
     "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcIm51bWJlclwiOlwiMjM5MDQwNTFcIixcImhhc2hcIjpcIjB4NWQ4YTNiMWUwYzJmNGE2YjlkN2UxZjNhNWM3YjlkMWUzZjVhN2M5YjFkM2U1ZjdhOWMxYjNkNWU3ZjlhMWMzYlwifSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIn0"
+   },
+   "expect": "mpp/issue-position-malformed"
+  },
+  {
+   "case": "evm: the text of an object that names number twice, which two parsers can read as two positions",
+   "challenge": {
+    "id": "issued-by-the-seller",
+    "realm": "api.seller.example",
+    "method": "evm",
+    "intent": "charge",
+    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzLCJjcmVkZW50aWFsVHlwZXMiOlsiYXV0aG9yaXphdGlvbiJdfSwicmVjaXBpZW50IjoiMHgyMDk2OTNCYzZhZmMwQzUzMjhiQTM2RmFGMDNDNTE0RUYzMTIyODdDIn0",
+    "expires": "2026-12-31T00:00:00Z",
+    "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcIm51bWJlclwiOlwiMjM5MDQwNTFcIixcImhhc2hcIjpcIjB4NWQ4YTNiMWUwYzJmNGE2YjlkN2UxZjNhNWM3YjlkMWUzZjVhN2M5YjFkM2U1ZjdhOWMxYjNkNWU3ZjlhMWMzYlwiLFwibnVtYmVyXCI6XCI5XCJ9In0"
+   },
+   "expect": "mpp/issue-position-malformed"
+  },
+  {
+   "case": "evm: a space in the text",
+   "challenge": {
+    "id": "issued-by-the-seller",
+    "realm": "api.seller.example",
+    "method": "evm",
+    "intent": "charge",
+    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzLCJjcmVkZW50aWFsVHlwZXMiOlsiYXV0aG9yaXphdGlvbiJdfSwicmVjaXBpZW50IjoiMHgyMDk2OTNCYzZhZmMwQzUzMjhiQTM2RmFGMDNDNTE0RUYzMTIyODdDIn0",
+    "expires": "2026-12-31T00:00:00Z",
+    "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcIm51bWJlclwiOlwiMjM5MDQwNTFcIiwgXCJoYXNoXCI6XCIweDVkOGEzYjFlMGMyZjRhNmI5ZDdlMWYzYTVjN2I5ZDFlM2Y1YTdjOWIxZDNlNWY3YTljMWIzZDVlN2Y5YTFjM2JcIn0ifQ"
+   },
+   "expect": "mpp/issue-position-malformed"
+  },
+  {
+   "case": "evm: a newline after the text",
+   "challenge": {
+    "id": "issued-by-the-seller",
+    "realm": "api.seller.example",
+    "method": "evm",
+    "intent": "charge",
+    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzLCJjcmVkZW50aWFsVHlwZXMiOlsiYXV0aG9yaXphdGlvbiJdfSwicmVjaXBpZW50IjoiMHgyMDk2OTNCYzZhZmMwQzUzMjhiQTM2RmFGMDNDNTE0RUYzMTIyODdDIn0",
+    "expires": "2026-12-31T00:00:00Z",
+    "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcIm51bWJlclwiOlwiMjM5MDQwNTFcIixcImhhc2hcIjpcIjB4NWQ4YTNiMWUwYzJmNGE2YjlkN2UxZjNhNWM3YjlkMWUzZjVhN2M5YjFkM2U1ZjdhOWMxYjNkNWU3ZjlhMWMzYlwifVxuIn0"
+   },
+   "expect": "mpp/issue-position-malformed"
+  },
+  {
+   "case": "evm: hash before number",
+   "challenge": {
+    "id": "issued-by-the-seller",
+    "realm": "api.seller.example",
+    "method": "evm",
+    "intent": "charge",
+    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzLCJjcmVkZW50aWFsVHlwZXMiOlsiYXV0aG9yaXphdGlvbiJdfSwicmVjaXBpZW50IjoiMHgyMDk2OTNCYzZhZmMwQzUzMjhiQTM2RmFGMDNDNTE0RUYzMTIyODdDIn0",
+    "expires": "2026-12-31T00:00:00Z",
+    "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcImhhc2hcIjpcIjB4NWQ4YTNiMWUwYzJmNGE2YjlkN2UxZjNhNWM3YjlkMWUzZjVhN2M5YjFkM2U1ZjdhOWMxYjNkNWU3ZjlhMWMzYlwiLFwibnVtYmVyXCI6XCIyMzkwNDA1MVwifSJ9"
+   },
+   "expect": "mpp/issue-position-malformed"
+  },
+  {
+   "case": "evm: a member name written with an escape",
+   "challenge": {
+    "id": "issued-by-the-seller",
+    "realm": "api.seller.example",
+    "method": "evm",
+    "intent": "charge",
+    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzLCJjcmVkZW50aWFsVHlwZXMiOlsiYXV0aG9yaXphdGlvbiJdfSwicmVjaXBpZW50IjoiMHgyMDk2OTNCYzZhZmMwQzUzMjhiQTM2RmFGMDNDNTE0RUYzMTIyODdDIn0",
+    "expires": "2026-12-31T00:00:00Z",
+    "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcIm5cXHUwMDc1bWJlclwiOlwiMjM5MDQwNTFcIixcImhhc2hcIjpcIjB4NWQ4YTNiMWUwYzJmNGE2YjlkN2UxZjNhNWM3YjlkMWUzZjVhN2M5YjFkM2U1ZjdhOWMxYjNkNWU3ZjlhMWMzYlwifSJ9"
    },
    "expect": "mpp/issue-position-malformed"
   }

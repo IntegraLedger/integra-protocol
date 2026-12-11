@@ -1122,9 +1122,18 @@ function positionNamespace(method: string, details: { [k: string]: Json }): stri
 }
 
 /**
+ * The one text of a position at issue in a challenge's `opaque`: what `JSON.stringify` writes of an object of `number`
+ * and `hash`, in that order.
+ */
+function positionText(p: IssuePosition): string {
+  return JSON.stringify({ number: p.number, hash: p.hash });
+}
+
+/**
  * The position at issue an `opaque` map states, for a challenge of `method` with `details`: undefined where the map
- * holds no `legalContextPosition`, the position where it holds the JSON text of one, and null where it holds any other
- * value.
+ * holds no `legalContextPosition`, the position where it holds the one text of one (`positionText`), and null where it
+ * holds any other value. H binds the text, so a text of another form is refused: JSON leaves it to each parser which of
+ * two members of one name it reads, so one such text could state two positions to two readers of one ATR.
  */
 function positionIn(map: { [k: string]: string }, method: string, details: { [k: string]: Json }): IssuePosition | undefined | null {
   if (!Object.hasOwn(map, LEGAL_CONTEXT_POSITION)) return undefined;
@@ -1136,18 +1145,20 @@ function positionIn(map: { [k: string]: string }, method: string, details: { [k:
   } catch {
     return null;
   }
-  return issuePositionIn(value, positionNamespace(method, details)) ?? null;
+  const stated = issuePositionIn(value, positionNamespace(method, details));
+  return stated !== undefined && positionText(stated) === text ? stated : null;
 }
 
 /**
  * The position at issue an MPP challenge states (read-status rule 4): its `opaque`'s `legalContextPosition`, one string
  * holding the JSON text of an object of exactly `number`, the block's position in the pairing's own spelling as a
  * decimal string with no sign and no leading zero, and `hash`, that block's hash as the ledger the challenge pays on
- * writes it (`issuePositionIn`); `opaque` holds strings only, so the object rides as its text, as
- * `{"number":"…","hash":"…"}`. Undefined where the challenge states none. A challenge that is not one, or whose
+ * writes it (`issuePositionIn`); `opaque` holds strings only, so the object rides as its text, in one form,
+ * `{"number":"…","hash":"…"}`, what `JSON.stringify({ number, hash })` writes: no space, `number` first, no member named
+ * twice or written with an escape. Undefined where the challenge states none. A challenge that is not one, or whose
  * `opaque` or `request` does not decode, is `mpp/challenge-malformed`, `mpp/opaque-malformed` or
- * `mpp/request-malformed`; a member that is present and is not such a text, at most 256 characters, is
- * `mpp/issue-position-malformed`. An `opaque` echoed as the object of its members is read by those members. Every MPP
+ * `mpp/request-malformed`; a member that is present and is not such a text is `mpp/issue-position-malformed`. An
+ * `opaque` echoed as the object of its members is read by those members. Every MPP
  * pairing's `reference` reads the position from the challenge it is given as the one the payment answers, the seller's,
  * through this one function, and `pairingsOf`, `advertise`, `place`, `build`, `bound` and `reference` refuse a challenge
  * whose member is malformed with `mpp/issue-position-malformed`.
@@ -1176,8 +1187,8 @@ export function withPosition(challenge: MppChallenge, position: IssuePosition): 
   const present = challenge.opaque === undefined ? {} : decodeStringMap(challenge.opaque);
   if (present === undefined) return refusal("mpp/opaque-malformed");
   if (!isObject(position) || Object.keys(position).length !== 2) return refusal("mpp/issue-position-malformed");
-  const member = JSON.stringify({ number: position.number, hash: position.hash });
-  const text = canonicalJson({ ...present, [LEGAL_CONTEXT_POSITION]: member });
+  if (typeof position.number !== "string" || typeof position.hash !== "string") return refusal("mpp/issue-position-malformed");
+  const text = canonicalJson({ ...present, [LEGAL_CONTEXT_POSITION]: positionText(position) });
   if (typeof text !== "string") return refusal("mpp/opaque-malformed");
   const bytes = new TextEncoder().encode(text);
   if (bytes.length > MAX_CHALLENGE_MEMBER_BYTES) return refusal("mpp/opaque-malformed");
