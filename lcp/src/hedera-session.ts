@@ -75,7 +75,7 @@ export interface HederaStockRef {
   /**
    * The position at issue the challenge the payment answers states in its `opaque`, as the seller issued it (read-status
    * rule 4): a block number of the relay and that block's hash, `0x` and the hex of 32 bytes, as the relay writes it, or
-   * of 48. It is the agreement's bound the opening must come after (the profile `mpp/session/hedera-solana-xrpl`).
+   * of 48. It is the bound the opening must come after (the profile `mpp/session/hedera-solana-xrpl`).
    * `reference` takes it from that challenge alone (`positionOf`); absent where it states none.
    */
   readonly position?: AtIssue<bigint, Hex>;
@@ -369,7 +369,7 @@ async function namesPayee(address: Hex, recipient: Hex, reader: HederaStockReade
  * the relay's newest block (`eth_blockNumber`); the head the read reached is that block, or the receipt's where the
  * receipt's is higher. A position above that head is a range the relay has not reached, which places no opening:
  * `pending`, `search-incomplete`, with range left, the read reading nothing more (read-status rules 16, 18 and 19).
- * Otherwise the position is the agreement's bound, decided first. A `failed` answer states as `through` the head the
+ * Otherwise the position is the bound the opening must come after, decided first. A `failed` answer states as `through` the head the
  * read reached. The read reads no nonce state and makes no search, the named transaction's receipt, and for a revert
  * its contract result, being all it reads of the opening's sender nonce; it reads the payer against no account: the
  * caller compares the signer with the account that signed the agreement.
@@ -382,7 +382,7 @@ export async function hederaStockStatus(
   const unreadable = (reason: UnreadableReason): HederaStockStatus => ({ state: "unreadable", reason, foreign: [] });
   if (!isStockRef(ref) || !isStockQuery(query)) return unreadable("unparseable");
   if (!isObject(reader) || reader.network !== ref.network) return unreadable("chain-mismatch");
-  // The agreement's bound: the position at issue the reference states, never an `after` the caller writes (read-status
+  // The bound: the position at issue the reference states, never an `after` the caller writes (read-status
   // rule 4).
   const after = ref.position?.number;
   const asked = fromReference(query, after);

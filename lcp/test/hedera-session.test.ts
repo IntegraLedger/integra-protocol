@@ -120,7 +120,7 @@ describe("mpp/session/hedera/stock", () => {
   });
 
   // read-status rule 4: reference takes the position at issue from the challenge it is given, the seller's, in its
-  // opaque, the agreement's bound the opening must come after; an echoed challenge whose opaque differs is refused.
+  // opaque, the bound the opening must come after; an echoed challenge whose opaque differs is refused.
   type PositionRow = { case: string; member?: string; echoed?: string; expect: { position: { number: string; hash: string } | null } | string };
   /** SS1's challenge as placed, its opaque holding `member` as `legalContextPosition` where given, in its RFC 8785 form. */
   const stating = (member: string | undefined): MppChallenge => {

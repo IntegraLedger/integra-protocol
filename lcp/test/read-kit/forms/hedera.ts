@@ -569,7 +569,7 @@ function sessionRead(c: ReadCase, act: Act): { ref: HederaStockRef; reader: Hede
   } else if (f.value !== undefined) throw new Cannot("the read reads no nonce state: with no receipt it reads nothing consumed or lapsed");
   if (f.unreadable === "too-large") receipt = { status: 1, blockNumber: BLOCK, logs: Array(65).fill(OPENED.relay.receipt!.logs[0]!) };
   // A case that gives no position in its facts runs with none (read-status rule 18); every other with the case's, or with
-  // the block before every block the case names, the agreement's bound at or below the opening.
+  // the block before every block the case names, the bound below every opening.
   const position = c.position ?? (f.start === "none" ? undefined : 0);
   const after = position === undefined ? undefined : BLOCK + BigInt(position);
   // The reference states it as the challenge does: the relay's block number, and a hash as the relay writes one.
