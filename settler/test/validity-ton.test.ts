@@ -33,7 +33,6 @@ function reader(head: number, wallet: TonWalletState, calls: string[]): TvmReade
     byHash: none("byHash"),
     transactions: none("transactions"),
     indexed: none("indexed"),
-    masterchainRootHash: none("masterchainRootHash"),
     jettonMaster: none("jettonMaster"),
     jettonWallet: none("jettonWallet"),
     async headUtime() {

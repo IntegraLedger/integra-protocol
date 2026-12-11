@@ -5,12 +5,12 @@
 // on doing so for as long as the index trailed (read-status rules 13 and 19); it states none.
 import { describe, expect, it } from "vitest";
 import { exactTvm } from "../src/tvm.js";
-import { ledgerReader, ROOT_HASH, TVM_REF } from "./tvm-ledger.js";
+import { ledgerReader, TVM_REF } from "./tvm-ledger.js";
 
 const REF = TVM_REF;
 const VU = REF.validUntil;
 /** The reference with the position at issue its option states, block 400 and a `root_hash` as TON Center v3 writes it. */
-const ISSUED = { ...REF, position: { number: 400n, hash: ROOT_HASH } };
+const ISSUED = { ...REF, position: { number: 400n, hash: "ERERERERERERERERERERERERERERERERERERERERERE=" } };
 
 describe("a wallet that is not W5, the index behind the latest head", () => {
   it("answers search-incomplete with no range left where the lookup by the request's body hash finds nothing", async () => {

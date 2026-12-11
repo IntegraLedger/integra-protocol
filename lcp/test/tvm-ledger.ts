@@ -13,13 +13,6 @@ export const TVM_V = JSON.parse(readFileSync(new URL("../vectors/x402-exact-tvm.
 export const TVM_REF: TvmRef = TVM_V.V3.expectReference;
 export const W5R1 = "0x20834b7b72b112147e1b2fb457b84e74d1a30f04f737d4f62a668e9552d2b72f";
 const OTHER_CODE = `0x${"ab".repeat(32)}`;
-/**
- * The root hash the constructed index serves each masterchain block under, which a position at issue a test's reference
- * states gives: TON mainnet's block 51234567's, as toncenter.com answered `/api/v3/blocks` on 2026-12-11; and another,
- * block 51234568's.
- */
-export const ROOT_HASH: string = TVM_V.issued.rows[0].option.hash;
-export const OTHER_ROOT_HASH = "2pedXHecoaiwUzspCH2oZ2kQHpRvCDtjvyWfmhfR6Lg=";
 const account = (byte: string) => `0:${byte.repeat(32)}`;
 /** Two Jetton masters, the payer's Jetton wallet of each, the payee's, and an account that is neither. */
 export const MASTERS = { A: account("aa"), B: account("bb") } as const;
@@ -75,11 +68,6 @@ export interface LedgerSpec {
   /** The latest head's time, or how its read fails. */
   readonly head: number | "reject" | "malformed" | "too-large";
   readonly indexed: TonIndexed | null;
-  /**
-   * The root hash the index serves every masterchain block under, `ROOT_HASH` where absent; null where it holds none, or
-   * `reject` where the read of it fails.
-   */
-  readonly rootHash?: string | null;
   readonly wallet: { readonly status: TonAccountStatus; readonly code: "w5" | "other" | null; readonly seqno: number | null };
   /** The wallet's transactions, newest first. */
   readonly txs: readonly LedgerTx[];
@@ -176,10 +164,6 @@ export function ledgerReader(spec: LedgerSpec): TvmReader {
       return (spec.head === "malformed" ? "x" : spec.head) as number;
     },
     indexed: async () => spec.indexed,
-    masterchainRootHash: async () => {
-      if (spec.rootHash === "reject") throw new Error("transport");
-      return spec.rootHash === undefined ? ROOT_HASH : spec.rootHash;
-    },
     byInBody: async (bodyHash) =>
       bodyHash === ref.requestBodyHash ? all.filter((t) => ["request", "aborted"].includes(byHash.get(t.hash)!.form)) : [],
     walletState: async () => ({

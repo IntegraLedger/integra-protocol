@@ -29,7 +29,6 @@ import {
   type X402Read,
   type X402Forms,
 } from "./internal/x402.js";
-import { heldToLedger, issuedIs, type IssueHeld } from "./internal/issue-hash.js";
 import { bigintAtIssue, isAtIssue, type AtIssue } from "./internal/position.js";
 import { decimalBelow, fromBase64, sameBytes, toBase64 } from "./rail-bytes.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
@@ -218,16 +217,6 @@ export interface TvmReader {
   jettonMaster(jettonWallet: string): Promise<string>;
   /** `runGetMethod` `get_wallet_address` on a Jetton master for an owner: the owner's Jetton wallet, raw. */
   jettonWallet(master: string, owner: string): Promise<string>;
-  /**
-   * GET /api/v3/blocks?workchain=-1&shard=8000000000000000&seqno=…: the `root_hash` of the masterchain block with this
-   * sequence number, the base64 of its 32 bytes, as the index writes it; null where the index answers no block
-   * (toncenter/ton-indexer at `609951b4`, `ton-index-go/index/models/blockchain.go`, `Block`). A block's root hash is
-   * the representation hash of its root cell, which holds the block whole and, in `prev_ref`, the root hash and the
-   * file hash of the block before it, so it fixes every block up to its own; its `file_hash` is the SHA-256 of one
-   * serialization of the same cells, and fixes nothing more (ton-blockchain/ton `v2026.11`, `crypto/block/block.tlb`,
-   * `ext_blk_ref`, `block_info`).
-   */
-  masterchainRootHash(seqno: bigint): Promise<string | null>;
 }
 
 /**
@@ -264,7 +253,7 @@ export interface TvmRef {
   /**
    * The position at issue the option the payment answers states in `extra.legalContextPosition`, as the seller issued
    * it (read-status rule 4): a masterchain block's sequence number and that block's `root_hash`, the base64 of its 32
-   * bytes as TON Center v3 writes it, to which `tvmStatus` holds the index. `reference` takes it from that option
+   * bytes as TON Center v3 writes it, to which no read holds the index. `reference` takes it from that option
    * alone; absent where it states none. `tvmStatus` reads the wallet's list back to the first transaction at or before
    * its number, and reads with no position where it is absent.
    */
@@ -279,29 +268,26 @@ export interface TonLink {
 }
 
 /**
- * The search position of the expiry read, from which the next read resumes: `top`, the newest transaction of the
- * wallet the search had listed; `next`, where the list below `top` is not read to its end, the transaction it reads
+ * The search position of the expiry read, from which the next read resumes: `top`, the newest finalized transaction of
+ * the wallet the search had listed, so that no transaction it names is one a reorganisation can drop; `next`, where the list below `top` is not read to its end, the transaction it reads
  * next, at or below which nothing is read yet; `until`, given only with `next`, the transaction at which the part from
  * `next` ends, that transaction and every one below it having been read; and `again`, the transactions at or below
  * `top`, newest first, that the next read reads again by their links. The next read first reads each of `again`, then
  * reads on from `next` to `until`, or to the list's end where `until` is absent, then lists the wallet's transactions
  * above `top`, which landed since; without `next`, every transaction from `top` down was read, so a call reads only
  * `again` and what landed above `top`. `again` holds each transaction the list read whose reading can still change, or
- * on which the answer rests: a run whose Jetton transfer is in flight, one read below the final mark, the run at the
- * signed number, and a transaction that changed the account's status. A read of one of them that fails, or that finds
+ * on which the answer rests: a run whose Jetton transfer is in flight, or whose deliveries are not all finalized, the
+ * run at the signed number, and a transaction that changed the account's status. A read of one of them that fails, or that finds
  * its run still in flight, ends the call at this position, however far the list moved on, since every call given it
  * makes that read again (read-status rule 19). `undecoded` holds the items the search could not
  * decode, by their hashes, which `decide` writes (read-status rule 19): the search reads on past each, and the next call
- * names it again without reading it again. `issued` is the position at issue the search reads from, once a call held it
- * to the ledger by its masterchain block's root hash, so that no later call reads that block again; one that is not
- * the reference's is another search's.
+ * names it again without reading it again.
  */
 export interface TvmSearch extends CarriesUndecoded {
   readonly top: TonLink;
   readonly next?: TonLink;
   readonly until?: TonLink;
   readonly again?: readonly TonLink[];
-  readonly issued?: AtIssue<bigint>;
 }
 
 /**
@@ -1303,17 +1289,12 @@ const TEXT_COMMENT = 0;
  * `failed`, `before-position` among them, it answers `pending`, `absence-unproven`. A position at issue above the last
  * block the index states it holds through, its final head, is a range the index has not reached: the read makes no
  * search from it, neither the list nor the reads of a search position, and answers `pending`, `search-incomplete`, with
- * range left, an act the lookup by the request's body hash found standing. Any other is held to the ledger by its
- * masterchain block's root hash (`TvmReader.masterchainRootHash`), once a search, whose position carries it held: a
- * block the index holds under another proves nothing from the position, and the answer is `unreadable`,
- * `position-mismatch`, unless the act is found (read-status rule 19); one it does not hold is `unreadable`,
- * `history-gap`, and a read of it that fails `unreadable` by its reason, unless the act is found. Where the reference
- * states no position, the list reads back to the wallet's first transaction, the listing from the earliest history the
- * index serves, and where the read would state an absence, `not-found` or, its history unshown, `history-gap` among
- * them, it answers `pending`, `absence-unproven` (read-status rule 18). The head the read reaches is that last block
- * the index states, which a
+ * range left, an act the lookup by the request's body hash found standing. Where the reference states no position, the
+ * list reads back to the wallet's first transaction, the listing from the earliest history the index serves, and where
+ * the read would state an absence, `not-found` or, its history unshown, `history-gap` among them, it answers `pending`,
+ * `absence-unproven` (read-status rule 18). The head the read reaches is that last block the index states, which a
  * `failed` answer states as `through`. On a `pending` answer it gives the position it reached, its `top` the wallet's
- * last transaction, from which the next call reads only the transactions of `again` and what landed above it. A run
+ * last finalized transaction, from which the next call reads only the transactions of `again` and what landed above it. A run
  * whose Jetton `transfer`, or whose `internal_transfer`, no transaction the index gives has taken is in flight: TON
  * delivers every internal message to its destination, so the index has not shown that it holds the history the run's
  * result is in (`read-status` rule 12, `history-gap`). The search reads on past it, and `again` carries it, the request
@@ -1367,7 +1348,6 @@ export async function tvmStatus(
   query: StatusQuery<TvmRef, bigint, TvmMark, TvmSearch>,
 ): Promise<TvmStatus> {
   if (!isQuery(query, MARKS) || (query.search !== undefined && !isSearch(query.search))) return UNPARSEABLE;
-  if (!issuedIs(query.search, ref)) return UNPARSEABLE;
   const facts = await readTvm(ref, reader, query);
   // The position at issue the reference states, which `readTvm` held to its form; a ref that is not one is answered
   // `unparseable` by the facts, whatever position is passed.
@@ -1590,8 +1570,12 @@ async function factsOf(
   // the list reads to the wallet's first transaction, the listing from the earliest history the index serves, and the
   // absence of an act it would otherwise state is unproven.
   const after = ref.position?.number;
-  const above = after !== undefined && stated !== null && after > stated.last;
+  const start: TvmFacts["start"] =
+    after === undefined ? "none" : stated !== null && after > stated.last ? "above-head" : undefined;
+  const above = start === "above-head";
   const given = query.search;
+  /** Whether the call makes the search: a W5 wallet's, save from a position at issue the index has not reached. */
+  const searches = w5 && !above;
   const ownHashes = new Set(own.map((t) => t.hash));
   const seen: TvmSeen[] = [];
   /** Whether a read ended the search, or a run met in flight holds it, so that the search is not read whole. */
@@ -1612,13 +1596,6 @@ async function factsOf(
    * position the call began from (read-status rule 19).
    */
   const apart: UnreadableReason[] = [];
-  // Any other position at issue is held to the ledger by its masterchain block's root hash before the search rests on
-  // it (`heldToLedger`). Where it is not held the search is made all the same, since an act it finds stands, and the
-  // answer states no absence, the search ending at the position the call began from.
-  const atIssue: IssueHeld = above ? {} : await heldToLedger(ref.position, ref.network, given, (n) => reader.masterchainRootHash(n), rejectedAs);
-  const start: TvmFacts["start"] = above ? "above-head" : atIssue.start;
-  /** Whether the call makes the search: a W5 wallet's, save from a position at issue the index has not reached. */
-  const searches = w5 && !above;
   // The transactions of the position's `again`, each read again by its link before the list, and followed before it, so
   // that an index that serves fewer reads a call than the search needs spends them on these first and the list holds
   // where the reads left to it end. One the call cannot read again stays in `again`, and ends the search where the call
@@ -1876,38 +1853,43 @@ async function factsOf(
   }
   const history = stated !== null && (after !== undefined ? stated.first <= after : stated.first <= 1n);
   // The transactions the next call reads again by their links: those of the given `again` this call could not read, and
-  // of those it read, the list's before the place it resumes from and `again`'s, each whose reading can still change or
-  // on which the answer rests: one held, as a run whose transfer is in flight; a run at the signed number; a
-  // transaction that changed the account's status; and one whose row was read below the final mark. The request found
-  // by its body hash is found again by that lookup.
+  // of those it read, the list's finalized ones before the place it resumes from and `again`'s, each whose reading can
+  // still change or on which the answer rests: one held, as a run whose transfer is in flight; a run at the signed
+  // number; a transaction that changed the account's status; and one whose row was read below the final mark. The
+  // request found by its body hash is found again by that lookup, and a transaction not yet finalized, which a
+  // reorganisation can drop, by the list, which the next call reads again from above the position's `top`.
   const keeps = (t: TonTx): boolean =>
     readAgain.has(t.hash) ||
     ranOn.has(t.hash) ||
     t.before!.status !== t.after!.status ||
     seen.some((s) => s.transaction === t.hash && s.mark !== "finalized");
-  const again = [...againLeft, ...[...inRead.slice(0, resumeAt), ...againRead].filter((t) => !ownHashes.has(t.hash) && keeps(t)).map(linkOf)]
+  const passed = inRead.slice(0, resumeAt).filter(isFinalized);
+  const again = [...againLeft, ...[...passed, ...againRead].filter((t) => !ownHashes.has(t.hash) && keeps(t)).map(linkOf)]
     .filter((l, i, all) => all.findIndex((x) => x.hash === l.hash) === i)
     .sort((a, b) => (BigInt(a.lt) > BigInt(b.lt) ? -1 : BigInt(a.lt) < BigInt(b.lt) ? 1 : 0));
   // The search position at the i-th transaction the list read, from which the next read reads it again, or, where the
-  // list was read to its end, the position it reached: the wallet's last transaction, from which the next read reads
-  // only what landed above it. In the part read on from the given `next`, the given `top` and `until` stand, the part
-  // above `top` not yet read; in the part read from the wallet's last transaction, that one is the new `top`, and the
-  // given `top` the new `until`, every transaction from it down having been read; and where the index's list does not
-  // reach the given `top`, the given `top` stands, the part below it read. Either way the search moves on from what this
-  // read read, whichever part held it, and `again` goes with it.
+  // list was read to its end, the position it reached: the wallet's last finalized transaction, from which the next
+  // read reads only what landed above it. In the part read on from the given `next`, the given `top` and `until` stand,
+  // the part above `top` not yet read; in the part read from the wallet's last transaction, the newest finalized one is
+  // the new `top`, and the given `top` the new `until`, every transaction from it down having been read; and where the
+  // index's list does not reach the given `top`, or holds before a finalized transaction above it, the given `top`
+  // stands, the part below it read. Either way the search moves on from what this read read that no reorganisation can
+  // drop, whichever part held it, and `again` goes with it.
   const cursorAt = (i: number): TvmSearch | undefined => {
-    const kept = { ...(again.length === 0 ? {} : { again }), ...(atIssue.issued === undefined ? {} : { issued: atIssue.issued }) };
-    if (i === Infinity) {
-      const top = state.last ?? given?.top;
-      return top === undefined ? undefined : { top: linkOf(top), ...kept };
-    }
+    const kept = again.length === 0 ? {} : { again };
+    const newest = listing.fromLast.findIndex(isFinalized);
+    const top = newest < 0 ? given?.top : listing.fromLast[newest]!;
+    const stands = top === undefined ? undefined : { top: linkOf(top), ...kept };
+    if (i === Infinity) return stands;
     if (given !== undefined && i === inRead.length && listing.heldIn === "behind") return { top: linkOf(given.top), ...kept };
     const next = i < inRead.length ? linkOf(inRead[i]!) : listing.next;
     if (next === undefined) return undefined;
     if (given !== undefined && (i < listing.fromNext.length || (i === inRead.length && listing.heldIn === "next"))) {
       return { top: linkOf(given.top), next, ...(given.until === undefined ? {} : { until: linkOf(given.until) }), ...kept };
     }
-    return state.last === null ? undefined : { top: linkOf(state.last), next, ...(given === undefined ? {} : { until: linkOf(given.top) }), ...kept };
+    // The new `top` is above the transaction read next, or the part read holds no transaction that is finalized.
+    if (newest < 0 || listing.fromNext.length + newest >= i) return given === undefined ? undefined : { top: linkOf(given.top), ...kept };
+    return { ...stands!, next, ...(given === undefined ? {} : { until: linkOf(given.top) }) };
   };
   // Where a read apart from the list ended the search, the call ended at the position it began from, and the answer's
   // position is that one, as the caller gave it, so that the next call makes those reads again; none where none was
@@ -1921,23 +1903,22 @@ async function factsOf(
           ...(given.next === undefined ? {} : { next: linkOf(given.next) }),
           ...(given.until === undefined ? {} : { until: linkOf(given.until) }),
           ...(given.again === undefined || given.again.length === 0 ? {} : { again: given.again.map(linkOf) }),
-          ...(given.issued === undefined ? {} : { issued: { number: given.issued.number, hash: given.issued.hash } }),
         };
   // A position at issue above the index's final head gives the search position given back, for the call that reaches it.
-  const at = above ? begun : !w5 ? undefined : endedApart !== undefined || atIssue.ended !== undefined ? begun : cursorAt(resumeAt);
+  const at = above ? begun : !w5 ? undefined : endedApart !== undefined ? begun : cursorAt(resumeAt);
   // Newest first; an item the lookup found, or one of `again`, which has no place in the list, first.
   const undecoded = [...undecodedAt]
     .sort((a, b) => (placeOf.get(a) ?? -1) - (placeOf.get(b) ?? -1))
     .map((transaction) => ({ transaction }));
-  // The call moved the search on where it read a transaction of the list past the place it began from, or read again a
-  // transaction of `again` that the next call need not read again: the next call does not make again a read this one
-  // made. Where it did neither, whether a read failed at the list's first place, a transaction there lacked a member,
-  // or nothing was listed past it, it has not moved the search on, and the read that ended it is the first that failed,
-  // or the first run met in flight, in the order the call read them; one apart from the list ends it so however far the
-  // list moved on (read-status rule 19).
+  // The call moved the search on where it read a finalized transaction of the list past the place it began from, or
+  // read again a transaction of `again` that the next call need not read again: the next call does not make again a
+  // read this one made. Where it did neither, whether a read failed at the list's first place, a transaction there
+  // lacked a member, or nothing finalized was listed past it, it has not moved the search on, and the read that ended
+  // it is the first that failed, or the first run met in flight, in the order the call read them; one apart from the
+  // list ends it so however far the list moved on (read-status rule 19).
   const dropped = againRead.some((t) => !again.some((l) => l.hash === t.hash));
-  const movedOn = (inRead.length > 0 && resumeAt > 0) || dropped;
-  const ended = atIssue.ended ?? endedApart ?? (movedOn ? undefined : [...stops].sort((a, b) => a.place - b.place)[0]?.reason);
+  const movedOn = passed.length > 0 || dropped;
+  const ended = endedApart ?? (movedOn ? undefined : [...stops].sort((a, b) => a.place - b.place)[0]?.reason);
   // The rows in ledger order, oldest first, and of two at one position in the order the read met them. `decide` settles
   // among the acts by read-status rule 15's one order, which the read does not choose for.
   const ledgerOrder = (s: TvmSeen): bigint => s.position ?? 1n << 64n;
@@ -2149,6 +2130,11 @@ async function readAt(reader: TvmReader, wallet: string, at: TonLink): Promise<T
 function dataChanged(t: TonTx): boolean | undefined {
   if (t.before === undefined || t.after === undefined) return undefined;
   return t.before.dataHash !== t.after.dataHash;
+}
+
+/** Whether a transaction is at TON Center's finality 2, finalized, which no reorganisation drops. */
+function isFinalized(t: TonTx): boolean {
+  return t.finality === 2;
 }
 
 /** The lowest finality of the transactions. */

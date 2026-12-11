@@ -940,7 +940,7 @@ export function tvmStatusRows(): StatusRow[] {
     ["the request's run, its transfer delivered to the payee's Jetton wallet, finalized", { head: VU - 100, seqno: 6, run: { finality: 2, delivery: "payee" } }, settled, 9],
     // A list read to its end gives the position it reached, the wallet's last transaction (read-status rule 19); the
     // request found by its body hash is found again by that lookup, so the position reads nothing again by its link.
-    ["the same, confirmed", { head: VU - 100, seqno: 6, run: { finality: 1, delivery: "payee" } }, { ...settled, state: "pending", reason: "below-mark", rangeLeft: false, finality: "confirmed", presented: undefined, search: { top: { hash: "w5", lt: "2" } } }, 9],
+    ["the same, confirmed", { head: VU - 100, seqno: 6, run: { finality: 1, delivery: "payee" } }, { ...settled, state: "pending", reason: "below-mark", rangeLeft: false, finality: "confirmed", presented: undefined }, 9],
     // The run's transfer is in flight, which TON's delivery of every internal message ends: the search is not whole,
     // though the list is read to its end, so no range is left (read-status rule 19).
     ["the request's run, its transfer not yet taken", { head: VU - 100, seqno: 6, run: { finality: 2, delivery: "untaken" } }, { state: "pending", reason: "search-incomplete", rangeLeft: false, search: { top: { hash: "w5", lt: "2" } }, foreign: [] }, 6],
