@@ -4,10 +4,10 @@
  * pays every fee, so the module holds no key. The record of which payments are settled is the settler's, keyed by
  * this module's instrument: the signer and the account nonce it signed, never the extrinsic's hash, which a re-signing
  * at the same nonce changes. lcp's read of the payment searches from the position at issue the payment's option states.
- * Where the option states none, the record also holds where that read searches from, read before the submission, since
- * lcp's read with no position makes no search without one, and finds a landed extrinsic by its search alone: the block
- * the search starts at, and the head at which the chain answered the extrinsic valid, which proves the era's last
- * block. That search states no absence but as unproven (read-status rule 18).
+ * The record also holds, read before the submission, the head at which the chain answered the extrinsic valid, which
+ * proves the era's last block, so that a later read, after a restart too, can answer the lapse; and the block that read
+ * searches from where the option states no position, since lcp's read then makes no search without one, and finds a
+ * landed extrinsic by its search alone. That search states no absence but as unproven (read-status rule 18).
  */
 import { exactPolkadotRemark, LCP_ASSETS_REMARK, type PolkadotCursor } from "@integraledger/lcp/polkadot";
 import { isRefusal } from "@integraledger/lcp/core";
@@ -36,7 +36,7 @@ function settled(answer: SettleAnswer) {
   return { ...answer, network: answer.network as Network };
 }
 
-/** Where the read of a payment whose option states no position starts (`position` of the rail), as the record gives it back. */
+/** What the read of a payment starts with (`position` of the rail), as the record gives it back. */
 function startOf(v: unknown): PolkadotCursor | undefined {
   if (typeof v !== "object" || v === null) return undefined;
   const { next, validated } = v as Record<string, unknown>;

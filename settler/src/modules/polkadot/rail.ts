@@ -586,11 +586,13 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
 
   /**
    * lcp's read of the payment, the act `payment` at the final mark, `finalized`, resuming from `search`, the search
-   * position an earlier answer returned, or else starting after the position at issue the option states. Where the
-   * option states none, it starts at `start`, where the settler's own reading of the chain at the claim places it
-   * (`startAt`): lcp's read with no position makes no search without a search position (read-status rule 18), and finds a
-   * landed extrinsic by that search alone, so that a payment that landed would never be named. Such a search states no
-   * absence but as unproven, so what it leaves unread, the blocks before the claim, is never answered as a failure. A
+   * position an earlier answer returned, or else starting after the position at issue the option states. `start` is what
+   * the settler read at the claim (`startAt`): the head at which the chain answered the extrinsic valid, which proves
+   * the era's last block and no later read of an ended era gives again; and a block, taken as the search's start only
+   * where the option states no position. lcp's read then makes no search without a search position (read-status rule
+   * 18), and finds a landed extrinsic by that search alone, so that a payment that landed would never be named. Such a
+   * search states no absence but as unproven, so what it leaves unread, the blocks before the claim, is never answered
+   * as a failure. A
    * request whose payment the form's checks refuse, or that lcp's `reference` or `bound` refuses, is read as nothing:
    * `unreadable`, `unparseable`. One whose metadata cannot be loaded is `unreadable`, `transport`.
    */
@@ -607,7 +609,9 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
     const ref = await exactPolkadotRemark.reference(r.paymentPayload as never, r.paymentRequirements as never);
     const h = await exactPolkadotRemark.bound(r.paymentPayload as never);
     if (isRefusal(ref) || isRefusal(h)) return { state: "unreadable", reason: "unparseable", foreign: [] };
-    const resume = search ?? (ref.position === undefined ? start : undefined);
+    // The search's start is the block after the position the option states, never a block read at the claim.
+    const begun = start === undefined || ref.position === undefined ? start : { ...start, next: ref.position.number + 1n };
+    const resume = search ?? begun;
     // The node's one reader, so that lcp parses each runtime's metadata once (its cache is the reader's); this read's
     // deadline and checked metadata reach its calls through `reading`.
     return reading.run({ c, deadline }, () =>
@@ -674,8 +678,7 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
    * the option states no position at issue, and the validation. A deadline spent there sends no node call, and gives `unexpected_settle_error`; so does a call inside
    * one of them that the deadline leaves no time for, which is not sent, with its entry naming the call. A refusal the
    * client's own bytes give comes first, so the decode's refusals, which need the metadata, are given when the deadline
-   * leaves time for it. lcp's read of the payment starts after the position at issue the option states, or, where it
-   * states none, at `startAt`.
+   * leaves time for it. lcp's read of the payment starts as `status` states, with what `startAt` gives.
    */
   async function settle(r: FacilitatorRequest): Promise<SettleAnswer> {
     const deadline = performance.now() + settleWaitMs;
@@ -698,7 +701,7 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
     if ("spent" in v) return unexpectedSettle(log, deadlinePassed(c, v.spent));
     const waitUntil = deadline - Math.min(1_000, settleWaitMs / 4);
     if (waitUntil - performance.now() <= 0) return unexpectedSettle(log, deadlinePassed(c, "author_submitExtrinsic"));
-    return submit(c, r, stated ? undefined : startAt(c, finalized, v.best), waitUntil);
+    return submit(c, r, startAt(c, finalized, v.best), waitUntil);
   }
 
   /** Whether the option the payment answers states a position at issue, from which lcp's read of the payment searches. */
@@ -707,10 +710,11 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
   }
 
   /**
-   * Where the read of an extrinsic validated at the best block `best`, under an option that states no position at
-   * issue, searches from: after the finalized head read before that validation (never before the era's birth), since
+   * What the read of an extrinsic validated at the best block `best` starts with (`status`): `best`, the head the chain
+   * answered it valid at, which proves the era's last block; and, for an option that states no position at issue, the
+   * block it searches from: after the finalized head read before that validation (never before the era's birth), since
    * validation at the best block shows the extrinsic absent from that block's ancestry, and the finalized head is in
-   * every later best chain; keeping `best` as the head the chain answered it valid at, which proves the era's last block.
+   * every later best chain.
    */
   function startAt(c: Checked, finalized: number | undefined, best: number): PolkadotCursor {
     const birth = c.era.birth(best);
@@ -719,19 +723,17 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
   }
 
   /**
-   * Where the settler's read of the payment `r` searches from where its option states no position at issue (`startAt`),
-   * read before anything is submitted as `/settle` reads it: the finalized head, then the validation at the best block.
-   * Undefined, with nothing read, where the option states one, the read starting from it: a start at the claim would
-   * leave the blocks between the option and the claim unread. Undefined too for a payment the form's checks refuse,
-   * where a read fails, and where the chain does not answer the extrinsic valid.
+   * What the settler's read of the payment `r` starts with (`startAt`), read before anything is submitted as `/settle`
+   * reads it: the finalized head, where the option states no position at issue, then the validation at the best block.
+   * Undefined for a payment the form's checks refuse, where a read fails, and where the chain does not answer the
+   * extrinsic valid.
    */
   async function position(r: FacilitatorRequest, deadline: number): Promise<PolkadotCursor | undefined> {
-    if (statesPosition(r)) return undefined;
     const l = await local(r);
     if (typeof l === "string") return undefined;
     const c = await decode(l, deadline - performance.now());
     if (typeof c === "string" || "spent" in c) return undefined;
-    const finalized = await finalizedHeight(c, l.node.rpc, deadline);
+    const finalized = statesPosition(r) ? undefined : await finalizedHeight(c, l.node.rpc, deadline);
     if (typeof finalized === "object") return undefined;
     const v = await validate(c, deadline - performance.now());
     if (typeof v === "string" || "spent" in v) return undefined;

@@ -408,12 +408,28 @@ describe("lcp's read of the payment, through the module's reader over the node",
     const landed = V.V4.status.find((r) => r.case.startsWith("proxy.proxy over the profile call, signed by a delegate whose real is the payer"))!;
     const m = await polkadotOn(rowNode({ ...landed, finalized: "105", head: "105", valid: "105" }));
     const p = issuedPayment(landed);
-    // The record as the core drives it: what the module reads at the claim, where it reads anything, given to the read.
+    // The record as the core drives it: what the module reads at the claim given to the read, which takes of it the head
+    // the chain validated the extrinsic at, and starts after block 95, the position the option states.
     const from = await m.record.position!(p, { deadline: performance.now() + 10_000 });
     const read = await m.record.read(p, { deadline: performance.now() + 10_000, ...(from === undefined ? {} : { from }) });
     expect(landed.expect).toMatchObject({ state: "settled", presented: "no" });
     expect(plain(read.answer)).toEqual(landed.expect);
-    expect(from).toBeUndefined();
+    expect(from).toMatchObject({ validated: 105n });
+    await node!.close();
+  });
+
+  it("the option stating a position, the lapse after the era's end, by the head the chain validated the extrinsic at at the claim: pending, absence-unproven, never instrument-live (V4's lapse row)", async () => {
+    // Once the era has ended the chain no longer answers the extrinsic valid, so only the head the module kept at the
+    // claim proves the era's last block. With it dropped, the read answered an extrinsic that can land no more live.
+    const lapse = V.V4.status.find((r) => r.case.startsWith("validation answered valid at 50: the era (64, 42) ends at block 105"))!;
+    const bare = ["0x0c040000"];
+    let now = rowNode({ ...lapse, finalized: "96", head: "96", raws: bare });
+    const m = await polkadotOn((method, params) => now(method, params));
+    const p = issuedPayment(lapse);
+    const from = await m.record.position!(p, { deadline: performance.now() + 10_000 });
+    now = rowNode({ ...lapse, valid: "invalid", raws: bare });
+    const read = await m.record.read(p, { deadline: performance.now() + 10_000, from });
+    expect(read.answer).toMatchObject({ state: "pending", reason: "absence-unproven", rangeLeft: false });
     await node!.close();
   });
 });
