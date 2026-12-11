@@ -418,7 +418,9 @@ describe("lcp's read of the payment, through the module's reader over the node",
     // chain still answers V3 valid at the claim, at block 105, once block 100 is final.
     const landed = V.V4.status.find((r) => r.case.startsWith("proxy.proxy over the profile call, signed by a delegate whose real is the payer"))!;
     const now = rowNode({ ...landed, finalized: "105", head: "105", valid: "105" });
-    const m = await polkadotOn((method, params) => (method === "author_submitExtrinsic" ? { result: V.V3.expectHash } : now(method, params)));
+    // The settle's own wait, as `settlerOn` gives it: a shorter one can run out before the settle keeps its start, under
+    // a loaded machine, and the test would then read nothing kept.
+    const m = await polkadotOn((method, params) => (method === "author_submitExtrinsic" ? { result: V.V3.expectHash } : now(method, params)), 4_000);
     const p = issuedPayment(landed);
     // The settle keeps, before it submits, the head the chain validated the extrinsic at; the record's read takes it, and
     // starts after block 95, the position the option states.
@@ -438,9 +440,13 @@ describe("lcp's read of the payment, through the module's reader over the node",
     const lapse = V.V4.status.find((r) => r.case.startsWith("validation answered valid at 50: the era (64, 42) ends at block 105"))!;
     const bare = ["0x0c040000"];
     let now = rowNode({ ...lapse, finalized: "96", head: "96", raws: bare });
-    const m = await polkadotOn((method, params) => (method === "author_submitExtrinsic" ? { result: V.V3.expectHash } : now(method, params)));
+    // The settle's own wait, as `settlerOn` gives it: a shorter one can run out before the settle keeps its start, under
+    // a loaded machine, and the read would then answer as though nothing were kept.
+    const m = await polkadotOn((method, params) => (method === "author_submitExtrinsic" ? { result: V.V3.expectHash } : now(method, params)), 4_000);
     const p = issuedPayment(lapse);
     await m.facilitator.settle(p.payload, p.requirements);
+    // The settle kept the head the chain validated the extrinsic at, block 50, which the read below rests on.
+    expect([...starts.values()]).toMatchObject([{ validated: 50n }]);
     now = rowNode({ ...lapse, valid: "invalid", raws: bare });
     const read = await m.record.read(p, { deadline: performance.now() + 10_000 });
     expect(read.answer).toMatchObject({ state: "pending", reason: "absence-unproven", rangeLeft: false });
