@@ -237,8 +237,8 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((x, j) => x === b[j]);
 }
 
-/** A transaction id's text: the base32 of its 32 bytes, unpadded. */
-export const txidText = (digest: Uint8Array): string => base32.encode(digest).replace(/=+$/, "");
+/** A digest's text, a transaction id's or a block hash's: the base32 of its 32 bytes, unpadded. */
+const digestText = (digest: Uint8Array): string => base32.encode(digest).replace(/=+$/, "");
 
 /** One payset entry of a block held to its header: its transaction id, and its `SignedTxnInBlock` as parsed. */
 export interface BlockEntry {
@@ -261,8 +261,13 @@ export type BlockRefusal = "unparseable" | "chain-mismatch";
  * left ‖ right), a missing right child 32 zero bytes, one leaf being the root and none 32 zero bytes (v26 on); or, where
  * that does not match, the flat hash SHA-512/256("PF" ‖ the bytes of `txns`, 0xc0 where absent) (v11 to v25). Either
  * match binds every entry, its ApplyData and its inner transactions, in order. Anything else is `unparseable`.
+ *
+ * `prev` is the header's: the hash of the block of the round before (go-algorand v5.1.1 `data/bookkeeping/block.go:45`,
+ * `:674`, `:796`), as the base32 of its 32 bytes with no padding, the text algod's `GET /v2/blocks/{round}/hash`
+ * answers of that round (`daemon/algod/api/server/v2/handlers.go:892-911`, `crypto/util.go:63-65`); absent where the
+ * header has none, as the genesis block's has. The read holds the position at issue to it (read-status rule 4).
  */
-export function blockOf(answer: Uint8Array, round: bigint, network: string): { entries: BlockEntry[] } | BlockRefusal {
+export function blockOf(answer: Uint8Array, round: bigint, network: string): { entries: BlockEntry[]; prev?: string } | BlockRefusal {
   const root = parseAnswer(answer);
   const outer = membersOf(root ?? undefined);
   const block = membersOf(outer?.get("block"));
@@ -276,6 +281,8 @@ export function blockOf(answer: Uint8Array, round: bigint, network: string): { e
   if (proto?.k !== "str") return "unparseable";
   const gen = block.get("gen");
   if (gen !== undefined && gen.k !== "str") return "unparseable";
+  const prev = block.get("prev");
+  if (prev !== undefined && (prev.k !== "bin" || prev.b.length !== 32)) return "unparseable";
   const committed = block.get("txn");
   if (committed !== undefined && (committed.k !== "bin" || committed.b.length !== 32)) return "unparseable";
   const txns = block.get("txns");
@@ -311,14 +318,14 @@ export function blockOf(answer: Uint8Array, round: bigint, network: string): { e
     for (let j = 1; j < members.length; j++) if (sameBytes(members[j - 1]![1], members[j]![1])) return "unparseable";
     const digest = sha512_256(concat([TX, mapHead(members.length), ...members.map(([bytes]) => bytes)]));
     leaves.push(sha512_256(concat([TL, digest, sha512_256(concat([STIB, answer.subarray(stib.start, stib.end)]))])));
-    entries.push({ txid: txidText(digest), stib });
+    entries.push({ txid: digestText(digest), stib });
   }
   const header = committed?.k === "bin" ? committed.b : ZERO;
   if (!sameBytes(merkleRoot(leaves), header)) {
     const flat = sha512_256(concat([PF, txns === undefined ? Uint8Array.of(0xc0) : answer.subarray(txns.start, txns.end)]));
     if (!sameBytes(flat, header)) return "unparseable";
   }
-  return { entries };
+  return { entries, ...(prev?.k === "bin" ? { prev: digestText(prev.b) } : {}) };
 }
 
 /** The Merkle root of `leaves`: 32 zero bytes for none, the leaf for one, each inner node SHA-512/256("MA" ‖ left ‖ right). */

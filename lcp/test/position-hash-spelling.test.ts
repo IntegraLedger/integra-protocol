@@ -27,7 +27,7 @@ const ROWS: [pairing: string, entry: object, ref: Record<string, unknown>, final
     `0x${HEX}`,
     HEX,
   ],
-  ["x402/exact/algorand", exactAvm, of("x402-exact-algorand").V3.expectReference, "final", "MNBVCXZLKJHGFDSAPOIUYTREWQ234567MNBVCXZLKJHGFDSAPOIU", "mnbvcxzlkjhgfdsapoiuytrewq234567mnbvcxzlkjhgfdsapoiu"],
+  ["x402/exact/algorand", exactAvm, of("x402-exact-algorand").V3.expectReference, "final", "5X6T4HFNRCTB7MNWD6DVCARD7KKCUJCOKJCFLA5QFU5WDHZAOBEQ", "5x6t4hfnrctb7mnwd6dvcard7kkcujcokjcfla5qfu5wdhzaobeq"],
   ["x402/exact/cardano", exactCardano, of("x402-exact-cardano").V2.expectReference, 10n, HEX, `0x${HEX}`],
   ["x402/exact/casper", exactCasper, of("x402-exact-casper").C4.ref, "finalized", HEX, HEX.toUpperCase()],
   ["x402/exact/ccd", exactCcd, of("x402-exact-ccd").D5.ref, "finalized", HEX, HEX.toUpperCase()],

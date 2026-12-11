@@ -7,7 +7,7 @@
 // 70043020 and is valid through round 70043316, over the recorded blocks.
 import { expect, it } from "vitest";
 import { avmStatus, type AvmRef, type AvmWalk } from "../src/avm.js";
-import { PAYMENT, positionAt, show, testnetReader, UNRECORDED_HASH } from "./avm-blocks.js";
+import { HASH_AFTER_WINDOW, PAYMENT, positionAt, show, testnetReader } from "./avm-blocks.js";
 
 const unparseable = { state: "unreadable", reason: "unparseable", foreign: [] };
 
@@ -15,8 +15,8 @@ it("a walk position at the position stated, which is above lastValid: unparseabl
   // From position 70043317, one past lastValid, the walk reads rounds 70043016 to 70043316 and then 70043318 on: it
   // writes no position at 70043317. Taken there, the walk read whole to a head of 70043317 answered the id lapsed.
   const r = testnetReader({ head: 70043317n });
-  const search: AvmWalk = { walked: 70043317n, after: 70043317n };
-  const ref: AvmRef = { ...PAYMENT, position: { number: 70043317n, hash: UNRECORDED_HASH } };
+  const search: AvmWalk = { walked: 70043317n, after: 70043317n, hash: HASH_AFTER_WINDOW };
+  const ref: AvmRef = { ...PAYMENT, position: { number: 70043317n, hash: HASH_AFTER_WINDOW } };
   expect(show(await avmStatus(ref, r, { act: "payment", finality: "final", search }))).toEqual(unparseable);
   expect(r.asked).toEqual([]);
 });
@@ -26,7 +26,7 @@ it("a walk position made under another stated position: unparseable, never the i
   // to 70043025 read, the block of round 70043020 among them, which this read never read, and answered the id
   // unconsumed.
   const r = testnetReader({ head: 70043025n });
-  const search: AvmWalk = { walked: 70043025n, after: 70043030n };
+  const search: AvmWalk = { walked: 70043025n, after: 70043030n, hash: positionAt(70043030n).hash };
   const ref: AvmRef = { ...PAYMENT, position: positionAt(70043019n) };
   expect(show(await avmStatus(ref, r, { act: "payment", finality: "final", search }))).toEqual(unparseable);
   expect(r.asked).toEqual([]);

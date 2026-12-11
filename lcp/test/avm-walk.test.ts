@@ -111,7 +111,7 @@ type Fx = Omit<AvmIndexed, "confirmedRound" | "note" | "transfer" | "inner"> & {
   transfer: null | { assetId: string; receiver: string; amount: string; closeTo: string | null; closeAmount: string; assetSender: string | null };
   inner: Fx[];
 };
-type ReaderFx = { head: string; lookup?: { currentRound: string; found: Fx | null }; blocks?: Record<string, null | "reject">; servesPerCall?: number };
+type ReaderFx = { head: string; heads?: string[]; lookup?: { currentRound: string; found: Fx | null }; blocks?: Record<string, null | "reject">; servesPerCall?: number };
 const indexedFx = (t: Fx, h: AvmRef["h"]): AvmIndexed => ({
   ...t,
   confirmedRound: BigInt(t.round),
@@ -130,19 +130,19 @@ type Row = {
   calls: unknown[];
   asked?: string[];
 };
-const decimals = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, BigInt(v)]));
+const decimals = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, k === "hash" ? v : BigInt(v)]));
 
 describe("V5 · rows: status over the recorded blocks", () => {
-  for (const row of rowsOf(V.rows as Row[], "x402-exact-algorand.json V5.rows", { exact: 22 })) {
+  for (const row of rowsOf(V.rows as Row[], "x402-exact-algorand.json V5.rows", { exact: 28 })) {
     it(row.case, async () => {
       // The position at issue the row's reference states, as `reference` takes it from the option: its round a bigint.
       const { position, ...members } = row.reference ?? {};
       const ref: AvmRef = { ...V.reference, ...members, ...(position === undefined ? {} : { position: { number: BigInt(position.number), hash: position.hash } }) };
-      const head = BigInt(row.reader.head);
       const asked: string[] = [];
       let search = row.query.search === undefined ? undefined : decimals(row.query.search);
       const answers: unknown[] = [];
-      for (const _ of row.calls) {
+      for (const call of row.calls.keys()) {
+        const head = BigInt(row.reader.heads?.[call] ?? row.reader.head);
         let served = 0;
         const reader: AvmReader = {
           ...testnetReader({

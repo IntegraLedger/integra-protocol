@@ -34,8 +34,10 @@ const NO_ACCOUNT = encodeAddress(new Uint8Array(32));
 const txid = (name: string) => base32.encode(sha512_256(new TextEncoder().encode(`read kit ${name}`))).replace(/=+$/, "");
 const CLAIMED_ABSENT = txid("the claimed id, absent");
 const BASE = 1000n;
-/** A block hash in Algorand's spelling, the base32 of 32 bytes with no padding: the position's, which no read checks yet. */
-const POSITION_HASH = "MNBVCXZLKJHGFDSAPOIUYTREWQ234567MNBVCXZLKJHGFDSAPOIU";
+/** The hash of the block at the position, and one of another block, which the block after the position names where the case gives its position under another hash. */
+const POSITION = sha512_256(new TextEncoder().encode("read kit position"));
+const ANOTHER = sha512_256(new TextEncoder().encode("read kit another block at the position"));
+const POSITION_HASH = base32.encode(POSITION).replace(/=+$/, "");
 
 // --- The cases this read cannot meet, as the profile's rule 18 states them: by a reason, every case whose answer on the
 // act carries it; by the opening words of a case's text, every case that opens so; and by the fact its facts give.
@@ -253,7 +255,8 @@ function entryOf(t: AvmIndexed, label: string): { readonly [key: string]: Msgpac
  * it consumed, or where it names no other transaction beside it and is the payment presented; the Indexer's lookup
  * finds it, and its block holds it. Every other transaction the case names is an entry of its round's block; each item
  * the case's search could not decode is an entry the walk cannot read (its `snd` 31 bytes), in the round it gives; and
- * where the case's search is not read whole, algod holds no block past the last round the case names.
+ * where the case's search is not read whole, algod holds no block past the last round the case names. The block after
+ * the position names the position's hash as its parent's, or another, where the case gives the position under another.
  */
 function arrangeWalk(c: ReadCase, act: Act): { run: () => Promise<CaseAnswer> } {
   const f = c.facts;
@@ -313,7 +316,8 @@ function arrangeWalk(c: ReadCase, act: Act): { run: () => Promise<CaseAnswer> } 
     block: async (round) => {
       // A ledger whose history the case does not show holds no block the walk asks.
       if (!f.history || round > last) return null;
-      return testnetBlock(round, entries.get(round) ?? []);
+      const prev = round !== after + 1n ? undefined : f.start === "mismatch" ? ANOTHER : POSITION;
+      return testnetBlock(round, entries.get(round) ?? [], prev);
     },
   };
   const ref: AvmRef = { ...refOf(claimed, firstValid, lastValid), position: { number: after, hash: POSITION_HASH } };
@@ -375,6 +379,8 @@ export const forms: readonly DeclaredForm[] = [
       subject: "x402/exact/algorand",
       // A search read whole answers the round it reached (the profile's rule 15).
       reached: true,
+      // The walk holds the position to the ledger by the block after it (the profile's rule 15).
+      ties: true,
       arrange: (c, act) => {
         const stated = declared(c, act);
         if (stated !== undefined) return { inapplicable: stated.stated };

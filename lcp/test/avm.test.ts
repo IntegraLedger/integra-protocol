@@ -529,7 +529,7 @@ describe("x402-exact-algorand.json", () => {
     }
     expect(await avmStatus({ ...ref, sender: ref.payee.slice(0, 57) + "A" }, reader, paymentAct)).toEqual(unparseable);
     expect(await avmStatus({ ...ref, payee: ref.payee.slice(0, 57) + "A" }, reader, paymentAct)).toEqual(unparseable);
-    const hash = "MNBVCXZLKJHGFDSAPOIUYTREWQ234567MNBVCXZLKJHGFDSAPOIU";
+    const hash = "5X6T4HFNRCTB7MNWD6DVCARD7KKCUJCOKJCFLA5QFU5WDHZAOBEQ";
     for (const position of [{ number: 5, hash }, { number: "5", hash }, { number: -1n, hash }, { number: 5n, hash: null }, { number: 5n }, "5", null]) {
       expect(await avmStatus({ ...ref, position } as never, reader, paymentAct)).toEqual(unparseable);
     }
@@ -634,7 +634,7 @@ describe("x402-exact-algorand.json", () => {
   it("position: reference gives the position at issue the option states, and refuses one the buyer changed or a malformed one", async () => {
     const payment = await completed();
     type PositionRow = { case: string; option: PaymentRequirements; accepted: PaymentRequirements; expect: unknown };
-    for (const row of rowsOf(V.position.rows as PositionRow[], "x402-exact-algorand.json position.rows", { exact: 7 })) {
+    for (const row of rowsOf(V.position.rows as PositionRow[], "x402-exact-algorand.json position.rows", { exact: 8 })) {
       const presented = { ...payment, accepted: row.accepted };
       const ref = await exactAvm.reference(presented, row.option);
       if (typeof row.expect === "string") {

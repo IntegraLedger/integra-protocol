@@ -1857,7 +1857,7 @@
     "reference": {
      "position": {
       "number": "67634700",
-      "hash": "MNBVCXZLKJHGFDSAPOIUYTREWQ234567MNBVCXZLKJHGFDSAPOIU"
+      "hash": "65MBF66XPZANRJD54BUE7BA36SC6BGXIYZFOGNIO6HK5UGNDPLBA"
      }
     },
     "query": {
@@ -3862,7 +3862,7 @@
  },
  "V5": {
   "case": "status on algod's recorded blocks, where the reference states a position: the walk",
-  "about": "The walk of algod's blocks, the read's search where the reference states a position (the profile x402-exact-algorand-note.md, rules 14 to 16), on the real blocks of algorand-blocks.json. blocks holds each recorded block's reading: every block of a run held to its header (by the run's commitment rule), and, where a run or an answer gives algod's own transaction ids, the walk's ids equal them. controls holds constructed controls, each labelled so: a one-field edit of the whole answer testnet-70043020, given as edits, each replacing `delete` bytes at byte offset `at` of that answer with the bytes `insert` (hex), the offsets those of the unedited answer; sha256 is the edited answer's; round is the round the walk asks the answer for, and expect what the walk reads there: the refusal, at round 70043020, or, for C3 asked as the round it names, 70043021, algod's transaction ids, the answer taken. counts holds A3: each block of the MainNet run 67746400-67746409 with its entries and the inner transactions, at any depth, the walk reads in it, which the header's txn counter, tc, counts with them: its rise from the round before is their sum. entries holds real entries of the recorded blocks with the members the walk reads of each, as V4 writes a transaction (note in base64; a member absent at its zero value; an inner transaction under its root's id, with no signer and the authority none): multisignature and Falcon (pqsig) payers' asset transfers, a clawback naming asnd that the key its account is rekeyed to signed, and application calls whose inner transactions run two deep, one naming asnd; each expect was read apart from lcp, with algosdk 3.8.0's msgpackRawDecodeAsMap. rows give status's answer: reference is V5's reference with the row's members replaced, where it gives any (one field edited, or two, as the case says), the payment OBNAVMFO... valid from round 70043016 to 70043316, which landed in round 70043020 carrying H, and with position, the position at issue the option states, as issued, which reference takes from the option's extra.legalContextPosition and from which the read starts: a round, and that round's block hash as the next round's recorded block names it in prev, the base32 of 32 bytes with no padding, or, for a round whose next block the store does not hold, a constructed hash, which no read checks yet; a row whose reference gives no position states none; query is the act payment at the one mark, final, with the search position search where given; reader answers head at every call as algod's GET /v2/status last-round; the Indexer's lookup as lookup gives it, in V4's form (note H for the reference's H), or as finding nothing at that round where absent; and block(round), for each round at or below the head, the store's block of that round on the reader's network, the reference's, as the answer { block }, its certificate left out, which the walk does not read, and null, algod's 404, for a round the store does not hold or above the head; blocks replaces the answer of a round, null for algod's 404; and servesPerCall, where given, is how many blocks the reader serves in one call, every later block read of the call rejected. calls is status's answer at each call, the first from the query's search position, each later one from the position the answer before gave, a failed answer stating as through algod's head at that call, and a pending one rangeLeft (read-status rule 13); asked, where given, every round the reader was asked a block for, across the calls, in order. Positions are rounds, as decimal strings. Every expected answer was derived by hand from read-status.md and x402-exact-algorand-note.md; other transaction ids are base32 of SHA-512/256 of a label.",
+  "about": "The walk of algod's blocks, the read's search where the reference states a position (the profile x402-exact-algorand-note.md, rules 14 to 16), on the real blocks of algorand-blocks.json. blocks holds each recorded block's reading: every block of a run held to its header (by the run's commitment rule), and, where a run or an answer gives algod's own transaction ids, the walk's ids equal them. controls holds constructed controls, each labelled so: a one-field edit of the whole answer testnet-70043020, given as edits, each replacing `delete` bytes at byte offset `at` of that answer with the bytes `insert` (hex), the offsets those of the unedited answer; sha256 is the edited answer's; round is the round the walk asks the answer for, and expect what the walk reads there: the refusal, at round 70043020, or, for C3 asked as the round it names, 70043021, algod's transaction ids, the answer taken. counts holds A3: each block of the MainNet run 67746400-67746409 with its entries and the inner transactions, at any depth, the walk reads in it, which the header's txn counter, tc, counts with them: its rise from the round before is their sum. entries holds real entries of the recorded blocks with the members the walk reads of each, as V4 writes a transaction (note in base64; a member absent at its zero value; an inner transaction under its root's id, with no signer and the authority none): multisignature and Falcon (pqsig) payers' asset transfers, a clawback naming asnd that the key its account is rekeyed to signed, and application calls whose inner transactions run two deep, one naming asnd; each expect was read apart from lcp, with algosdk 3.8.0's msgpackRawDecodeAsMap. rows give status's answer: reference is V5's reference with the row's members replaced, where it gives any (one field edited, or two, as the case says), the payment OBNAVMFO... valid from round 70043016 to 70043316, which landed in round 70043020 carrying H, and with position, the position at issue the option states, as issued, which reference takes from the option's extra.legalContextPosition and from which the read starts: a round, and that round's block hash as the next round's recorded block names it in prev, the base32 of 32 bytes with no padding, or, for round 70043317, whose next block the store does not hold, as algod 5.1.1's GET /v2/blocks/{round}/hash at testnet-api.4160.nodely.dev on 2026-12-11 gives it; a row whose reference gives no position states none; query is the act payment at the one mark, final, with the search position search where given; reader answers head at every call as algod's GET /v2/status last-round, or, where it gives heads, each call's in turn; the Indexer's lookup as lookup gives it, in V4's form (note H for the reference's H), or as finding nothing at that round where absent; and block(round), for each round at or below the head, the store's block of that round on the reader's network, the reference's, as the answer { block }, its certificate left out, which the walk does not read, and null, algod's 404, for a round the store does not hold or above the head; blocks replaces the answer of a round, null for algod's 404; and servesPerCall, where given, is how many blocks the reader serves in one call, every later block read of the call rejected. A row whose position's hash is not the one the next round's block names says so: one character of it edited, its spelling kept. calls is status's answer at each call, the first from the query's search position, each later one from the position the answer before gave, a failed answer stating as through the round the walk is read to, its end (the profile's rule 15), and a pending one rangeLeft (read-status rule 13); asked, where given, every round the reader was asked a block for, across the calls, in order. Positions are rounds, as decimal strings. Every expected answer was derived by hand from read-status.md and x402-exact-algorand-note.md; other transaction ids are base32 of SHA-512/256 of a label.",
   "reference": {
    "network": "algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe",
    "txid": "OBNAVMFOXJXBCVJI4HFA5F26PIME3F7M4FZ2QHXNMJ43CRTSBGVA",
@@ -4687,7 +4687,8 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043016",
-       "after": "70043019"
+       "after": "70043019",
+       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
       },
       "rangeLeft": true,
       "foreign": []
@@ -4697,7 +4698,8 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043017",
-       "after": "70043019"
+       "after": "70043019",
+       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
       },
       "rangeLeft": true,
       "foreign": []
@@ -4707,7 +4709,8 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043018",
-       "after": "70043019"
+       "after": "70043019",
+       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
       },
       "rangeLeft": true,
       "foreign": []
@@ -4717,7 +4720,8 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043019",
-       "after": "70043019"
+       "after": "70043019",
+       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
       },
       "rangeLeft": true,
       "foreign": []
@@ -4765,7 +4769,8 @@
       "reason": "instrument-live",
       "search": {
        "walked": "1",
-       "after": "0"
+       "after": "0",
+       "hash": "YJZOZDOPATE6P7GZFHTNHQRANB4RNDUNQ7EQVVPSVJ5K7T5OJXTQ"
       },
       "rangeLeft": false,
       "foreign": []
@@ -4793,7 +4798,8 @@
       "reason": "instrument-live",
       "search": {
        "walked": "70043019",
-       "after": "70043015"
+       "after": "70043015",
+       "hash": "FEDDP7YPIS2J7LJGGZFDYPR5P7252UXKYVRLRVDRWXUJBAY2XEIQ"
       },
       "rangeLeft": false,
       "foreign": []
@@ -4853,7 +4859,7 @@
     ]
    },
    {
-    "case": "C9 across calls: a reader that serves two blocks a call; the position carries the round the id was met in, and, once the walk is read whole, the head it was whole at, so that the next call reads that round's block again before any other, the call that writes it stating range left, since that read is still to make",
+    "case": "C9 across calls: a reader that serves two blocks a call; the position carries the round the id was met in, and, from the call that met it, the walk's end, that call's head; the walk read whole to the end, the call that has no read left for that round's block states range left, and the next call reads it and names the consumer",
     "reference": {
      "h": "0xa0c80f14a0009359cbf8da5f1afde2a81952f675ed28cd570228366daa2ee954",
      "position": {
@@ -4872,7 +4878,8 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043017",
-       "after": "70043019"
+       "after": "70043019",
+       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
       },
       "rangeLeft": true,
       "foreign": []
@@ -4882,7 +4889,8 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043019",
-       "after": "70043019"
+       "after": "70043019",
+       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
       },
       "rangeLeft": true,
       "foreign": []
@@ -4893,6 +4901,8 @@
       "search": {
        "walked": "70043021",
        "after": "70043019",
+       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
+       "end": "70043023",
        "consumer": "70043020"
       },
       "rangeLeft": true,
@@ -4904,8 +4914,9 @@
       "search": {
        "walked": "70043023",
        "after": "70043019",
-       "consumer": "70043020",
-       "wholeAt": "70043023"
+       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
+       "end": "70043023",
+       "consumer": "70043020"
       },
       "rangeLeft": true,
       "foreign": []
@@ -4954,7 +4965,8 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043017",
-       "after": "70043019"
+       "after": "70043019",
+       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
       },
       "rangeLeft": true,
       "foreign": []
@@ -5131,7 +5143,9 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043079",
-       "after": "70043019"
+       "after": "70043019",
+       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
+       "end": "70043316"
       },
       "rangeLeft": true,
       "foreign": []
@@ -5141,7 +5155,9 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043143",
-       "after": "70043019"
+       "after": "70043019",
+       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
+       "end": "70043316"
       },
       "rangeLeft": true,
       "foreign": []
@@ -5151,7 +5167,9 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043207",
-       "after": "70043019"
+       "after": "70043019",
+       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
+       "end": "70043316"
       },
       "rangeLeft": true,
       "foreign": []
@@ -5161,7 +5179,9 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043271",
-       "after": "70043019"
+       "after": "70043019",
+       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
+       "end": "70043316"
       },
       "rangeLeft": true,
       "foreign": []
@@ -5539,7 +5559,8 @@
     "query": {
      "search": {
       "walked": "70043014",
-      "after": "70043019"
+      "after": "70043019",
+      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
      }
     },
     "reader": {
@@ -5566,6 +5587,7 @@
      "search": {
       "walked": "70043019",
       "after": "70043019",
+      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
       "consumer": "70043020"
      }
     },
@@ -5593,6 +5615,7 @@
      "search": {
       "walked": "70043021",
       "after": "70043019",
+      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
       "consumer": "70043015"
      }
     },
@@ -5620,6 +5643,7 @@
      "search": {
       "walked": "70043019",
       "after": "70043019",
+      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
       "through": "70043019"
      }
     },
@@ -5646,7 +5670,8 @@
     "query": {
      "search": {
       "walked": "70043025",
-      "after": "70043030"
+      "after": "70043030",
+      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
      }
     },
     "reader": {
@@ -5662,7 +5687,7 @@
     "asked": []
    },
    {
-    "case": "a search position the walk does not write for the position stated, 70043019: wholeAt not the round the walk is read through; unreadable, unparseable, no block asked",
+    "case": "a search position the walk does not write for the position stated, 70043019: an end below the round the walk is read through; unreadable, unparseable, no block asked",
     "reference": {
      "position": {
       "number": "70043019",
@@ -5673,8 +5698,9 @@
      "search": {
       "walked": "70043023",
       "after": "70043019",
-      "consumer": "70043020",
-      "wholeAt": "70043022"
+      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
+      "end": "70043022",
+      "consumer": "70043020"
      }
     },
     "reader": {
@@ -5690,7 +5716,7 @@
     "asked": []
    },
    {
-    "case": "a search position the walk does not write for the position stated, 70043019: wholeAt with no consumer; unreadable, unparseable, no block asked",
+    "case": "a search position the walk does not write for the position stated, 70043019: an end below the id's last valid round, with no consumer; unreadable, unparseable, no block asked",
     "reference": {
      "position": {
       "number": "70043019",
@@ -5701,7 +5727,35 @@
      "search": {
       "walked": "70043023",
       "after": "70043019",
-      "wholeAt": "70043023"
+      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
+      "end": "70043024"
+     }
+    },
+    "reader": {
+     "head": "70043025"
+    },
+    "calls": [
+     {
+      "state": "unreadable",
+      "reason": "unparseable",
+      "foreign": []
+     }
+    ],
+    "asked": []
+   },
+   {
+    "case": "a search position the walk does not write for the position stated, 70043019: a walk position made under another hash at the same round; unreadable, unparseable, no block asked",
+    "reference": {
+     "position": {
+      "number": "70043019",
+      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
+     }
+    },
+    "query": {
+     "search": {
+      "walked": "70043023",
+      "after": "70043019",
+      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PA"
      }
     },
     "reader": {
@@ -5721,13 +5775,14 @@
     "reference": {
      "position": {
       "number": "70043317",
-      "hash": "MNBVCXZLKJHGFDSAPOIUYTREWQ234567MNBVCXZLKJHGFDSAPOIU"
+      "hash": "ZTGDCE5OVRYUSR2VVHO646LVO4ZIZJAIFCXKSSAPX5JHGQCLWP3A"
      }
     },
     "query": {
      "search": {
       "walked": "70043317",
-      "after": "70043317"
+      "after": "70043317",
+      "hash": "ZTGDCE5OVRYUSR2VVHO646LVO4ZIZJAIFCXKSSAPX5JHGQCLWP3A"
      }
     },
     "reader": {
@@ -5761,6 +5816,573 @@
      }
     ],
     "asked": []
+   },
+   {
+    "case": "the position's hash one character off (one field), the reference's H one byte off as in C9: the block after the position names another hash as its parent's, and the walk read whole finds no act: unreadable, position-mismatch, never failed",
+    "reference": {
+     "h": "0xa0c80f14a0009359cbf8da5f1afde2a81952f675ed28cd570228366daa2ee954",
+     "position": {
+      "number": "70043019",
+      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PA"
+     }
+    },
+    "query": {},
+    "reader": {
+     "head": "70043023"
+    },
+    "calls": [
+     {
+      "state": "unreadable",
+      "reason": "position-mismatch",
+      "foreign": []
+     }
+    ],
+    "asked": [
+     "70043016",
+     "70043017",
+     "70043018",
+     "70043019",
+     "70043020",
+     "70043021",
+     "70043022",
+     "70043023"
+    ]
+   },
+   {
+    "case": "the position's hash one character off (one field): the act found in the block that shows it stands: settled, presented yes",
+    "reference": {
+     "position": {
+      "number": "70043019",
+      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PA"
+     }
+    },
+    "query": {},
+    "reader": {
+     "head": "70043023"
+    },
+    "calls": [
+     {
+      "state": "settled",
+      "transaction": "OBNAVMFOXJXBCVJI4HFA5F26PIME3F7M4FZ2QHXNMJ43CRTSBGVA",
+      "position": "70043020",
+      "finality": "final",
+      "moved": [
+       {
+        "asset": "10458941",
+        "amount": "900",
+        "to": "KCEN4AXIVK33HKP5OWJRBJG5DFUUOFART2UZ4LVGT3DMLAINA7ZN6PMFAE",
+        "transaction": "OBNAVMFOXJXBCVJI4HFA5F26PIME3F7M4FZ2QHXNMJ43CRTSBGVA",
+        "place": "arcv"
+       }
+      ],
+      "signer": "HKUZPA57XTJUS3U4AROXAQ3N6UFCMO7HAJEKZNB5FTI3VTWH3AZFBSFIUM",
+      "authority": "sig",
+      "presented": "yes",
+      "foreign": []
+     }
+    ],
+    "asked": [
+     "70043016",
+     "70043017",
+     "70043018",
+     "70043019",
+     "70043020"
+    ]
+   },
+   {
+    "case": "the position at algod's head, 70043019, before the payment landed: no block after it holds it to the ledger yet, so the walk read whole proves no absence: pending, absence-unproven, never instrument-live",
+    "reference": {
+     "position": {
+      "number": "70043019",
+      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
+     }
+    },
+    "query": {},
+    "reader": {
+     "head": "70043019"
+    },
+    "calls": [
+     {
+      "state": "pending",
+      "reason": "absence-unproven",
+      "search": {
+       "walked": "70043019",
+       "after": "70043019",
+       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
+      },
+      "rangeLeft": false,
+      "foreign": []
+     }
+    ],
+    "asked": [
+     "70043016",
+     "70043017",
+     "70043018",
+     "70043019"
+    ]
+   },
+   {
+    "case": "the end, by the id met: a reader that serves four blocks a call, algod's head moving on at each call (real status answers, one field edited); the second call meets the id, in round 70043020, carrying another H, and its head, 70043025, is the walk's end, which the third reads to, whatever the head is then, and names the consumer: failed, through the end",
+    "reference": {
+     "h": "0xa0c80f14a0009359cbf8da5f1afde2a81952f675ed28cd570228366daa2ee954",
+     "position": {
+      "number": "70043019",
+      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
+     }
+    },
+    "query": {},
+    "reader": {
+     "head": "70043023",
+     "heads": [
+      "70043023",
+      "70043025",
+      "70043060"
+     ],
+     "servesPerCall": 4
+    },
+    "calls": [
+     {
+      "state": "pending",
+      "reason": "search-incomplete",
+      "search": {
+       "walked": "70043019",
+       "after": "70043019",
+       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
+      },
+      "rangeLeft": true,
+      "foreign": []
+     },
+     {
+      "state": "pending",
+      "reason": "search-incomplete",
+      "search": {
+       "walked": "70043023",
+       "after": "70043019",
+       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
+       "end": "70043025",
+       "consumer": "70043020"
+      },
+      "rangeLeft": true,
+      "foreign": []
+     },
+     {
+      "state": "failed",
+      "reason": "instrument-consumed",
+      "transaction": "OBNAVMFOXJXBCVJI4HFA5F26PIME3F7M4FZ2QHXNMJ43CRTSBGVA",
+      "position": "70043020",
+      "finality": "final",
+      "moved": [
+       {
+        "asset": "10458941",
+        "amount": "900",
+        "to": "KCEN4AXIVK33HKP5OWJRBJG5DFUUOFART2UZ4LVGT3DMLAINA7ZN6PMFAE",
+        "transaction": "OBNAVMFOXJXBCVJI4HFA5F26PIME3F7M4FZ2QHXNMJ43CRTSBGVA",
+        "place": "arcv"
+       }
+      ],
+      "signer": "HKUZPA57XTJUS3U4AROXAQ3N6UFCMO7HAJEKZNB5FTI3VTWH3AZFBSFIUM",
+      "authority": "sig",
+      "through": "70043025",
+      "foreign": []
+     }
+    ],
+    "asked": [
+     "70043016",
+     "70043017",
+     "70043018",
+     "70043019",
+     "70043020",
+     "70043020",
+     "70043021",
+     "70043022",
+     "70043023",
+     "70043024",
+     "70043024",
+     "70043025",
+     "70043020"
+    ]
+   },
+   {
+    "case": "the end, by the lapse: instrument-unused's reference, algod's head at lastValid, 70043316, at the first call and moving on after it (real status answers, one field edited): the end is the first call's head, and no block past it is asked: failed, instrument-unused, through it",
+    "reference": {
+     "txid": "2R7O3GOHLQIZWYPW4PAOGVV2R3K32DBIGU2CNLDBD6VGAMJWGM6Q",
+     "h": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+     "position": {
+      "number": "70043019",
+      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
+     }
+    },
+    "query": {},
+    "reader": {
+     "head": "70043316",
+     "heads": [
+      "70043316",
+      "70043380",
+      "70043444",
+      "70043508",
+      "70043572"
+     ]
+    },
+    "calls": [
+     {
+      "state": "pending",
+      "reason": "search-incomplete",
+      "search": {
+       "walked": "70043079",
+       "after": "70043019",
+       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
+       "end": "70043316"
+      },
+      "rangeLeft": true,
+      "foreign": []
+     },
+     {
+      "state": "pending",
+      "reason": "search-incomplete",
+      "search": {
+       "walked": "70043143",
+       "after": "70043019",
+       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
+       "end": "70043316"
+      },
+      "rangeLeft": true,
+      "foreign": []
+     },
+     {
+      "state": "pending",
+      "reason": "search-incomplete",
+      "search": {
+       "walked": "70043207",
+       "after": "70043019",
+       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
+       "end": "70043316"
+      },
+      "rangeLeft": true,
+      "foreign": []
+     },
+     {
+      "state": "pending",
+      "reason": "search-incomplete",
+      "search": {
+       "walked": "70043271",
+       "after": "70043019",
+       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
+       "end": "70043316"
+      },
+      "rangeLeft": true,
+      "foreign": []
+     },
+     {
+      "state": "failed",
+      "reason": "instrument-unused",
+      "finality": "final",
+      "through": "70043316",
+      "foreign": []
+     }
+    ],
+    "asked": [
+     "70043016",
+     "70043017",
+     "70043018",
+     "70043019",
+     "70043020",
+     "70043021",
+     "70043022",
+     "70043023",
+     "70043024",
+     "70043025",
+     "70043026",
+     "70043027",
+     "70043028",
+     "70043029",
+     "70043030",
+     "70043031",
+     "70043032",
+     "70043033",
+     "70043034",
+     "70043035",
+     "70043036",
+     "70043037",
+     "70043038",
+     "70043039",
+     "70043040",
+     "70043041",
+     "70043042",
+     "70043043",
+     "70043044",
+     "70043045",
+     "70043046",
+     "70043047",
+     "70043048",
+     "70043049",
+     "70043050",
+     "70043051",
+     "70043052",
+     "70043053",
+     "70043054",
+     "70043055",
+     "70043056",
+     "70043057",
+     "70043058",
+     "70043059",
+     "70043060",
+     "70043061",
+     "70043062",
+     "70043063",
+     "70043064",
+     "70043065",
+     "70043066",
+     "70043067",
+     "70043068",
+     "70043069",
+     "70043070",
+     "70043071",
+     "70043072",
+     "70043073",
+     "70043074",
+     "70043075",
+     "70043076",
+     "70043077",
+     "70043078",
+     "70043079",
+     "70043080",
+     "70043081",
+     "70043082",
+     "70043083",
+     "70043084",
+     "70043085",
+     "70043086",
+     "70043087",
+     "70043088",
+     "70043089",
+     "70043090",
+     "70043091",
+     "70043092",
+     "70043093",
+     "70043094",
+     "70043095",
+     "70043096",
+     "70043097",
+     "70043098",
+     "70043099",
+     "70043100",
+     "70043101",
+     "70043102",
+     "70043103",
+     "70043104",
+     "70043105",
+     "70043106",
+     "70043107",
+     "70043108",
+     "70043109",
+     "70043110",
+     "70043111",
+     "70043112",
+     "70043113",
+     "70043114",
+     "70043115",
+     "70043116",
+     "70043117",
+     "70043118",
+     "70043119",
+     "70043120",
+     "70043121",
+     "70043122",
+     "70043123",
+     "70043124",
+     "70043125",
+     "70043126",
+     "70043127",
+     "70043128",
+     "70043129",
+     "70043130",
+     "70043131",
+     "70043132",
+     "70043133",
+     "70043134",
+     "70043135",
+     "70043136",
+     "70043137",
+     "70043138",
+     "70043139",
+     "70043140",
+     "70043141",
+     "70043142",
+     "70043143",
+     "70043144",
+     "70043145",
+     "70043146",
+     "70043147",
+     "70043148",
+     "70043149",
+     "70043150",
+     "70043151",
+     "70043152",
+     "70043153",
+     "70043154",
+     "70043155",
+     "70043156",
+     "70043157",
+     "70043158",
+     "70043159",
+     "70043160",
+     "70043161",
+     "70043162",
+     "70043163",
+     "70043164",
+     "70043165",
+     "70043166",
+     "70043167",
+     "70043168",
+     "70043169",
+     "70043170",
+     "70043171",
+     "70043172",
+     "70043173",
+     "70043174",
+     "70043175",
+     "70043176",
+     "70043177",
+     "70043178",
+     "70043179",
+     "70043180",
+     "70043181",
+     "70043182",
+     "70043183",
+     "70043184",
+     "70043185",
+     "70043186",
+     "70043187",
+     "70043188",
+     "70043189",
+     "70043190",
+     "70043191",
+     "70043192",
+     "70043193",
+     "70043194",
+     "70043195",
+     "70043196",
+     "70043197",
+     "70043198",
+     "70043199",
+     "70043200",
+     "70043201",
+     "70043202",
+     "70043203",
+     "70043204",
+     "70043205",
+     "70043206",
+     "70043207",
+     "70043208",
+     "70043209",
+     "70043210",
+     "70043211",
+     "70043212",
+     "70043213",
+     "70043214",
+     "70043215",
+     "70043216",
+     "70043217",
+     "70043218",
+     "70043219",
+     "70043220",
+     "70043221",
+     "70043222",
+     "70043223",
+     "70043224",
+     "70043225",
+     "70043226",
+     "70043227",
+     "70043228",
+     "70043229",
+     "70043230",
+     "70043231",
+     "70043232",
+     "70043233",
+     "70043234",
+     "70043235",
+     "70043236",
+     "70043237",
+     "70043238",
+     "70043239",
+     "70043240",
+     "70043241",
+     "70043242",
+     "70043243",
+     "70043244",
+     "70043245",
+     "70043246",
+     "70043247",
+     "70043248",
+     "70043249",
+     "70043250",
+     "70043251",
+     "70043252",
+     "70043253",
+     "70043254",
+     "70043255",
+     "70043256",
+     "70043257",
+     "70043258",
+     "70043259",
+     "70043260",
+     "70043261",
+     "70043262",
+     "70043263",
+     "70043264",
+     "70043265",
+     "70043266",
+     "70043267",
+     "70043268",
+     "70043269",
+     "70043270",
+     "70043271",
+     "70043272",
+     "70043273",
+     "70043274",
+     "70043275",
+     "70043276",
+     "70043277",
+     "70043278",
+     "70043279",
+     "70043280",
+     "70043281",
+     "70043282",
+     "70043283",
+     "70043284",
+     "70043285",
+     "70043286",
+     "70043287",
+     "70043288",
+     "70043289",
+     "70043290",
+     "70043291",
+     "70043292",
+     "70043293",
+     "70043294",
+     "70043295",
+     "70043296",
+     "70043297",
+     "70043298",
+     "70043299",
+     "70043300",
+     "70043301",
+     "70043302",
+     "70043303",
+     "70043304",
+     "70043305",
+     "70043306",
+     "70043307",
+     "70043308",
+     "70043309",
+     "70043310",
+     "70043311",
+     "70043312",
+     "70043313",
+     "70043314",
+     "70043315",
+     "70043316"
+    ]
    }
   ]
  },
@@ -6141,7 +6763,7 @@
   ]
  },
  "position": {
-  "about": "The position at issue (read-status rule 4): the option states it, as issued, in extra.legalContextPosition, an object of exactly number, the round as a decimal string, and hash, that round's block hash, the base32 of its 32 bytes with no padding; reference reads it from the option it is given, the seller's, and never from the payment's accepted, and gives it as position, the round a bigint. Each row presents V2's payment (V3) with its accepted replaced by the row's accepted, and gives reference the row's option: expect is the reference, V3.expectReference with position (rounds as decimal strings), or the refusal's code. The payment's accepted must be the option, compared as RFC 8785 JSON, so a position the buyer changed, added or left out is x402/accepted-not-option; a malformed position, in the option and the payment's accepted alike, is x402/issue-position-malformed, which bound gives as well. The round and hashes are constructed: no row reads a block.",
+  "about": "The position at issue (read-status rule 4): the option states it, as issued, in extra.legalContextPosition, an object of exactly number, the round as a decimal string, and hash, that round's block hash, the base32 of its 32 bytes with no padding, as algod 5.1.1's GET /v2/blocks/{round}/hash at testnet-api.4160.nodely.dev on 2026-12-11 gives TestNet round 67634735's; reference reads it from the option it is given, the seller's, and never from the payment's accepted, and gives it as position, the round a bigint. Each row presents V2's payment (V3) with its accepted replaced by the row's accepted, and gives reference the row's option: expect is the reference, V3.expectReference with position (rounds as decimal strings), or the refusal's code. The payment's accepted must be the option, compared as RFC 8785 JSON, so a position the buyer changed, added or left out is x402/accepted-not-option; a malformed position, in the option and the payment's accepted alike, is x402/issue-position-malformed, which bound gives as well. The round and hashes are constructed: no row reads a block.",
   "rows": [
    {
     "case": "the option states a position at issue in extra.legalContextPosition, and the payment's accepted is that option: reference gives it as position, the round and its block hash as the option states them",
@@ -6156,7 +6778,7 @@
       "feePayer": "G7QWRIJODICBDG6JAVXNKHNTCKTBJZBXTSCGQLSMXSCIKEJ5SNFPEJSFQQ",
       "legalContextPosition": {
        "number": "67634735",
-       "hash": "MNBVCXZLKJHGFDSAPOIUYTREWQ234567MNBVCXZLKJHGFDSAPOIU"
+       "hash": "5X6T4HFNRCTB7MNWD6DVCARD7KKCUJCOKJCFLA5QFU5WDHZAOBEQ"
       }
      }
     },
@@ -6171,7 +6793,7 @@
       "feePayer": "G7QWRIJODICBDG6JAVXNKHNTCKTBJZBXTSCGQLSMXSCIKEJ5SNFPEJSFQQ",
       "legalContextPosition": {
        "number": "67634735",
-       "hash": "MNBVCXZLKJHGFDSAPOIUYTREWQ234567MNBVCXZLKJHGFDSAPOIU"
+       "hash": "5X6T4HFNRCTB7MNWD6DVCARD7KKCUJCOKJCFLA5QFU5WDHZAOBEQ"
       }
      }
     },
@@ -6186,7 +6808,7 @@
      "signer": "RKEOHXLUBHYZL7KS3MWTZOS5OLFGOCN7DWKBEG7TOSEADNAPN5OOTUNSLE",
      "position": {
       "number": "67634735",
-      "hash": "MNBVCXZLKJHGFDSAPOIUYTREWQ234567MNBVCXZLKJHGFDSAPOIU"
+      "hash": "5X6T4HFNRCTB7MNWD6DVCARD7KKCUJCOKJCFLA5QFU5WDHZAOBEQ"
      }
     }
    },
@@ -6203,7 +6825,7 @@
       "feePayer": "G7QWRIJODICBDG6JAVXNKHNTCKTBJZBXTSCGQLSMXSCIKEJ5SNFPEJSFQQ",
       "legalContextPosition": {
        "number": "67634735",
-       "hash": "MNBVCXZLKJHGFDSAPOIUYTREWQ234567MNBVCXZLKJHGFDSAPOIU"
+       "hash": "5X6T4HFNRCTB7MNWD6DVCARD7KKCUJCOKJCFLA5QFU5WDHZAOBEQ"
       }
      }
     },
@@ -6218,7 +6840,7 @@
       "feePayer": "G7QWRIJODICBDG6JAVXNKHNTCKTBJZBXTSCGQLSMXSCIKEJ5SNFPEJSFQQ",
       "legalContextPosition": {
        "number": "67634734",
-       "hash": "MNBVCXZLKJHGFDSAPOIUYTREWQ234567MNBVCXZLKJHGFDSAPOIU"
+       "hash": "5X6T4HFNRCTB7MNWD6DVCARD7KKCUJCOKJCFLA5QFU5WDHZAOBEQ"
       }
      }
     },
@@ -6237,7 +6859,7 @@
       "feePayer": "G7QWRIJODICBDG6JAVXNKHNTCKTBJZBXTSCGQLSMXSCIKEJ5SNFPEJSFQQ",
       "legalContextPosition": {
        "number": "67634735",
-       "hash": "MNBVCXZLKJHGFDSAPOIUYTREWQ234567MNBVCXZLKJHGFDSAPOIU"
+       "hash": "5X6T4HFNRCTB7MNWD6DVCARD7KKCUJCOKJCFLA5QFU5WDHZAOBEQ"
       }
      }
     },
@@ -6252,7 +6874,7 @@
       "feePayer": "G7QWRIJODICBDG6JAVXNKHNTCKTBJZBXTSCGQLSMXSCIKEJ5SNFPEJSFQQ",
       "legalContextPosition": {
        "number": "67634735",
-       "hash": "QWERTYUIOPASDFGHJKLZXCVBNM765432QWERTYUIOPASDFGHJKLZ"
+       "hash": "5X6T4HFNRCTB7MNWD6DVCARD7KKCUJCOKJCFLA5QFU5WDHZAOBEA"
       }
      }
     },
@@ -6282,7 +6904,7 @@
       "feePayer": "G7QWRIJODICBDG6JAVXNKHNTCKTBJZBXTSCGQLSMXSCIKEJ5SNFPEJSFQQ",
       "legalContextPosition": {
        "number": "67634735",
-       "hash": "MNBVCXZLKJHGFDSAPOIUYTREWQ234567MNBVCXZLKJHGFDSAPOIU"
+       "hash": "5X6T4HFNRCTB7MNWD6DVCARD7KKCUJCOKJCFLA5QFU5WDHZAOBEQ"
       }
      }
     },
@@ -6301,7 +6923,7 @@
       "feePayer": "G7QWRIJODICBDG6JAVXNKHNTCKTBJZBXTSCGQLSMXSCIKEJ5SNFPEJSFQQ",
       "legalContextPosition": {
        "number": "67634735",
-       "hash": "MNBVCXZLKJHGFDSAPOIUYTREWQ234567MNBVCXZLKJHGFDSAPOIU"
+       "hash": "5X6T4HFNRCTB7MNWD6DVCARD7KKCUJCOKJCFLA5QFU5WDHZAOBEQ"
       }
      }
     },
@@ -6331,7 +6953,7 @@
       "feePayer": "G7QWRIJODICBDG6JAVXNKHNTCKTBJZBXTSCGQLSMXSCIKEJ5SNFPEJSFQQ",
       "legalContextPosition": {
        "number": "67634735",
-       "hash": "blk-MNBVCXZLKJHGFDSAPOIUYTREWQ234567MNBVCXZLKJHGFDSAPOIU"
+       "hash": "blk-5X6T4HFNRCTB7MNWD6DVCARD7KKCUJCOKJCFLA5QFU5WDHZAOBEQ"
       }
      }
     },
@@ -6346,7 +6968,41 @@
       "feePayer": "G7QWRIJODICBDG6JAVXNKHNTCKTBJZBXTSCGQLSMXSCIKEJ5SNFPEJSFQQ",
       "legalContextPosition": {
        "number": "67634735",
-       "hash": "blk-MNBVCXZLKJHGFDSAPOIUYTREWQ234567MNBVCXZLKJHGFDSAPOIU"
+       "hash": "blk-5X6T4HFNRCTB7MNWD6DVCARD7KKCUJCOKJCFLA5QFU5WDHZAOBEQ"
+      }
+     }
+    },
+    "expect": "x402/issue-position-malformed"
+   },
+   {
+    "case": "the option states a position whose hash has 52 base32 characters, the last holding bits past the 32 bytes: x402/issue-position-malformed",
+    "option": {
+     "scheme": "exact",
+     "network": "algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe",
+     "amount": "10000",
+     "asset": "10458941",
+     "payTo": "5VESRRRI2HBMN2XJAM4JAWMVMEUVSJZ2LRR7SNRWYFDBJLEHG7I2572N4M",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "feePayer": "G7QWRIJODICBDG6JAVXNKHNTCKTBJZBXTSCGQLSMXSCIKEJ5SNFPEJSFQQ",
+      "legalContextPosition": {
+       "number": "67634735",
+       "hash": "5X6T4HFNRCTB7MNWD6DVCARD7KKCUJCOKJCFLA5QFU5WDHZAOBER"
+      }
+     }
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe",
+     "amount": "10000",
+     "asset": "10458941",
+     "payTo": "5VESRRRI2HBMN2XJAM4JAWMVMEUVSJZ2LRR7SNRWYFDBJLEHG7I2572N4M",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "feePayer": "G7QWRIJODICBDG6JAVXNKHNTCKTBJZBXTSCGQLSMXSCIKEJ5SNFPEJSFQQ",
+      "legalContextPosition": {
+       "number": "67634735",
+       "hash": "5X6T4HFNRCTB7MNWD6DVCARD7KKCUJCOKJCFLA5QFU5WDHZAOBER"
       }
      }
     },
@@ -6365,7 +7021,7 @@
       "feePayer": "G7QWRIJODICBDG6JAVXNKHNTCKTBJZBXTSCGQLSMXSCIKEJ5SNFPEJSFQQ",
       "legalContextPosition": {
        "number": 67634735,
-       "hash": "MNBVCXZLKJHGFDSAPOIUYTREWQ234567MNBVCXZLKJHGFDSAPOIU"
+       "hash": "5X6T4HFNRCTB7MNWD6DVCARD7KKCUJCOKJCFLA5QFU5WDHZAOBEQ"
       }
      }
     },
@@ -6380,7 +7036,7 @@
       "feePayer": "G7QWRIJODICBDG6JAVXNKHNTCKTBJZBXTSCGQLSMXSCIKEJ5SNFPEJSFQQ",
       "legalContextPosition": {
        "number": 67634735,
-       "hash": "MNBVCXZLKJHGFDSAPOIUYTREWQ234567MNBVCXZLKJHGFDSAPOIU"
+       "hash": "5X6T4HFNRCTB7MNWD6DVCARD7KKCUJCOKJCFLA5QFU5WDHZAOBEQ"
       }
      }
     },
