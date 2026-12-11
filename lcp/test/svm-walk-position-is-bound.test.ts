@@ -136,6 +136,9 @@ describe("the walk's position is bound to the read it was made for", () => {
     const whole = last(await walked(hRef, node(531_155_940n)));
     const later = await svmStatus(hRef, node(531_155_986n), { ...query, search: positionOf(whole) });
     keep(hRef, node(531_155_986n), query, [whole, later]);
+    // The end fixed, the window read at 531,155,986, while the confirmed head, 531,155,987, is not yet final.
+    const lagging: SvmReader = { ...node(531_155_986n), slot: async (c) => (c === "finalized" ? 531_155_986n : 531_155_987n) };
+    keep(hRef, lagging, query, [last(await walked(hRef, lagging))]);
 
     const edited = new Set<string>();
     for (const { ref, reader, query: q, position } of positions) {
@@ -155,6 +158,7 @@ describe("the walk's position is bound to the read it was made for", () => {
       "top.blockhash",
       "base.slot",
       "base.above",
+      "end",
       "walk.until",
       "walk.from.slot",
       "walk.from.blockhash",
@@ -179,6 +183,8 @@ describe("the walk's position is bound to the read it was made for", () => {
     // Its parent above the position, and the block itself at the position.
     expect(await svmStatus(ref, node(531_155_940n), { ...query, search: anchorAt(531_155_836n, 531_155_835n) })).toEqual(UNPARSEABLE);
     expect(await svmStatus(ref, node(531_155_940n), { ...query, search: anchorAt(POSITION, 531_155_833n) })).toEqual(UNPARSEABLE);
+    // Its parent below the position, which the anchor must name as its parent, since the walk holds the position to it.
+    expect(await svmStatus(ref, node(531_155_940n), { ...query, search: anchorAt(531_155_835n, 531_155_833n) })).toEqual(UNPARSEABLE);
     const lowTop = resealed({ ...whole, anchor: { ...whole.anchor!, slot: "531155941" } });
     expect(await svmStatus(ref, node(531_155_940n), { ...query, search: lowTop })).toEqual(UNPARSEABLE);
   });

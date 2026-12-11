@@ -1,4 +1,4 @@
-// A Solana payment bound by a recent blockhash, read with no position given through a node whose listing of the buyer's
+// A Solana payment bound by a recent blockhash, read with no position at issue through a node whose listing of the buyer's
 // signatures leaves the payment out, is never answered `instrument-live`. With no position the read makes no walk of the
 // chain's blocks, which needs a block to start above: it counts the message unconsumed only because its listing found no
 // transaction that consumed it, and that listing, which a node can answer short and say nothing of, proves no absence
@@ -26,7 +26,7 @@ function omitting(payment: string, asked: string[]): SvmReader {
   };
 }
 
-describe("a blockhash message the listing left out, read with no position given", () => {
+describe("a blockhash message the listing left out, read with no position at issue", () => {
   it.each(SPONSORED.map((r) => [r.transaction.slice(0, 8), r] as const))(
     "payment %s: pending, absence-unproven, never instrument-live",
     async (_short, r) => {

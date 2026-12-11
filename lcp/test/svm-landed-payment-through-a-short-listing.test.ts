@@ -7,8 +7,9 @@
 // 531,155,986 with the position 531,155,834, below the block whose blockhash the payment names, and the blocks between
 // are those fixtures/svm-walk-devnet.json recorded. A listing read whole through such a node proves no absence
 // (read-status rule 25), and the walk of the chain's blocks, which the read makes where the listing found nothing that
-// decides, meets the payment in its block: `settled`. A listing that names the payment and whose lookup finds nothing,
-// or that lists nothing, is not read whole, and the read makes no walk.
+// decides, meets the payment in its block: `settled`. So it does where the listing is empty, as it is for an account
+// the node lists nothing of, which ends the listing as any page shorter than the 1,000 asked does. A listing that names
+// the payment and whose lookup finds nothing is not read whole, and the read makes no walk.
 import { describe, expect, it } from "vitest";
 import { svmStatus } from "../src/svm.js";
 import type { SvmReader, SvmStatus } from "../src/internal/svm-read.js";
@@ -56,13 +57,13 @@ function lagging(how: How, payment: string, served: How[]): SvmReader {
 
 /**
  * The answer the rules give. A listing that omits the payment, or renders no memo for it, is read whole and finds no
- * act, and the walk meets the payment in block 531,155,852: `settled`. A candidate the listing names and neither lookup
+ * act, and the walk meets the payment in block 531,155,852: `settled`; so does a listing with nothing on it, which the
+ * read held at for ever, with no walk. A candidate the listing names and neither lookup
  * finds ends the search there (read-status rule 19): `pending`, `search-incomplete`, where a signature the listing named
  * precedes it, and `unreadable`, `history-gap`, where it is the first the listing names, the next call making the same
- * reads. A listing with nothing on it shows no end: `pending`, `search-incomplete`.
+ * reads.
  */
 function expected(how: How, payment: string): Pick<SvmStatus, "state"> & { reason: string } {
-  if (how === "listing is empty") return { state: "pending", reason: "search-incomplete" };
   if (how === "getTransaction answers not found") {
     return listing(F.buyer)[0]!.signature === payment ? { state: "unreadable", reason: "history-gap" } : { state: "pending", reason: "search-incomplete" };
   }

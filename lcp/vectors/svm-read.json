@@ -1,5 +1,5 @@
 {
- "about": "Vectors for the Solana read (lcp/src/internal/svm-read.ts) as the profile read-status and the Solana profiles' read (profiles/x402-exact-solana.md, 6) state it: the search for H by the buyer's own account, its handle and bounds, its pages asked at or past the slots the single-use value was read at, each page after a range's first listing again the last signature the page before it listed, the listing ending only at a signature at or below the position at issue, the walk of the chain's blocks and the blockhash's window of 151 blocks, the one mark, the party facts from the landed data, presented, a failed result, a durable nonce, the history, and coverage none. Every row's ledger is constructed, not recorded: test/svm-read.test.ts encodes each transaction as a legacy wire (Solana's documented message layout) and answers each call as the JSON-RPC method documents it (solana.com/docs/rpc: getSignaturesForAddress, newest first, before and until exclusive, its memo field the transaction's memos rendered [length] text; getTransaction with meta.err, meta.postTokenBalances and meta.innerInstructions; getBlock at finalized with parentSlot, previousBlockhash and blockhash; getFirstAvailableBlock; getAccountInfo of a nonce account, @solana/rpc-api 8.4.0). Keys are named by role: the fee payer, the buyer (payer), the option's payee, another account, the mint and the token accounts, each a 32-byte key of one repeated byte. A ref holds the message (its digest, its id and its blockhash), the message unsigned in its fee payer's slot (unsigned: its digest and its blockhash, no id, as a buyer presents an x402 Solana payment its settler signs as fee payer), a transaction alone, or a durable nonce, and, where the row gives one, position, the position at issue the option states, as its reference carries it (read-status rule 4): the slot, number, as a decimal string, and that slot's blockhash, hash, the block of the row's chain at that slot, the presented blockhash where the slot is the chain's base; a ref with no position is a read with no position at issue (read-status rule 18), and no row gives a position in its query; txs list each transaction with its signer, where its transfer goes, the commitment the node holds it at and its slot; reader holds the node's first available block, its finalized and confirmed slots, and in chain the chain of finalized blocks the walk reads: one block at each slot from its from to the finalized slot but those skipped, each naming the one below it as its parent, its blockhash SHA-256 of the slot's decimal digits in base58 but at base, the block whose blockhash is the presented message's, each transaction the node holds at finalized in the block at its slot, and no block where a row gives no chain; filler, that many signatures of the buyer's with no memo, newer than every transaction; and an endpoint's faults: failFrom, the page of getSignaturesForAddress, counted from 1, from which the node fails it, and lookupFailFrom, the getTransaction call from which it fails it, as a rate limit does; emptyFrom, the page from which a page asked with before lists nothing, as a node that does not hold that signature answers below Agave 4.0.0 (ledger/src/blockstore.rs, get_confirmed_signatures_for_address2); behind, the confirmed slot of a node of a load-balanced pool that answers each page asked with a minContextSlot at or below it, listing no signature above it, a node that has reached a higher one answering the rest; and floor, the first slot the node that lists the signatures holds, with no long-term storage, below which it lists none; a row whose search reads whole gives its ref a position and lists a transaction of the buyer's below it (o0, with no memo); asks, the calls the read must or must never make; rules, the read-status rules and the part of the Solana read the row holds. A position that carries the walk is bound to the read (profiles/x402-exact-solana.md, 6): it carries for, the digest of the reference's search keys, the position at issue among them, written ref where it is the reference's, anchor, the first block above the position, and check, the digest of its other members but undecoded, written sealed where it is the position's own; the test puts each in for a position a row gives. Each expect is status's answer in those names, slots as decimal strings, after the read is called again with the position each answer gives while the walk's pass is in progress. The listing read whole proves no absence (read-status rule 25): a node that has reached the minContextSlot a page is asked with can still list less than the ledger holds, and says nothing of it (profiles/x402-exact-solana.md, 6). Where the reference states a position and what the listing found leaves absence to state, the read walks the chain's finalized blocks from the first above the position, each linked to its child by the parent's slot and blockhash the child names, and that walk read whole proves absence; a lookup of the reference's transaction that finds nothing reads no value.",
+ "about": "Vectors for the Solana read (lcp/src/internal/svm-read.ts) as the profile read-status and the Solana profiles' read (profiles/x402-exact-solana.md, 6) state it: the search for H by the buyer's own account, its handle and bounds, its pages asked at or past the slots the single-use value was read at, each page after a range's first listing again the last signature the page before it listed, the listing ending at a signature below the position at issue or at a page shorter than the 1,000 asked, the walk of the chain's blocks, the position held to the chain by its hash, the search's fixed end and the blockhash's window of 151 blocks, the one mark, the party facts from the landed data, presented, a failed result, a durable nonce, the history, and coverage none. Every row's ledger is constructed, not recorded: test/svm-read.test.ts encodes each transaction as a legacy wire (Solana's documented message layout) and answers each call as the JSON-RPC method documents it (solana.com/docs/rpc: getSignaturesForAddress, newest first, before and until exclusive, its memo field the transaction's memos rendered [length] text; getTransaction with meta.err, meta.postTokenBalances and meta.innerInstructions; getBlock at finalized with parentSlot, previousBlockhash and blockhash; getFirstAvailableBlock; getAccountInfo of a nonce account, @solana/rpc-api 8.4.0). Keys are named by role: the fee payer, the buyer (payer), the option's payee, another account, the mint and the token accounts, each a 32-byte key of one repeated byte. A ref holds the message (its digest, its id and its blockhash), the message unsigned in its fee payer's slot (unsigned: its digest and its blockhash, no id, as a buyer presents an x402 Solana payment its settler signs as fee payer), a transaction alone, or a durable nonce, and, where the row gives one, position, the position at issue the option states, as its reference carries it (read-status rule 4): the slot, number, as a decimal string, and that slot's blockhash, hash, the block of the row's chain at that slot, the presented blockhash where the slot is the chain's base, but in the rows about a position the chain does not bear out; a ref with no position is a read with no position at issue (read-status rule 18), and no row gives a position in its query; txs list each transaction with its signer, where its transfer goes, the commitment the node holds it at and its slot; reader holds the node's first available block, its finalized and confirmed slots, and in chain the chain of finalized blocks the walk reads: one block at each slot from its from to the finalized slot but those skipped, each naming the one below it as its parent, its blockhash SHA-256 of the slot's decimal digits in base58 but at base, the block whose blockhash is the presented message's, each transaction the node holds at finalized in the block at its slot, and no block where a row gives no chain; filler, that many signatures of the buyer's with no memo, newer than every transaction; and an endpoint's faults: failFrom, the page of getSignaturesForAddress, counted from 1, from which the node fails it, and lookupFailFrom, the getTransaction call from which it fails it, as a rate limit does; emptyFrom, the page from which a page asked with before lists nothing, as a node that does not hold that signature answers below Agave 4.0.0 (ledger/src/blockstore.rs, get_confirmed_signatures_for_address2); behind, the confirmed slot of a node of a load-balanced pool that answers each page asked with a minContextSlot at or below it, listing no signature above it, a node that has reached a higher one answering the rest; and floor, the first slot the node that lists the signatures holds, with no long-term storage, below which it lists none; o0, in a row's txs, is a transaction of the buyer's with no memo below the position; asks, the calls the read must or must never make; rules, the read-status rules and the part of the Solana read the row holds. A position that carries the walk is bound to the read (profiles/x402-exact-solana.md, 6): it carries for, the digest of the reference's search keys, the position at issue among them, written ref where it is the reference's, anchor, the first block above the position, end, the search's fixed end once the call that first shows that the message presented can no longer land fixes it at its own latest head, and check, the digest of its other members but undecoded, written sealed where it is the position's own; the test puts each in for a position a row gives. Each expect is status's answer in those names, slots as decimal strings, after the read is called again with the position each answer gives while the walk's pass is in progress. The listing read whole proves no absence (read-status rule 25): a node that has reached the minContextSlot a page is asked with can still list less than the ledger holds, and says nothing of it (profiles/x402-exact-solana.md, 6). Where the reference states a position and no durable nonce, and what the listing found leaves absence to state, the read walks the chain's finalized blocks from the first above the position, which must name the position's slot and blockhash as its parent's, each linked to its child by the parent's slot and blockhash the child names, and that walk read whole proves absence, to the fixed end a failed answer states as through; a lookup of the reference's transaction that finds nothing reads no value.",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1"
@@ -596,7 +596,7 @@
    }
   },
   {
-   "case": "the payer's own failed transaction that consumed the value, at the position given, the walk of the blocks above the position read whole proving absence: before-position, naming it with nothing moved, a failed result moving nothing, and stating as through the head the walk read to",
+   "case": "the payer's own failed transaction that consumed the value, at the position at issue, the walk of the blocks above the position read whole proving absence: before-position, naming it with nothing moved, a failed result moving nothing, and stating as through the head the walk read to",
    "rules": "read-status 9, 13, 16, 20, 24, 25",
    "pairing": "x402/exact/solana",
    "ref": {
@@ -1003,7 +1003,7 @@
    }
   },
   {
-   "case": "a node whose finalized slot stays below the confirmed slot the pass began at: the walk reads what is finalized, and the pass, not read whole, holds: pending, search-incomplete, never failed, the window's lapse read all the same (the Solana read's walk; read-status 19, 24)",
+   "case": "a node whose finalized slot stays below the confirmed slot the pass began at: the walk reads what is finalized, and the pass, not read whole, holds: pending, search-incomplete, never failed, the window's lapse read all the same, which fixes the search's end at the confirmed slot, this call's latest head (the Solana read's walk; read-status 19, 24)",
    "rules": "read-status 19, 24; the Solana read's walk",
    "pairing": "x402/exact/solana",
    "ref": {
@@ -1061,6 +1061,7 @@
       "slot": "1000",
       "above": 151
      },
+     "end": "1170",
      "walk": {
       "until": "1170"
      },
@@ -1070,7 +1071,363 @@
    }
   },
   {
-   "case": "ten full pages of 1,000 that do not reach the position given: not read whole, the handle holding the head and the signature before the last one read, the next page asked below it listing that last one again",
+   "case": "the search's end fixed by an earlier call, and the chain's head run on past it: the walk begins its last descent at the end, reads no block above it and none it has read, and the answer states the end as through: failed, instrument-unused (the Solana read's fixed end; read-status 19, 25)",
+   "rules": "read-status 19, 25; the Solana read's fixed end",
+   "pairing": "x402/exact/solana",
+   "ref": {
+    "holds": "message",
+    "tx": "t1",
+    "position": {
+     "number": "1000",
+     "hash": "p2Yicb86aZig616Eav2VWG9vuXR5mEqhtzshZYBxzsV"
+    }
+   },
+   "query": {
+    "act": "payment",
+    "finality": "finalized",
+    "search": {
+     "head": "o0",
+     "for": "ref",
+     "anchor": {
+      "slot": "1001",
+      "blockhash": "J85yrepDQJCqaTHF1oVGdX34SHYyEhjJ1jd2DsfMKx7A",
+      "parent": "1000"
+     },
+     "top": {
+      "slot": "1160",
+      "blockhash": "92nEudqXVgX9xzEr8AogqeHDLeKBp1Dt9y32rhysT7UE"
+     },
+     "base": {
+      "slot": "1000",
+      "above": 151
+     },
+     "end": "1170",
+     "walk": {
+      "until": "1170"
+     },
+     "check": "sealed"
+    }
+   },
+   "txs": [
+    {
+     "id": "o0",
+     "memo": "none",
+     "to": "none",
+     "at": "finalized",
+     "slot": 900
+    },
+    {
+     "id": "t1",
+     "at": "missing",
+     "slot": 1010
+    }
+   ],
+   "reader": {
+    "firstAvailableBlock": 0,
+    "finalized": 1200,
+    "confirmed": 1200,
+    "chain": {
+     "from": 990,
+     "base": 1000
+    }
+   },
+   "expect": {
+    "state": "failed",
+    "reason": "instrument-unused",
+    "through": "1170",
+    "finality": "finalized",
+    "foreign": []
+   },
+   "asks": {
+    "never": [
+     "getBlock 1171",
+     "getBlock 1172",
+     "getBlock 1173",
+     "getBlock 1174",
+     "getBlock 1175",
+     "getBlock 1176",
+     "getBlock 1177",
+     "getBlock 1178",
+     "getBlock 1179",
+     "getBlock 1180",
+     "getBlock 1181",
+     "getBlock 1182",
+     "getBlock 1183",
+     "getBlock 1184",
+     "getBlock 1185",
+     "getBlock 1186",
+     "getBlock 1187",
+     "getBlock 1188",
+     "getBlock 1189",
+     "getBlock 1190",
+     "getBlock 1191",
+     "getBlock 1192",
+     "getBlock 1193",
+     "getBlock 1194",
+     "getBlock 1195",
+     "getBlock 1196",
+     "getBlock 1197",
+     "getBlock 1198",
+     "getBlock 1199",
+     "getBlock 1200",
+     "getBlock 1160"
+    ]
+   }
+  },
+  {
+   "case": "the message presented landed with an error, which its lookup shows, and the listing is not read to its end: the search's end is fixed at this call's latest head all the same, and the handle carries it, the read making no walk yet (the Solana read's fixed end; read-status 19)",
+   "rules": "read-status 19, 25; the Solana read's fixed end",
+   "pairing": "x402/exact/solana",
+   "ref": {
+    "holds": "message",
+    "tx": "t1",
+    "position": {
+     "number": "1000",
+     "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+    }
+   },
+   "query": {
+    "act": "payment",
+    "finality": "finalized"
+   },
+   "txs": [
+    {
+     "id": "t1",
+     "at": "finalized",
+     "slot": 1050,
+     "err": {
+      "InstructionError": [
+       0,
+       {
+        "Custom": 1
+       }
+      ]
+     }
+    }
+   ],
+   "reader": {
+    "firstAvailableBlock": 0,
+    "finalized": 1100,
+    "confirmed": 1120,
+    "filler": 10000
+   },
+   "asks": {
+    "never": [
+     "getBlock"
+    ]
+   },
+   "expect": {
+    "state": "pending",
+    "reason": "search-incomplete",
+    "rangeLeft": true,
+    "search": {
+     "head": "f0",
+     "before": "f9989",
+     "end": "1120",
+     "for": "ref",
+     "check": "sealed"
+    },
+    "foreign": []
+   }
+  },
+  {
+   "case": "the first block above the position at issue names another blockhash as its parent's than the position states, and no act is found: position-mismatch, never failed, the blockhash's window read all the same",
+   "rules": "read-status 4, 19; the Solana read's walk",
+   "pairing": "x402/exact/solana",
+   "ref": {
+    "holds": "message",
+    "tx": "t1",
+    "position": {
+     "number": "1000",
+     "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+    }
+   },
+   "query": {
+    "act": "payment",
+    "finality": "finalized"
+   },
+   "txs": [
+    {
+     "id": "o0",
+     "memo": "none",
+     "to": "none",
+     "at": "finalized",
+     "slot": 900
+    },
+    {
+     "id": "t1",
+     "at": "missing",
+     "slot": 1010
+    }
+   ],
+   "reader": {
+    "firstAvailableBlock": 0,
+    "finalized": 1151,
+    "confirmed": 1151,
+    "chain": {
+     "from": 990,
+     "base": 1000
+    }
+   },
+   "expect": {
+    "state": "unreadable",
+    "reason": "position-mismatch",
+    "foreign": []
+   }
+  },
+  {
+   "case": "a position at issue at a slot the chain skips, stating the blockhash of the block below it: the first block above it names that block, at another slot, as its parent, so the chain holds no block at the position: position-mismatch, never failed",
+   "rules": "read-status 4, 19; the Solana read's walk",
+   "pairing": "x402/exact/solana",
+   "ref": {
+    "holds": "message",
+    "tx": "t1",
+    "position": {
+     "number": "1020",
+     "hash": "8C2HaAK2Gm8DXC8iFtyVdvkkRbgoTKEr1dahpWx9xVz1"
+    }
+   },
+   "query": {
+    "act": "payment",
+    "finality": "finalized"
+   },
+   "txs": [
+    {
+     "id": "o0",
+     "memo": "none",
+     "to": "none",
+     "at": "finalized",
+     "slot": 900
+    },
+    {
+     "id": "t1",
+     "at": "missing",
+     "slot": 1010
+    }
+   ],
+   "reader": {
+    "firstAvailableBlock": 0,
+    "finalized": 1191,
+    "confirmed": 1191,
+    "chain": {
+     "from": 990,
+     "base": 1000,
+     "skipped": [
+      1010,
+      1011,
+      1012,
+      1013,
+      1014,
+      1015,
+      1016,
+      1017,
+      1018,
+      1019,
+      1020,
+      1021,
+      1022,
+      1023,
+      1024,
+      1025,
+      1026,
+      1027,
+      1028,
+      1029,
+      1030,
+      1031,
+      1032,
+      1033,
+      1034,
+      1035,
+      1036,
+      1037,
+      1038,
+      1039,
+      1040,
+      1041,
+      1042,
+      1043,
+      1044,
+      1045,
+      1046,
+      1047,
+      1048,
+      1049
+     ]
+    }
+   },
+   "expect": {
+    "state": "unreadable",
+    "reason": "position-mismatch",
+    "foreign": []
+   },
+   "asks": {
+    "never": [
+     "getBlock 1010",
+     "getBlock 1049"
+    ]
+   }
+  },
+  {
+   "case": "the first block above the position at issue names another blockhash as its parent's than the position states, and the walk meets an act: settled, as it stands wherever it lies",
+   "rules": "read-status 4, 16, 19; the Solana read's walk",
+   "pairing": "x402/exact/solana",
+   "ref": {
+    "holds": "transaction",
+    "tx": "p0",
+    "position": {
+     "number": "1000",
+     "hash": "J85yrepDQJCqaTHF1oVGdX34SHYyEhjJ1jd2DsfMKx7A"
+    }
+   },
+   "query": {
+    "act": "payment",
+    "finality": "finalized"
+   },
+   "txs": [
+    {
+     "id": "t1",
+     "at": "finalized",
+     "slot": 1010,
+     "listed": "feePayer"
+    },
+    {
+     "id": "o0",
+     "memo": "none",
+     "to": "none",
+     "at": "finalized",
+     "slot": 900
+    }
+   ],
+   "reader": {
+    "firstAvailableBlock": 0,
+    "finalized": 1100,
+    "confirmed": 1100,
+    "chain": {
+     "from": 990
+    }
+   },
+   "expect": {
+    "state": "settled",
+    "transaction": "t1",
+    "position": "1010",
+    "finality": "finalized",
+    "presented": "no",
+    "moved": [
+     {
+      "asset": "mint",
+      "amount": "5",
+      "to": "payee",
+      "transaction": "t1",
+      "place": 0
+     }
+    ],
+    "signer": "payer",
+    "foreign": []
+   }
+  },
+  {
+   "case": "ten full pages of 1,000 that do not reach the position at issue: not read whole, the handle holding the head and the signature before the last one read, the next page asked below it listing that last one again",
    "rules": "the Solana read's search; read-status 19, 25",
    "pairing": "x402/exact/solana",
    "ref": {
@@ -1359,8 +1716,8 @@
    }
   },
   {
-   "case": "a node with no long-term storage whose history begins above the position given lists the buyer's signatures down to its first available block alone, a short page with none at or below the position: no end of the search, pending, search-incomplete, held below the signature before the last one listed, with no range left, since a call to that node ends where this one did, never failed, instrument-unused, while the payment presented landed below that block",
-   "rules": "the Solana read's search; read-status 19, 24, 25",
+   "case": "a node with no long-term storage whose history begins above the position at issue lists the buyer's signatures down to its first available block alone, a page shorter than the 1,000 asked, with none at or below the position: the end of what it lists, which shows no history and proves no absence, so the read walks the chain's blocks, and meets the payment presented, landed below that block: settled, never failed, instrument-unused",
+   "rules": "the Solana read's search and its walk; read-status 18, 24, 25",
    "pairing": "x402/exact/solana",
    "ref": {
     "holds": "unsigned",
@@ -1391,18 +1748,82 @@
    "reader": {
     "firstAvailableBlock": 0,
     "finalized": 1150,
-    "confirmed": 1170,
+    "confirmed": 1150,
     "filler": 3,
-    "floor": 1050
+    "floor": 1050,
+    "chain": {
+     "from": 800,
+     "base": 1000
+    }
    },
    "expect": {
-    "state": "pending",
-    "reason": "search-incomplete",
-    "rangeLeft": false,
-    "search": {
-     "head": "f0",
-     "before": "f1"
+    "state": "settled",
+    "transaction": "t1",
+    "position": "1010",
+    "finality": "finalized",
+    "presented": "yes",
+    "moved": [
+     {
+      "asset": "mint",
+      "amount": "5",
+      "to": "payee",
+      "transaction": "t1",
+      "place": 0
+     }
+    ],
+    "signer": "payer",
+    "foreign": []
+   },
+   "asks": {
+    "signaturesOf": [
+     "payer"
+    ]
+   }
+  },
+  {
+   "case": "an account whose first transaction is after the position at issue: its listing ends at a page shorter than the 1,000 asked, with no signature at or below the position, and the walk of the chain's blocks proves that the message presented landed in none: failed, instrument-unused",
+   "rules": "read-status 18, 24, 25; the Solana read's search and its walk",
+   "pairing": "x402/exact/solana",
+   "ref": {
+    "holds": "message",
+    "tx": "t1",
+    "position": {
+     "number": "1000",
+     "hash": "p2Yicb86aZig616Eav2VWG9vuXR5mEqhtzshZYBxzsV"
+    }
+   },
+   "query": {
+    "act": "payment",
+    "finality": "finalized"
+   },
+   "txs": [
+    {
+     "id": "o1",
+     "memo": "none",
+     "to": "none",
+     "at": "finalized",
+     "slot": 1050
     },
+    {
+     "id": "t1",
+     "at": "missing",
+     "slot": 1010
+    }
+   ],
+   "reader": {
+    "firstAvailableBlock": 0,
+    "finalized": 1151,
+    "confirmed": 1151,
+    "chain": {
+     "from": 990,
+     "base": 1000
+    }
+   },
+   "expect": {
+    "state": "failed",
+    "reason": "instrument-unused",
+    "through": "1151",
+    "finality": "finalized",
     "foreign": []
    }
   },
@@ -2260,7 +2681,7 @@
    }
   },
   {
-   "case": "an endpoint whose first available block is above the position given, its listing, answered by a node whose history reaches further, ending below the position: the listing shows the history the act would be in, and the search read whole answers not-found, never history-gap",
+   "case": "an endpoint whose first available block is above the position at issue, its listing, answered by a node whose history reaches further, ending below the position: the listing shows the history the act would be in, and the search read whole answers not-found, never history-gap",
    "rules": "the Solana read's history; read-status 18",
    "pairing": "x402/exact/solana",
    "ref": {
@@ -2418,7 +2839,7 @@
    }
   },
   {
-   "case": "at coverage none, a named opening no lookup finds, on a node that holds the history from the position given: not-found",
+   "case": "at coverage none, a named opening no lookup finds, on a node that holds the history from the position at issue: not-found",
    "rules": "read-status 18",
    "pairing": "mpp/session/solana/stock",
    "ref": {
@@ -2533,7 +2954,7 @@
    }
   },
   {
-   "case": "a durable-nonce message: another message of the payer's that advanced the nonce from the presented value, placed before the position given, is its consumer only by the nonce rule, which no run has shown, so the walk proves no absence under the nonce: pending, absence-unproven, never failed, before-position, which is held to the proof every other failed is held to (the Solana read's nonce; read-status 16, 24, 25)",
+   "case": "a durable-nonce message: another message of the payer's that advanced the nonce from the presented value, placed before the position at issue, is its consumer only by the nonce rule, which no run has shown, so the read makes no walk and proves no absence under the nonce: pending, absence-unproven, never failed, before-position, which is held to the proof every other failed is held to (the Solana read's nonce; read-status 16, 24, 25)",
    "rules": "read-status 16, 23, 25; the Solana read's nonce",
    "pairing": "x402/exact/solana",
    "ref": {
@@ -2577,23 +2998,6 @@
     "state": "pending",
     "reason": "absence-unproven",
     "rangeLeft": false,
-    "search": {
-     "head": "t1",
-     "met": [
-      "t1"
-     ],
-     "anchor": {
-      "slot": "1001",
-      "blockhash": "J85yrepDQJCqaTHF1oVGdX34SHYyEhjJ1jd2DsfMKx7A",
-      "parent": "1000"
-     },
-     "top": {
-      "slot": "1100",
-      "blockhash": "CYqHdp6bxoQTQFZ1PL76GWBBYX1BbuRSAZFM52uZs29Y"
-     },
-     "for": "ref",
-     "check": "sealed"
-    },
     "foreign": [
      {
       "transaction": "t1",
@@ -2611,10 +3015,15 @@
       "reason": "other-account"
      }
     ]
+   },
+   "asks": {
+    "never": [
+     "getBlock"
+    ]
    }
   },
   {
-   "case": "at coverage none, with no position given, a named opening no lookup finds: absence-unproven, never not-found or history-gap, since no read shows the history where no position is given",
+   "case": "at coverage none, with no position at issue, a named opening no lookup finds: absence-unproven, never not-found or history-gap, since no read shows the history where the option states none",
    "rules": "read-status 18; mpp-session-hedera-solana-xrpl.md, the stock session",
    "pairing": "mpp/session/solana/stock",
    "ref": {
@@ -2645,7 +3054,7 @@
    }
   },
   {
-   "case": "at coverage none, a position given above the final head the reader serves, the named opening landed below it: search-incomplete, with range left, never failed, before-position, the read looking nothing up",
+   "case": "at coverage none, a position at issue above the final head the reader serves, the named opening landed below it: search-incomplete, with range left, never failed, before-position, the read looking nothing up",
    "rules": "read-status 4, 16, 19; mpp-session-hedera-solana-xrpl.md, the stock session",
    "pairing": "mpp/session/solana/stock",
    "ref": {
@@ -2690,7 +3099,7 @@
    }
   },
   {
-   "case": "a position given above the latest head, the message presented found by no lookup: search-incomplete, with range left, the read making no search and no walk",
+   "case": "a position at issue above the latest head, the message presented found by no lookup: search-incomplete, with range left, the read making no search and no walk",
    "rules": "read-status 4, 13, 19",
    "pairing": "x402/exact/solana",
    "ref": {
@@ -2737,7 +3146,7 @@
    }
   },
   {
-   "case": "a position given above the latest head, the message presented landed below it: the act its lookup finds stands, settled, the read making no search",
+   "case": "a position at issue above the latest head, the message presented landed below it: the act its lookup finds stands, settled, the read making no search",
    "rules": "read-status 4, 16, 19",
    "pairing": "x402/exact/solana",
    "ref": {
@@ -2790,7 +3199,7 @@
    }
   },
   {
-   "case": "a durable-nonce message read unconsumed, a position given above the finalized slot the nonce account was read at: search-incomplete, with range left, never instrument-live, the read making no walk",
+   "case": "a durable-nonce message read unconsumed, a position at issue above the finalized slot the nonce account was read at: search-incomplete, with range left, never instrument-live, the read making no walk",
    "rules": "read-status 4, 19, 22; the Solana read's nonce",
    "pairing": "x402/exact/solana",
    "ref": {
