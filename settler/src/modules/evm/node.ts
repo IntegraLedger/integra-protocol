@@ -352,7 +352,7 @@ export function evmReader(network: Eip155, rpc: string, deadline: number, idleMs
     return {
       number: quantity(b["number"], "block number"),
       timestamp: quantity(b["timestamp"], "block timestamp"),
-      ...(b["hash"] !== undefined && b["hash"] !== null ? { hash: hash32(b["hash"], "block hash") } : {}),
+      hash: hash32(b["hash"], "block hash"),
     };
   };
   return {
