@@ -978,7 +978,9 @@ function permit2Presented(
   const witness = strings(isObject(a) ? (a as Record<string, unknown>)["witness"] : undefined, ["to"] as const);
   if (a === undefined || permitted === undefined || witness === undefined) return refusal("x402/payload-malformed");
   const proxy = id === PERMIT2_UPTO ? UPTO_PERMIT2_PROXY : EXACT_PERMIT2_PROXY;
-  if (a.spender.toLowerCase() !== proxy.toLowerCase()) return refusal("x402/spender-not-proxy");
+  if (!isAddress(a.spender) || a.spender.toLowerCase() !== proxy.toLowerCase()) {
+    return checksumRefusal(a.spender) ?? refusal("x402/spender-not-proxy");
+  }
   if (id === PERMIT2_UPTO && strings(witness, ["facilitator"] as const) === undefined) {
     return refusal("x402/payload-malformed");
   }
@@ -1223,7 +1225,10 @@ async function erc7710Build(choice: X402Choice, h: AtrHash): Promise<X402Unsigne
 
 const MAX_CONTEXT = 32_768;
 
-/** The ERC-7710 payload of a presented payment. */
+/**
+ * The ERC-7710 payload of a presented payment. Its `delegationManager`, the contract the settler calls, is held to its
+ * checksum; x402's `erc7710` option names no manager, so there is none to hold it to.
+ */
 function erc7710Presented(
   id: typeof ERC7710 | typeof ERC7710_SALT,
   presented: unknown,
@@ -1235,13 +1240,16 @@ function erc7710Presented(
   if (d === undefined || typeof ctx !== "string" || ctx.length > 2 + 2 * MAX_CONTEXT) {
     return refusal("x402/payload-malformed");
   }
+  const checksum = checksumRefusal(d.delegationManager);
+  if (checksum !== undefined) return checksum;
   return { p: got.p, d: { delegationManager: d.delegationManager, delegator: d.delegator, permissionContext: ctx } };
 }
 
-/** The unsigned level: H from the echoed `extensions.legalContext.info`. */
+/** The unsigned level, through any manager's address: H from the echoed `extensions.legalContext.info`. */
 async function erc7710Bound(presented: unknown): Promise<AtrHash | Refusal> {
   const r = erc7710Presented(ERC7710, presented);
   if (isRefusal(r)) return r;
+  if (!isAddress(r.d.delegationManager)) return refusal("x402/payload-malformed");
   const lc = isObject(r.p.extensions) ? r.p.extensions[LEGAL_CONTEXT] : undefined;
   const decoded = fromLegalContext({ legalContext: isObject(lc) ? lc["info"] : undefined });
   return decoded === null ? refusal("x402/no-legal-context") : decoded.h;

@@ -408,15 +408,16 @@ describe("a payment presented: each address of every payment the vectors hold on
   /** Each pairing's addresses that one of the three functions refuses when flipped. */
   const HELD: Record<string, string[]> = {
     "x402/exact/eip155/eip3009": ["payload.authorization.from", "payload.authorization.to"],
-    "x402/exact/eip155/permit2": ["payload.permit2Authorization.from", "payload.permit2Authorization.permitted.token", "payload.permit2Authorization.witness.to"],
+    "x402/exact/eip155/permit2": ["payload.permit2Authorization.from", "payload.permit2Authorization.permitted.token", "payload.permit2Authorization.spender", "payload.permit2Authorization.witness.to"],
     "x402/upto/eip155/permit2": [
       "payload.permit2Authorization.from",
       "payload.permit2Authorization.permitted.token",
+      "payload.permit2Authorization.spender",
       "payload.permit2Authorization.witness.facilitator",
       "payload.permit2Authorization.witness.to",
     ],
-    "x402/exact/eip155/erc7710": ["payload.delegator"],
-    "x402/exact/eip155/erc7710-salt": ["payload.delegator"],
+    "x402/exact/eip155/erc7710": ["payload.delegationManager", "payload.delegator"],
+    "x402/exact/eip155/erc7710-salt": ["payload.delegationManager", "payload.delegator"],
     "x402/exact/eip155/gateway-batched": ["payload.authorization.from", "payload.authorization.to"],
     "x402/auth-capture/eip155/eip3009": ["payload.authorization.from"],
     "x402/auth-capture/eip155/permit2": ["payload.permit2Authorization.from"],
@@ -459,6 +460,33 @@ describe("a payment presented: each address of every payment the vectors hold on
     expect(others).toEqual([]);
     expect(Object.fromEntries(Object.entries(held).map(([id, paths]) => [id, [...paths].sort()]))).toEqual(HELD);
   }, 0);
+});
+
+// An ERC-7710 payment's `payload.delegationManager` is "the address of the ERC-7710 Delegation Manager contract" (x402's
+// specs/schemes/exact/scheme_exact_evm.md), which the settler calls. Before lcp 0.9.0's fix it was held to no check at
+// the level that signs no H, and at the salt level compared with the reference manager in any case.
+describe("an ERC-7710 payment's delegation manager", () => {
+  type Payment = { accepted: unknown; payload: { delegationManager: string } };
+  const salted = (vector("x402-exact-eip155-erc7710-salt.json") as { EV8: { expectPayload: Payment } }).EV8.expectPayload;
+  const level = (id: string): Binding => EVERY.find((b) => b.id === id)!;
+  const through = (delegationManager: string) => ({ ...salted, payload: { ...salted.payload, delegationManager } });
+
+  it.each(["x402/exact/eip155/erc7710", "x402/exact/eip155/erc7710-salt"])("%s: the reference manager's flip is eip155/address-checksum, from bound and reference", async (id) => {
+    const b = level(id);
+    const manager = salted.payload.delegationManager;
+    for (const spelled of [manager, manager.toLowerCase()]) {
+      expect(isRefusal(await b.bound(through(spelled)))).toBe(false);
+      expect(isRefusal(await b.reference!(through(spelled), salted.accepted))).toBe(false);
+    }
+    expect(await b.bound(through(flipped(manager)))).toEqual(refusedChecksum);
+    expect(await b.reference!(through(flipped(manager)), salted.accepted)).toEqual(refusedChecksum);
+  });
+
+  it("one that is no address: x402/payload-malformed at the level that signs no H, x402/manager-not-reference at the salt level", async () => {
+    const short = through(salted.payload.delegationManager.slice(0, -1));
+    expect(await level("x402/exact/eip155/erc7710").bound(short)).toEqual({ refused: true, code: "x402/payload-malformed" });
+    expect(await level("x402/exact/eip155/erc7710-salt").bound(short)).toEqual({ refused: true, code: "x402/manager-not-reference" });
+  });
 });
 
 describe("a build input, a reference and a function's argument", () => {
