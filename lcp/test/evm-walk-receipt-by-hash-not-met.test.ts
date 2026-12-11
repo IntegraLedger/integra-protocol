@@ -1,5 +1,5 @@
 // A transaction a read classes by its receipt read by its hash (`eth_getTransactionReceipt`), the block walk not having
-// met it, on the five EVM pairings the walk serves (the profile eip155-block-walk, rule 8): x402/exact/eip155/eip3009,
+// met it, on five of the EVM pairings the walk serves (the profile eip155-block-walk, rule 8): x402/exact/eip155/eip3009,
 // ap2/checkout-mandate/x402, mpp/charge/evm/authorization, mpp/charge/usdc/evm and mpp/charge/evm/permit2. An endpoint's
 // receipt index can keep the receipt of a block a reorganisation replaced, or answer an edited one. Here the act's
 // transaction, or one the reference names, never landed: no block holds it, and the value reads unconsumed at both heads.

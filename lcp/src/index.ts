@@ -170,7 +170,7 @@ import { exactSui } from "./sui.js";
 import { exactTronMemo } from "./tron.js";
 import { exactTvm } from "./tvm.js";
 import { agentSigned, ap2Mandate, bookingAp2Mandate, bookingUnsigned, unsigned } from "./ucp.js";
-import { authCaptureEip3009, authCapturePermit2, exactEip3009, exactErc7710, exactErc7710Salt, exactGatewayBatched, exactPermit2, LEGAL_CONTEXT, LEGAL_CONTEXT_SCHEMA, type PaymentRequired, type PaymentRequirements, uptoPermit2 } from "./x402.js";
+import { authCaptureEip3009, authCapturePermit2, exactEip3009, exactErc7710, exactErc7710Salt, exactGatewayBatched, exactPermit2, exactTempoSettlement, LEGAL_CONTEXT, LEGAL_CONTEXT_SCHEMA, type PaymentRequired, type PaymentRequirements, uptoPermit2 } from "./x402.js";
 import { batchCloudflare, batchEvm, batchSvm } from "./x402-batch-settlement.js";
 import { exactSvm } from "./x402-exact-solana.js";
 import { exactXrpl } from "./x402-exact-xrpl.js";
@@ -227,6 +227,7 @@ export const BINDINGS: readonly Binding[] = /* @__PURE__ */ (() => Object.freeze
   uptoPermit2,
   uptoSvm,
   exactGatewayBatched,
+  exactTempoSettlement,
   uptoXrpl,
   spendPermissionsEip155,
 ]))();

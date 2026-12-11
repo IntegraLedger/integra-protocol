@@ -349,8 +349,9 @@ Each member, one entry per network unless it says otherwise:
   `eip6492AllowedFactories`, optional, the ERC-6492 factories `exact` and `batch-settlement` may call to deploy a payer's
   wallet (none where absent); `authCapture`, optional, `auth-capture`'s own configuration, passed to its class
   unchanged. Before the class is asked, `exact` refuses an option that pays several payees (a non-empty
-  `extra.splits`) and Circle's batched option (`extra.name` `GatewayWalletBatched`, or an `extra.verifyingContract`
-  other than the asset), which no published EVM class settles. At `/settle`, `upto` settles the amount its requirements
+  `extra.splits`), Circle's batched option (`extra.name` `GatewayWalletBatched`, or an `extra.verifyingContract`
+  other than the asset), which no published EVM class settles, and an option that names a settlement on Tempo
+  (`extra.tempoSettlement` or `extra.tempoSettlementBinding`), which Tempo's own facilitator settles. At `/settle`, `upto` settles the amount its requirements
   state, the charge: requirements that are the option the payment accepted in every member but an `amount` at or below
   the accepted one are held as that option, and the class checks the permit against the accepted maximum, as its own
   settle does; any other requirements are refused `invalid_payload`. Where another transaction
@@ -896,8 +897,8 @@ What each kind of repeat answers is in [the reference](../reference/settler.md#t
 - **Casper mainnet.** x402's Casper scheme names `casper:casper`, but no token there has yet been shown to execute
   `transfer_with_authorization`, so the `casper` module does not start on it; it serves `casper:casper-test`.
 - **lcp's x402 pairings that another party settles.** `x402/exact/eip155/gateway-batched`, Circle's batched option,
-  which the `evm` module refuses, and `x402/batch-settlement/cloudflare`, on Cloudflare's `cloudflare:402` network,
-  which no module serves.
+  and `x402/exact/eip155/tempo-settlement`, Tempo's, which the `evm` module refuses, and
+  `x402/batch-settlement/cloudflare`, on Cloudflare's `cloudflare:402` network, which no module serves.
 
 ## Versions
 

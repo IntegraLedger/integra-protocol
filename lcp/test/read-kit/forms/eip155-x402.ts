@@ -21,7 +21,7 @@ import { agreementValue, type AtrHash } from "../../../src/core.js";
 import { DELEGATION_MANAGER, ESCROW, EXACT_PERMIT2_PROXY, PAYMENT_AUTHORIZED_TOPIC, PERMIT2, REDEEMED_DELEGATION_TOPIC, ReaderError, UPTO_PERMIT2_PROXY, type EvmCursor, type Hex } from "../../../src/evm.js";
 import type { Act, StatusAnswer } from "../../../src/internal/read.js";
 import { BATCH_SETTLEMENT, CHANNEL_CREATED_TOPIC, DEPOSITED_TOPIC, batchChannelId, batchEvm } from "../../../src/x402-batch-settlement.js";
-import { authCaptureEip3009, authCapturePermit2, exactEip3009, exactErc7710, exactErc7710Salt, exactPermit2, uptoPermit2 } from "../../../src/x402.js";
+import { authCaptureEip3009, authCapturePermit2, exactEip3009, exactErc7710, exactErc7710Salt, exactPermit2, exactTempoSettlement, tempoSettlementNonce, uptoPermit2 } from "../../../src/x402.js";
 import { checkoutMandateX402 } from "../../../src/ap2.js";
 import { spendPermissionsEip155 } from "../../../src/spend-permissions.js";
 import { abiStringOf, readerOf, topicOf, wordOf, type Chain, type ChainTx } from "../../evm-chain.js";
@@ -315,22 +315,23 @@ async function valuesFor(act: Act): Promise<{ v: Hex; w: Hex }> {
  * other act's (`other`): on the asset where it consumed the payer's nonce, on token B where it consumed nothing (its
  * signature verified in B's own domain), with a `Transfer` per member of what moved, none where it names no account. An
  * act the payee or another account signed is its `AuthorizationCanceled` over the act's value on the asset, which the
- * search finds by any authorizer. A failed result is a reverted call of the payer's authorization.
+ * search finds by any authorizer, and so, on a pairing whose agreement has no value of its own, is the payer's act of
+ * another kind. A failed result is a reverted call of the payer's authorization.
  */
-async function eip3009Tx(s: Seen, l: Layout, vb: bigint, values: { v: Hex; w: Hex }, assetTaken: { used: boolean }): Promise<ChainTx> {
+async function eip3009Tx(s: Seen, l: Layout, vb: bigint, values: { v: Hex; w?: Hex }, assetTaken: { used: boolean }): Promise<ChainTx> {
   const hash = HASH[s.transaction]!;
   const block = l.block(s.position!);
   // A consumer another account signed is no case this ledger makes: only the payer's signature takes the payer's nonce,
   // and the cases that give one are declared (`ONE_SIGNER`), never made as the payer's (read-status rule 28).
   const party = s.party;
-  const nonce = s.kind === "same" ? values.v : values.w;
+  const nonce = s.kind === "same" ? values.v : (values.w ?? values.v);
   const to = s.account === "none" ? PAYEE : ACCOUNT_OF[s.account];
   const moved = s.moved ?? (s.account === "none" ? [] : [{ asset: "A", amount: AMOUNT.toString(), to: s.account === "payee" ? "payee" : "elsewhere" }]);
   const amount = BigInt(moved[0]?.amount ?? AMOUNT.toString());
   if (s.result === "failed") {
     return { hash, block, status: 0, logs: [], from: ADDRESS[party], to: ASSET, input: await eip3009Call(party, ASSET, to, amount, vb, nonce) };
   }
-  if (party !== "payer") {
+  if (party !== "payer" || (s.kind === "other" && values.w === undefined)) {
     return { hash, block, status: 1, from: ADDRESS[party], to: ASSET, input: "0x", logs: [{ address: ASSET, topics: topics("AuthorizationCanceled", { authorizer: ADDRESS[party], nonce: values.v }), data: "0x" }] };
   }
   const onAsset = moved[0]?.asset !== "B" && !(s.kind === "same" && (!s.consumed || assetTaken.used));
@@ -366,13 +367,24 @@ function consumedFromOf(c: ReadCase, l: Layout, txs: readonly ChainTx[], consume
   return undefined;
 }
 
-/** The read an EIP-3009 ledger's cases run through: a pairing's `status`, and the nonces of the act asked about. */
+/**
+ * The read an EIP-3009 ledger's cases run through: a pairing's `status`, the nonces of the act asked about and, where
+ * the pairing's agreement has its own, of the other act, and the members its reference finds the nonce by.
+ */
 interface Eip3009Read {
   readonly status: (ref: never, reader: never, query: never) => Promise<StatusAnswer<bigint, "latest" | "safe" | "finalized", EvmCursor>>;
-  readonly values: (act: Act) => Promise<{ v: Hex; w: Hex }>;
+  readonly values: (act: Act) => Promise<{ v: Hex; w?: Hex }>;
+  readonly ref: (v: Hex) => object;
 }
 
-const EXACT_EIP3009: Eip3009Read = { status: exactEip3009.status as never, values: valuesFor };
+const EXACT_EIP3009: Eip3009Read = { status: exactEip3009.status as never, values: valuesFor, ref: () => ({ h: H }) };
+
+/** `x402/exact/eip155/tempo-settlement`: the nonce `nonce-v1` makes of H and a seller's address on Tempo. */
+const TEMPO_SETTLEMENT: Eip3009Read = {
+  status: exactTempoSettlement.status as never,
+  values: async () => ({ v: tempoSettlementNonce(NETWORK, OTHER, H) as Hex }),
+  ref: () => ({ h: H, tempoSettlement: OTHER }),
+};
 
 /**
  * `ap2/checkout-mandate/x402`'s carried payment: an EIP-3009 authorization whose nonce is keccak-256 of the payment
@@ -383,6 +395,7 @@ const MANDATE_NONCE = lower(keccak256(toBytes("a payment mandate chain")));
 const AP2_X402: Eip3009Read = {
   status: checkoutMandateX402.status as never,
   values: async () => ({ v: MANDATE_NONCE, w: lower(keccak256(toBytes("another payment mandate chain"))) }),
+  ref: (v) => ({ h: v }),
 };
 
 function arrangeEip3009(c: ReadCase, act: Act, read: Eip3009Read = EXACT_EIP3009) {
@@ -415,7 +428,7 @@ function arrangeEip3009(c: ReadCase, act: Act, read: Eip3009Read = EXACT_EIP3009
       const ref = {
         network: NETWORK,
         payee: PAYEE,
-        h: read === EXACT_EIP3009 ? H : values.v,
+        ...read.ref(values.v),
         asset: ASSET,
         payer: PAYER,
         validBefore: (vb).toString(),
@@ -1214,7 +1227,7 @@ const EACH_TRANSFER = opening(
   `${MARKS}: on eip3009 and both Permit2 pairings, each transfer of what moved is named by its transaction and its place, since a use moves one transfer and the scheme's proxy one`,
 );
 
-/** The declarations of `x402/exact/eip155/eip3009`. */
+/** The declarations of `x402/exact/eip155/eip3009`, and of `x402/exact/eip155/tempo-settlement`, whose read is its. */
 export const EIP3009_DECLARED: readonly Inapplicable[] = meeting(once(TX_FAILED, NOT_FOUND, NOPOS, HELD_HEAD, EACH_TRANSFER, ONE_SIGNER), [
   ["search-incomplete is answered before not-found", BOTH],
 ]);
@@ -1391,6 +1404,7 @@ export const AP2_X402_DECLARED: readonly Inapplicable[] = once(
 
 export const forms: readonly DeclaredForm[] = [
   formOf("x402/exact/eip155/eip3009", EIP3009_DECLARED, (c, act) => arrangeEip3009(c, act), true, true),
+  formOf("x402/exact/eip155/tempo-settlement", EIP3009_DECLARED, (c, act) => arrangeEip3009(c, act, TEMPO_SETTLEMENT), true, true),
   formOf("x402/exact/eip155/erc7710", ERC7710_DECLARED, arrangeErc7710, false),
   formOf("x402/exact/eip155/erc7710-salt", ERC7710_SALT_DECLARED, arrangeErc7710Salt, true, true),
   formOf("x402/exact/eip155/permit2", PERMIT2_DECLARED, arrangePermit2("exact")),

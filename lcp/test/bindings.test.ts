@@ -36,10 +36,12 @@ describe("the record's members", () => {
 // recover gives the 250 of H's bits the chain holds (x402-exact-starknet.md, rule 23), and x402/exact/xrpl, whose recover
 // gives the InvoiceID, the SHA-256 of H's LCP string (x402-exact-xrpl.md, rule 5): neither reconstructs H; and the two
 // auth-capture pairings, whose recover gives PaymentInfo.salt, which is H only where the option binds neither a receiver
-// authorizer nor a policy, and otherwise a commitment over them and H (x402-auth-capture-eip155.md).
+// authorizer nor a policy, and otherwise a commitment over them and H (x402-auth-capture-eip155.md); and
+// x402/exact/eip155/tempo-settlement, whose recover gives the nonce, a digest over the chain, the seller's address on
+// Tempo and H (x402-exact-eip155-tempo-settlement.md).
 describe("recover and zeroPartyRecoverable", () => {
-  it("every pairing has recover exactly where its pattern says H is recoverable from the chain alone, save Starknet's low bits, XRPL's digest and auth-capture's salt", () => {
-    const carriedInPlace = ["x402/exact/starknet", "x402/exact/xrpl"];
+  it("every pairing has recover exactly where its pattern says H is recoverable from the chain alone, save Starknet's low bits, XRPL's and Tempo's digests and auth-capture's salt", () => {
+    const carriedInPlace = ["x402/exact/starknet", "x402/exact/xrpl", "x402/exact/eip155/tempo-settlement"];
     const saltOnly = ["x402/auth-capture/eip155/eip3009", "x402/auth-capture/eip155/permit2"];
     const differ = BINDINGS.filter(
       (b) =>

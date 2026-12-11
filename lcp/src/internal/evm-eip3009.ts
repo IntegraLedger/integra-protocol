@@ -1,6 +1,6 @@
 /**
- * The EIP-3009 read that `x402/exact/eip155/eip3009` and the MPP EIP-3009 charges (`mpp/charge/evm/authorization`,
- * `mpp/charge/usdc/evm`) share, over `statusOf`: the value, `authorizationState(payer, nonce)` on the token, read at the
+ * The EIP-3009 read that `x402/exact/eip155/eip3009`, `x402/exact/eip155/tempo-settlement` and the MPP EIP-3009 charges
+ * (`mpp/charge/evm/authorization`, `mpp/charge/usdc/evm`) share, over `statusOf`: the value, `authorizationState(payer, nonce)` on the token, read at the
  * final mark and at the latest head and lapsed at `validBefore`; the search for the payer's `AuthorizationUsed` over the
  * value on every contract and the token's `AuthorizationCanceled` over it; each use paired with its `Transfer`; a use on
  * another contract counted only where the payer's signature verifies in that contract's domain; and, below the position

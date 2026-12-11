@@ -39,7 +39,7 @@ Every pairing has a binding record, `pattern`, and every one but `x402/exact/sta
 | Pattern | What it means in this package's pairings |
 |---|---|
 | `native-field` | H itself, or its LCP string, sits in a field the protocol or rail defines: a nonce, memo, note, remark, salt, session id or invoice field. |
-| `id-reuse` | An identifier the payment already carries is derived from H: MPP's challenge id through the signed nonce, an escrow's salt, the XRPL `InvoiceID`, or a card checkout's hash. |
+| `id-reuse` | An identifier the payment already carries is derived from H: MPP's challenge id through the signed nonce, Tempo's x402 settlement nonce, an escrow's salt, the XRPL `InvoiceID`, or a card checkout's hash. |
 | `opaque-challenge` | H rides in the challenge or checkout the seller issues, and what the buyer presents echoes it or commits to it. |
 | `protocol-extension` | H rides in a protocol extension: a field the agent's message signature covers, or an extension echoed on each request. |
 | `http-advisory` | H and its link are advertised in the exchange, and nothing the buyer signs or the rail carries holds H. |

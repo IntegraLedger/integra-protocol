@@ -13,6 +13,7 @@ const at = (v: unknown, path: string): PaymentRequirements =>
 // Each pairing's fixed option from its vector file, and the pairing id that names it.
 const ROWS: readonly [file: string, path: string, id: string][] = [
   ["x402-exact-eip155-eip3009", "fixed.O", "x402/exact/eip155/eip3009"],
+  ["x402-exact-eip155-tempo-settlement", "fixed.O", "x402/exact/eip155/tempo-settlement"],
   ["x402-exact-eip155-permit2", "fixed.option", "x402/exact/eip155/permit2"],
   ["x402-exact-eip155-erc7710", "fixed.option", "x402/exact/eip155/erc7710"],
   ["x402-exact-eip155-gateway-batched", "fixed.O2", "x402/exact/eip155/gateway-batched"],

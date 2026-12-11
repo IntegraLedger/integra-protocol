@@ -1005,7 +1005,7 @@ export function spelledAs(bound: Place<bigint>, seen: readonly { readonly transa
 }
 
 /** The final, `safe` and latest heads, each with its time where the reader reads blocks. */
-async function headsOf(reader: EvmReader): Promise<Heads | { unreadable: UnreadableReason }> {
+export async function headsOf(reader: EvmReader): Promise<Heads | { unreadable: UnreadableReason }> {
   try {
     if (reader.block === undefined) {
       const final = await reader.blockNumber("finalized");

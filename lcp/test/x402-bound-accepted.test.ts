@@ -43,6 +43,9 @@ const SIGNED_AGAINST_THE_OPTION: Readonly<Record<string, Readonly<Record<string,
     "x402/nonce-not-payment": "the signed nonce is the hash of the payment information, which holds the option's network, asset, payTo, amount and escrow terms",
     "x402/salt-not-bound": "the signed salt is the commitment to the option's receiver authorizer and policy, and carries no saltNonce where the option binds neither",
   },
+  "x402/exact/eip155/tempo-settlement": {
+    "x402/nonce-not-payment": "the signed nonce is a digest over the option's network, its extra.tempoSettlement and the salt",
+  },
   "x402/batch-settlement/eip155": {
     "x402/channel-id-mismatch":
       "the voucher's channel id is the configuration's hash on the option's network, and in the option's refund-authorizer mode the configuration's salt ends in the option's refund authorizer",

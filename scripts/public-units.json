@@ -279,6 +279,14 @@
       "fixedBy": "x402-exact-eip155-gateway-batched.md."
     },
     {
+      "unit": "Tempo's settlement of x402 on eip155 chains",
+      "exports": {
+        "./x402": ["exactTempoSettlement", "tempoSettlementNonce", "TempoSettlementPayment", "TempoSettlementRef", "TempoSettlementUnsigned", "TempoPayout", "TempoPayoutQuery", "TempoPayoutSearch"]
+      },
+      "use": "Any buyer's client signs the nonce Tempo's x402 facilitator asks for with the ATR hash as its salt, so the payment binds the hash and the seller Tempo pays; any server or holder of the ATR reads it back from the payment, reads the payment on its chain, and, by a call of its own given the payout the facilitator's settle response names, finds that payout on Tempo.",
+      "fixedBy": "x402-exact-eip155-tempo-settlement.md; mppx's nonce-v1; x402-exact-eip155-tempo-settlement.json."
+    },
+    {
       "unit": "EVM signing and the transfer's identity",
       "exports": {
         "./evm": ["AUTHORIZATION_STATE_SELECTOR", "AUTHORIZATION_USED_TOPIC", "NONCE_BITMAP_SELECTOR", "TRANSFER_TOPIC", "TRANSFER_WITH_AUTHORIZATION_TYPEHASH", "Eip3009TypedData", "eip3009TypedData", "Permit2TypedData", "permit2TypedData", "PERMIT2", "EXACT_PERMIT2_PROXY", "UPTO_PERMIT2_PROXY", "authorizationIdDigest", "transferDigest", "TransferIdentity", "TransferLog", "Hex", "Field", "Eip155"]

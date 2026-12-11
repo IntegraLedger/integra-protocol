@@ -49,7 +49,7 @@ import type { exactSui } from "./sui.js";
 import type { exactTronMemo } from "./tron.js";
 import type { exactTvm } from "./tvm.js";
 import type { agentSigned, ap2Mandate, bookingAp2Mandate, bookingUnsigned, unsigned, AgentSignedPresented } from "./ucp.js";
-import type { authCaptureEip3009, authCapturePermit2, exactEip3009, exactErc7710, exactErc7710Salt, exactGatewayBatched, exactPermit2, PaymentPayload, uptoPermit2 } from "./x402.js";
+import type { authCaptureEip3009, authCapturePermit2, exactEip3009, exactErc7710, exactErc7710Salt, exactGatewayBatched, exactPermit2, exactTempoSettlement, PaymentPayload, uptoPermit2 } from "./x402.js";
 import type { batchCloudflare, batchEvm, batchSvm } from "./x402-batch-settlement.js";
 import type { exactSvm } from "./x402-exact-solana.js";
 import type { exactXrpl } from "./x402-exact-xrpl.js";
@@ -125,6 +125,7 @@ export type X402Binding =
   | typeof uptoPermit2
   | typeof uptoSvm
   | typeof exactGatewayBatched
+  | typeof exactTempoSettlement
   | typeof uptoXrpl;
 /** An MPP pairing of intent and method. */
 export type MppBinding = (typeof MPP_BINDINGS)[number];

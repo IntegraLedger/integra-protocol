@@ -28,6 +28,7 @@ const NOT_FELT = [undefined, 5, "4c2f9a1b", "0x", "0x800000000000011000000000000
 // [pairing, the ref without its id, the id's member, the malformed ids, the code]
 const ROWS: readonly [id: string, ref: Record<string, unknown>, member: string, ids: readonly unknown[], code: string][] = [
   ["x402/exact/eip155/eip3009", { network: "eip155:8453", asset: `0x${"11".repeat(20)}` }, "transaction", NOT_HASH, "evm/wrong-reader"],
+  ["x402/exact/eip155/tempo-settlement", { network: "eip155:8453", asset: `0x${"11".repeat(20)}` }, "transaction", NOT_HASH, "evm/wrong-reader"],
   ["x402/exact/eip155/erc7710-salt", { network: "eip155:8453" }, "transaction", NOT_HASH, "evm/wrong-reader"],
   ["x402/exact/eip155/permit2", { network: "eip155:8453" }, "transaction", NOT_HASH, "evm/wrong-reader"],
   ["x402/upto/eip155/permit2", { network: "eip155:8453" }, "transaction", NOT_HASH, "evm/wrong-reader"],

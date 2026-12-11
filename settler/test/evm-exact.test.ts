@@ -146,7 +146,7 @@ describe("x402/exact/eip155/eip3009 through the evm module", () => {
     expect(chain.methods).toEqual([]);
   });
 
-  it("refuses, before the class is asked, an option with splits, Circle's batched option, and a verifyingContract that is not the asset", async () => {
+  it("refuses, before the class is asked, an option with splits, Circle's batched option, a verifyingContract that is not the asset, and one that names a settlement on Tempo", async () => {
     const { settler } = await exactOn();
     const o = PAYMENT_3009.accepted;
     const gateway = pointer<PaymentPayload>(GATEWAY, "/buyer/rows/1/input/presented");
@@ -154,6 +154,10 @@ describe("x402/exact/eip155/eip3009 through the evm module", () => {
       ["splits", { ...PAYMENT_3009, accepted: { ...o, extra: { ...o.extra, splits: [{ payTo: o.payTo, bps: 10000 }] } } }],
       ["GatewayWalletBatched", { ...PAYMENT_3009, accepted: { ...o, extra: { ...o.extra, name: "GatewayWalletBatched" } } }],
       ["verifyingContract", { ...PAYMENT_3009, accepted: { ...o, extra: { ...o.extra, verifyingContract: o.payTo } } }],
+      // Tempo's facilitator's option with the payout address alone, as its guide's `evm.charge` writes it, and with the
+      // binding: lcp's EIP-3009 pairing takes the first, and the settler would send the payment to Tempo's deposit address.
+      ["tempoSettlement", { ...PAYMENT_3009, accepted: { ...o, extra: { ...o.extra, tempoSettlement: o.payTo } } }],
+      ["tempoSettlementBinding", { ...PAYMENT_3009, accepted: { ...o, extra: { ...o.extra, tempoSettlement: o.payTo, tempoSettlementBinding: "nonce-v1" } } }],
       ["the gateway-batched vector's payment", gateway],
     ];
     for (const [name, payload] of cases) {

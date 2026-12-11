@@ -365,7 +365,8 @@ range.
   TypeScript, Python and MCP clients.
 - [`@integraledger/profile-facilitator`](https://github.com/IntegraLedger/integra-protocol/tree/main/settler): the
   settler, an x402 facilitator (`/supported`, `/verify`, `/settle`) for the x402 pairings this package implements,
-  except the two another party settles (`x402/exact/eip155/gateway-batched` and `x402/batch-settlement/cloudflare`).
+  except the three another party settles (`x402/exact/eip155/gateway-batched`, `x402/exact/eip155/tempo-settlement`
+  and `x402/batch-settlement/cloudflare`).
 
 ## Contributing
 
