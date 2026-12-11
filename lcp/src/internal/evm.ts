@@ -227,12 +227,13 @@ export interface EvmReader {
     toBlock: bigint;
   }): Promise<readonly EvmLogEntry[]>;
   /**
-   * `eth_getBlockByNumber(at, false)`: its number and timestamp. Rejects with a `ReaderError` of kind `history` where the
+   * `eth_getBlockByNumber(at, false)`: its number, its timestamp and its hash, which a read of a payment at coverage
+   * `none` whose option states its agreement's position holds that position to. Rejects with a `ReaderError` of kind `history` where the
    * endpoint does not hold that block. Absent where the reader reads no block; a read that needs a block's time then
    * reads no lapse, and the x402 reads on eip155, which read no latest head through it, make no search, as through a
    * reader with no log query.
    */
-  block?(at: "latest" | "safe" | "finalized" | bigint): Promise<{ number: bigint; timestamp: bigint }>;
+  block?(at: "latest" | "safe" | "finalized" | bigint): Promise<{ number: bigint; timestamp: bigint; hash?: Hex }>;
   /**
    * The headers of blocks `from` to `to`, in order from `from`: as many as the reader serves in one call and at least
    * one, `null` in place of a block the endpoint does not hold (`eth_getHeaderByNumber`, or `eth_getBlockByNumber(n,

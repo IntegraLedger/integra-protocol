@@ -9,6 +9,7 @@
  * head the read reached, the latest, is the `through` of every `failed` answer. `decide` composes the answer; each
  * pairing's `status` is `statusOf` over its read.
  */
+import type { Agreed, AgreedAt } from "./agreed.js";
 import type { AtIssue } from "./position.js";
 import { agreementValue, type AtrHash } from "./core.js";
 import { addressOfWord, addressWord, bytesOf, concat, hexOf, keccakHex, uintOf, uintWord, wordAt, type Hex } from "../evm-abi.js";
@@ -42,6 +43,7 @@ import {
 import {
   decide,
   fromReference,
+  needsBound,
   type Act,
   type Facts,
   type Moved,
@@ -190,6 +192,11 @@ export interface ReadSpec<R> {
   readonly presented: (ref: unknown) => Signed | undefined;
   /** The reference's payer, against which a signer is tested. */
   readonly payer: (ref: R) => Hex;
+  /**
+   * At coverage `none`, the place of the agreement the reference states, read against the final block (`Facts.bound`),
+   * where the read found a transaction to place against it; absent at coverage `full`.
+   */
+  readonly agreed?: (ref: R, reader: EvmReader, final: bigint) => Promise<Agreed<bigint>>;
 }
 
 /**
@@ -206,6 +213,12 @@ export interface EvmReadRefBase {
   readonly position?: AtIssue<bigint, Hex>;
   /** A transaction a settler or the caller named, read beside the search; never needed. */
   readonly transaction?: Hex;
+  /**
+   * On a pairing at coverage `none`, the agreement the payment follows, as the option the payment answers states it: its
+   * transaction on this network, or the position it settled by. The pairing's `reference` takes it from that option
+   * alone; absent where it states none, and on every pairing at coverage `full`.
+   */
+  readonly agreement?: AgreedAt<bigint, Hex>;
 }
 
 /** The reference every x402 eip155 read takes: `EvmReadRefBase` and H. */
@@ -394,11 +407,13 @@ async function factsOf<R extends EvmReadRefBase>(
     if ("unreadable" in c) return { failed: c.unreadable };
     if ("undecodable" in c) return { undecodable: receipt.blockNumber };
     const at = receipt.blockNumber;
+    // Its index in its block, by which a transaction at coverage `none` is placed against its agreement's.
+    const placedIn = spec.agreed === undefined || receipt.transactionIndex === undefined ? {} : { index: receipt.transactionIndex };
     return {
       seen: c.seen.map((s) => {
         const given = givenTx.has(key) || (s.signed !== undefined && givenRefs.some((p) => presentation(p, s.signed) === "yes"));
         const presented = presentation(presentedHere, s.signed);
-        return { ...s, transaction: hash, position: at, mark: markOf(at), ...(given ? { given } : {}), presented };
+        return { ...s, transaction: hash, position: at, ...placedIn, mark: markOf(at), ...(given ? { given } : {}), presented };
       }),
     };
   };
@@ -876,6 +891,13 @@ async function factsOf<R extends EvmReadRefBase>(
 
   await judge();
   const read = compose();
+  // At coverage `none`, a transaction found is placed against the agreement the reference states.
+  if (spec.agreed !== undefined) {
+    if (!needsBound(read.facts)) return read;
+    const agreed = await spec.agreed(ref, reader, heads.final.number);
+    if ("unreadable" in agreed) return agreed;
+    return "bound" in agreed ? { facts: { ...read.facts, bound: agreed.bound } } : read;
+  }
   // The walk begins where the read would otherwise answer `absence-unproven`: the listing read whole, and found nothing
   // that decides the answer. It reads from the search's start to the latest head, within the calls one call may make,
   // and from then on is the search (`EvmCursor.proof`); the position's `block` stays where the listing reached. A

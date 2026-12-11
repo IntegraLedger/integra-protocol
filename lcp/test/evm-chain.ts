@@ -8,6 +8,8 @@ import { ReaderError, type EvmLog, type EvmLogEntry, type EvmReader, type EvmTra
 export interface ChainTx {
   readonly hash: Hex;
   readonly block: bigint;
+  /** Its index in its block, which its receipt states where given. */
+  readonly index?: number;
   readonly status: 0 | 1;
   readonly logs: readonly EvmLog[];
   readonly from?: Hex;
@@ -50,7 +52,7 @@ export function readerOf(c: Chain): EvmReader & { readonly asked: string[] } {
       asked.push(`receipt ${tx}`);
       const t = byHash.get(lower(tx));
       if (t === undefined || t.block > c.heads.latest) return null;
-      return { transactionHash: t.hash, status: t.status, blockNumber: t.block, logs: t.logs.map((l) => ({ ...l, topics: [...l.topics] })) };
+      return { transactionHash: t.hash, status: t.status, blockNumber: t.block, ...(t.index === undefined ? {} : { transactionIndex: t.index }), logs: t.logs.map((l) => ({ ...l, topics: [...l.topics] })) };
     },
     blockNumber: async (tag) => mark(tag),
     transaction: async (tx): Promise<EvmTransaction | null> => {

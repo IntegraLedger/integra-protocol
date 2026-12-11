@@ -361,11 +361,10 @@ export const EIP155_X402 = /* @__PURE__ */ freeze({
       note: "receipt, a transaction, a block by mark",
       search:
         "No search: the transaction the seller names, read for a `Transfer` from the payment's `delegator` to the option's " +
-        "`payTo`, whatever its amount, after the position recorded when the agreement settled, and never the agreement's " +
-        "own transaction. With no transaction named, nothing is read: `pending`, `search-incomplete`, with no range " +
-        "left. A position above the final head the reader serves places no transaction: `pending`, " +
-        "`search-incomplete`. With no position, a transaction the endpoint does not hold is `pending`, " +
-        "`absence-unproven`, a lookup by hash proving no absence.",
+        "`payTo`, whatever its amount, after the agreement the option states, its transaction's receipt or its block's hash " +
+        "read beside it; with none stated or shown, `pending`, `agreement-unshown`. With no transaction named, nothing is " +
+        "read: `pending`, `search-incomplete`, with no range left. With no position at issue, a transaction the endpoint " +
+        "does not hold is `pending`, `absence-unproven`, a lookup by hash proving no absence.",
       contracts: [],
       lapse: "none: never `failed` for lapse",
     },
@@ -376,11 +375,13 @@ export const EIP155_X402 = /* @__PURE__ */ freeze({
     confirmed: "yes",
     proves:
       "Before this payment was taken, an account signed an agreement transaction carrying this ATR's hash on " +
-      "<network>, recorded in <transaction>; this shows neither that the account is the payer nor what the agreement " +
-      "moved. The ATR was assembled and delivered before the payment, and the payment payload echoed this ATR's hash " +
-      "in the legalContext entry of x402's extensions. The read found the named settlement transaction, after the " +
-      "agreement's position, holding a transfer from the payment's delegator to the payee. The delegation does not " +
-      "sign the hash, and the settlement transaction does not carry it.",
+      "<network>, recorded in <transaction>; this shows nothing of what the agreement moved. The ATR was assembled and " +
+      "delivered before the payment, and the payment payload echoed this ATR's hash in the legalContext entry of " +
+      "x402's extensions. The read found the named settlement transaction, after the agreement, holding a transfer " +
+      "from the payment's delegator to the payee. Where the option names the agreement's transaction, on this " +
+      "payment's network, the read found it carrying the hash and signed by the delegator; where it states the block " +
+      "the agreement settled by, when it settled and who signed it are the seller's statements. The delegation does " +
+      "not sign the hash, and the settlement transaction does not carry it.",
   },
   "x402/exact/eip155/gateway-batched": {
     coverage: "none",

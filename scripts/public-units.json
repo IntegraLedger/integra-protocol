@@ -77,6 +77,20 @@
       "fixedBy": "read-status.md; read-status.json."
     },
     {
+      "unit": "The agreement a payment follows",
+      "exports": {
+        ".": ["LEGAL_CONTEXT_AGREEMENT", "StatedAgreement", "AgreedAt"],
+        "./aptos": ["AgreedAt"],
+        "./hedera": ["AgreedAt"],
+        "./mpp": ["LEGAL_CONTEXT_AGREEMENT", "agreementOf", "withAgreement", "StatedAgreement", "AgreedAt"],
+        "./svm": ["AgreedAt"],
+        "./x402": ["LEGAL_CONTEXT_AGREEMENT", "agreementOf", "withAgreement", "StatedAgreement", "AgreedAt"],
+        "./xrpl": ["AgreedAt"]
+      },
+      "use": "Any seller whose payment carries no H says in its x402 option or MPP challenge which agreement that payment follows, by the agreement's transaction or by the block of the payment's ledger it settled by, and any reader takes it back from the offer as the seller issued it: the bound a payment must come after to settle, as each pairing's reference carries it.",
+      "fixedBy": "read-status.md, rules 7 and 16; legal-context-agreement.json."
+    },
+    {
       "unit": "The position at issue",
       "exports": {
         ".": ["LEGAL_CONTEXT_POSITION", "IssuePosition", "AtIssue"],

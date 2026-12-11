@@ -19,6 +19,8 @@ export const CONSTRUCTED = true;
  * keccak256 is its hash (`ledgerHash`). One without signed bytes stands for a body the node does not hold.
  */
 export interface LedgerTx {
+  /** Its index in its block, which its receipt states where given. */
+  readonly index?: number;
   readonly hash: Hex;
   readonly block: bigint;
   readonly status: 0 | 1;
@@ -77,7 +79,7 @@ export function ledgerReader(spec: LedgerSpec): EvmSearchReader & { readonly cal
     async receipt(tx: Hex): Promise<EvmReceipt | null> {
       guard("receipt");
       const t = byHash(tx);
-      return t === undefined || !visible(t) ? null : { transactionHash: t.hash, status: t.status, blockNumber: t.block, logs: t.logs };
+      return t === undefined || !visible(t) ? null : { transactionHash: t.hash, status: t.status, blockNumber: t.block, ...(t.index === undefined ? {} : { transactionIndex: t.index }), logs: t.logs };
     },
     async blockNumber(tag: "safe" | "finalized"): Promise<bigint> {
       guard("blockNumber");

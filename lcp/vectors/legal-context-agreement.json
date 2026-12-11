@@ -1,0 +1,663 @@
+{
+ "about": "The agreement a payment at coverage none follows (read-status rule 7), as the seller's offer states it in the member legalContextAgreement: an object of exactly transaction, the agreement's transaction on the payment's own network in that ledger's spelling, or exactly position, the final block of the payment's ledger when an agreement on another network settled, {number, hash} as the position at issue is written. x402 carries it in the option's extra (x402); MPP in the challenge's opaque, as the one JSON text JSON.stringify writes of it (mpp). Each row gives the offer and the agreement read, null where it states none; each refusal row the code. Every transaction and hash is constructed, in the ledger's own spelling; no expected value was taken from the package's output.",
+ "x402": [
+  {
+   "case": "eip155: the agreement's own transaction",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextAgreement": {
+      "transaction": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+     }
+    }
+   },
+   "expect": {
+    "transaction": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+   }
+  },
+  {
+   "case": "eip155: the block an agreement on another network settled by",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextAgreement": {
+      "position": {
+       "number": "23904051",
+       "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+      }
+     }
+    }
+   },
+   "expect": {
+    "position": {
+     "number": "23904051",
+     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+    }
+   }
+  },
+  {
+   "case": "xrpl: the agreement's own transaction, in upper case",
+   "option": {
+    "scheme": "exact",
+    "network": "xrpl:0",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextAgreement": {
+      "transaction": "A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1"
+     }
+    }
+   },
+   "expect": {
+    "transaction": "A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1"
+   }
+  },
+  {
+   "case": "xrpl: a validated ledger",
+   "option": {
+    "scheme": "exact",
+    "network": "xrpl:0",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextAgreement": {
+      "position": {
+       "number": "91000000",
+       "hash": "B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2"
+      }
+     }
+    }
+   },
+   "expect": {
+    "position": {
+     "number": "91000000",
+     "hash": "B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2"
+    }
+   }
+  },
+  {
+   "case": "hedera: the agreement's own transaction, in the Mirror Node's form",
+   "option": {
+    "scheme": "exact",
+    "network": "hedera:mainnet",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextAgreement": {
+      "transaction": "0.0.1235-1700000000-000000001"
+     }
+    }
+   },
+   "expect": {
+    "transaction": "0.0.1235-1700000000-000000001"
+   }
+  },
+  {
+   "case": "hedera: a mirror block",
+   "option": {
+    "scheme": "exact",
+    "network": "hedera:mainnet",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextAgreement": {
+      "position": {
+       "number": "80000000",
+       "hash": "0xc3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"
+      }
+     }
+    }
+   },
+   "expect": {
+    "position": {
+     "number": "80000000",
+     "hash": "0xc3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"
+    }
+   }
+  },
+  {
+   "case": "aptos: a ledger version",
+   "option": {
+    "scheme": "exact",
+    "network": "aptos:1",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextAgreement": {
+      "position": {
+       "number": "2500000000",
+       "hash": "0xd4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4"
+      }
+     }
+    }
+   },
+   "expect": {
+    "position": {
+     "number": "2500000000",
+     "hash": "0xd4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4"
+    }
+   }
+  },
+  {
+   "case": "solana: the agreement's own transaction, its first signature",
+   "option": {
+    "scheme": "exact",
+    "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextAgreement": {
+      "transaction": "4ERs49G2G9aDXZ986XHvFySoCNYLpC7VsrYUJ88BbxssCk1Bz3MTgAHLbopbz9hoQgtVSzVPnqyKGTqnwmWJKP7n"
+     }
+    }
+   },
+   "expect": {
+    "transaction": "4ERs49G2G9aDXZ986XHvFySoCNYLpC7VsrYUJ88BbxssCk1Bz3MTgAHLbopbz9hoQgtVSzVPnqyKGTqnwmWJKP7n"
+   }
+  },
+  {
+   "case": "solana: a finalized slot",
+   "option": {
+    "scheme": "exact",
+    "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextAgreement": {
+      "position": {
+       "number": "300000000",
+       "hash": "EkSnNWid2cvwEVnVx9aBqawnmiCNiDgp3gUdkDPTKN1N"
+      }
+     }
+    }
+   },
+   "expect": {
+    "position": {
+     "number": "300000000",
+     "hash": "EkSnNWid2cvwEVnVx9aBqawnmiCNiDgp3gUdkDPTKN1N"
+    }
+   }
+  },
+  {
+   "case": "no member",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {}
+   },
+   "expect": null
+  }
+ ],
+ "x402Refused": [
+  {
+   "case": "both members",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextAgreement": {
+      "transaction": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "position": {
+       "number": "1",
+       "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+      }
+     }
+    }
+   },
+   "expect": "x402/agreement-malformed"
+  },
+  {
+   "case": "neither member",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextAgreement": {}
+    }
+   },
+   "expect": "x402/agreement-malformed"
+  },
+  {
+   "case": "a member beside transaction",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextAgreement": {
+      "transaction": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "network": "eip155:1"
+     }
+    }
+   },
+   "expect": "x402/agreement-malformed"
+  },
+  {
+   "case": "a transaction in upper case",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextAgreement": {
+      "transaction": "0xA1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1"
+     }
+    }
+   },
+   "expect": "x402/agreement-malformed"
+  },
+  {
+   "case": "a transaction of 31 bytes",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextAgreement": {
+      "transaction": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+     }
+    }
+   },
+   "expect": "x402/agreement-malformed"
+  },
+  {
+   "case": "a transaction that is no string",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextAgreement": {
+      "transaction": 7
+     }
+    }
+   },
+   "expect": "x402/agreement-malformed"
+  },
+  {
+   "case": "a position whose number has a leading zero",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextAgreement": {
+      "position": {
+       "number": "01",
+       "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+      }
+     }
+    }
+   },
+   "expect": "x402/agreement-malformed"
+  },
+  {
+   "case": "a position whose number is a JSON number",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextAgreement": {
+      "position": {
+       "number": 1,
+       "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+      }
+     }
+    }
+   },
+   "expect": "x402/agreement-malformed"
+  },
+  {
+   "case": "a position whose hash is in upper case",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextAgreement": {
+      "position": {
+       "number": "1",
+       "hash": "0xB2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2"
+      }
+     }
+    }
+   },
+   "expect": "x402/agreement-malformed"
+  },
+  {
+   "case": "a position with no hash",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextAgreement": {
+      "position": {
+       "number": "1"
+      }
+     }
+    }
+   },
+   "expect": "x402/agreement-malformed"
+  },
+  {
+   "case": "a string",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextAgreement": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    }
+   },
+   "expect": "x402/agreement-malformed"
+  },
+  {
+   "case": "a list",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextAgreement": [
+      "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+     ]
+    }
+   },
+   "expect": "x402/agreement-malformed"
+  },
+  {
+   "case": "xrpl: a transaction in lower case",
+   "option": {
+    "scheme": "exact",
+    "network": "xrpl:0",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextAgreement": {
+      "transaction": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+     }
+    }
+   },
+   "expect": "x402/agreement-malformed"
+  },
+  {
+   "case": "hedera: a transaction id in the SDK's form",
+   "option": {
+    "scheme": "exact",
+    "network": "hedera:mainnet",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextAgreement": {
+      "transaction": "0.0.1235@1700000000.000000001"
+     }
+    }
+   },
+   "expect": "x402/agreement-malformed"
+  },
+  {
+   "case": "hedera: a transaction id whose nanoseconds are not nine digits",
+   "option": {
+    "scheme": "exact",
+    "network": "hedera:mainnet",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextAgreement": {
+      "transaction": "0.0.1235-1700000000-1"
+     }
+    }
+   },
+   "expect": "x402/agreement-malformed"
+  },
+  {
+   "case": "solana: a signature of 32 bytes",
+   "option": {
+    "scheme": "exact",
+    "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextAgreement": {
+      "transaction": "EkSnNWid2cvwEVnVx9aBqawnmiCNiDgp3gUdkDPTKN1N"
+     }
+    }
+   },
+   "expect": "x402/agreement-malformed"
+  },
+  {
+   "case": "null",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextAgreement": null
+    }
+   },
+   "expect": "x402/agreement-malformed"
+  }
+ ],
+ "mpp": [
+  {
+   "case": "the one text of a transaction",
+   "challenge": {
+    "id": "issued-by-the-seller",
+    "realm": "api.seller.example",
+    "method": "evm",
+    "intent": "charge",
+    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzMiwiY3JlZGVudGlhbFR5cGVzIjpbImhhc2giXX0sInJlY2lwaWVudCI6IjB4MjA5NjkzQmM2YWZjMEM1MzI4YkEzNkZhRjAzQzUxNEVGMzEyMjg3QyJ9",
+    "opaque": "eyJsZWdhbENvbnRleHRBZ3JlZW1lbnQiOiJ7XCJ0cmFuc2FjdGlvblwiOlwiMHhhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExXCJ9Iiwic2VsbGVyIjoib3duIn0"
+   },
+   "expect": {
+    "transaction": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+   }
+  },
+  {
+   "case": "the one text of a position",
+   "challenge": {
+    "id": "issued-by-the-seller",
+    "realm": "api.seller.example",
+    "method": "evm",
+    "intent": "charge",
+    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzMiwiY3JlZGVudGlhbFR5cGVzIjpbImhhc2giXX0sInJlY2lwaWVudCI6IjB4MjA5NjkzQmM2YWZjMEM1MzI4YkEzNkZhRjAzQzUxNEVGMzEyMjg3QyJ9",
+    "opaque": "eyJsZWdhbENvbnRleHRBZ3JlZW1lbnQiOiJ7XCJwb3NpdGlvblwiOntcIm51bWJlclwiOlwiMjM5MDQwNTFcIixcImhhc2hcIjpcIjB4NWQ4YTNiMWUwYzJmNGE2YjlkN2UxZjNhNWM3YjlkMWUzZjVhN2M5YjFkM2U1ZjdhOWMxYjNkNWU3ZjlhMWMzYlwifX0iLCJzZWxsZXIiOiJvd24ifQ"
+   },
+   "expect": {
+    "position": {
+     "number": "23904051",
+     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+    }
+   }
+  },
+  {
+   "case": "no member",
+   "challenge": {
+    "id": "issued-by-the-seller",
+    "realm": "api.seller.example",
+    "method": "evm",
+    "intent": "charge",
+    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzMiwiY3JlZGVudGlhbFR5cGVzIjpbImhhc2giXX0sInJlY2lwaWVudCI6IjB4MjA5NjkzQmM2YWZjMEM1MzI4YkEzNkZhRjAzQzUxNEVGMzEyMjg3QyJ9",
+    "opaque": "eyJzZWxsZXIiOiJvd24ifQ"
+   },
+   "expect": null
+  }
+ ],
+ "mppRefused": [
+  {
+   "case": "no JSON text",
+   "challenge": {
+    "id": "issued-by-the-seller",
+    "realm": "api.seller.example",
+    "method": "evm",
+    "intent": "charge",
+    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzMiwiY3JlZGVudGlhbFR5cGVzIjpbImhhc2giXX0sInJlY2lwaWVudCI6IjB4MjA5NjkzQmM2YWZjMEM1MzI4YkEzNkZhRjAzQzUxNEVGMzEyMjg3QyJ9",
+    "opaque": "eyJsZWdhbENvbnRleHRBZ3JlZW1lbnQiOiIweGExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTEiLCJzZWxsZXIiOiJvd24ifQ"
+   },
+   "expect": "mpp/agreement-malformed"
+  },
+  {
+   "case": "a space",
+   "challenge": {
+    "id": "issued-by-the-seller",
+    "realm": "api.seller.example",
+    "method": "evm",
+    "intent": "charge",
+    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzMiwiY3JlZGVudGlhbFR5cGVzIjpbImhhc2giXX0sInJlY2lwaWVudCI6IjB4MjA5NjkzQmM2YWZjMEM1MzI4YkEzNkZhRjAzQzUxNEVGMzEyMjg3QyJ9",
+    "opaque": "eyJsZWdhbENvbnRleHRBZ3JlZW1lbnQiOiJ7XCJ0cmFuc2FjdGlvblwiOiBcIjB4YTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMVwifSIsInNlbGxlciI6Im93biJ9"
+   },
+   "expect": "mpp/agreement-malformed"
+  },
+  {
+   "case": "a newline",
+   "challenge": {
+    "id": "issued-by-the-seller",
+    "realm": "api.seller.example",
+    "method": "evm",
+    "intent": "charge",
+    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzMiwiY3JlZGVudGlhbFR5cGVzIjpbImhhc2giXX0sInJlY2lwaWVudCI6IjB4MjA5NjkzQmM2YWZjMEM1MzI4YkEzNkZhRjAzQzUxNEVGMzEyMjg3QyJ9",
+    "opaque": "eyJsZWdhbENvbnRleHRBZ3JlZW1lbnQiOiJ7XCJ0cmFuc2FjdGlvblwiOlwiMHhhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExXCJ9XG4iLCJzZWxsZXIiOiJvd24ifQ"
+   },
+   "expect": "mpp/agreement-malformed"
+  },
+  {
+   "case": "a member named twice",
+   "challenge": {
+    "id": "issued-by-the-seller",
+    "realm": "api.seller.example",
+    "method": "evm",
+    "intent": "charge",
+    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzMiwiY3JlZGVudGlhbFR5cGVzIjpbImhhc2giXX0sInJlY2lwaWVudCI6IjB4MjA5NjkzQmM2YWZjMEM1MzI4YkEzNkZhRjAzQzUxNEVGMzEyMjg3QyJ9",
+    "opaque": "eyJsZWdhbENvbnRleHRBZ3JlZW1lbnQiOiJ7XCJ0cmFuc2FjdGlvblwiOlwiMHhiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyYjJiMmIyXCIsXCJ0cmFuc2FjdGlvblwiOlwiMHhhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExXCJ9Iiwic2VsbGVyIjoib3duIn0"
+   },
+   "expect": "mpp/agreement-malformed"
+  },
+  {
+   "case": "both members",
+   "challenge": {
+    "id": "issued-by-the-seller",
+    "realm": "api.seller.example",
+    "method": "evm",
+    "intent": "charge",
+    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzMiwiY3JlZGVudGlhbFR5cGVzIjpbImhhc2giXX0sInJlY2lwaWVudCI6IjB4MjA5NjkzQmM2YWZjMEM1MzI4YkEzNkZhRjAzQzUxNEVGMzEyMjg3QyJ9",
+    "opaque": "eyJsZWdhbENvbnRleHRBZ3JlZW1lbnQiOiJ7XCJ0cmFuc2FjdGlvblwiOlwiMHhhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExXCIsXCJwb3NpdGlvblwiOntcIm51bWJlclwiOlwiMVwiLFwiaGFzaFwiOlwiMHg1ZDhhM2IxZTBjMmY0YTZiOWQ3ZTFmM2E1YzdiOWQxZTNmNWE3YzliMWQzZTVmN2E5YzFiM2Q1ZTdmOWExYzNiXCJ9fSIsInNlbGxlciI6Im93biJ9"
+   },
+   "expect": "mpp/agreement-malformed"
+  },
+  {
+   "case": "hash before number",
+   "challenge": {
+    "id": "issued-by-the-seller",
+    "realm": "api.seller.example",
+    "method": "evm",
+    "intent": "charge",
+    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzMiwiY3JlZGVudGlhbFR5cGVzIjpbImhhc2giXX0sInJlY2lwaWVudCI6IjB4MjA5NjkzQmM2YWZjMEM1MzI4YkEzNkZhRjAzQzUxNEVGMzEyMjg3QyJ9",
+    "opaque": "eyJsZWdhbENvbnRleHRBZ3JlZW1lbnQiOiJ7XCJwb3NpdGlvblwiOntcImhhc2hcIjpcIjB4NWQ4YTNiMWUwYzJmNGE2YjlkN2UxZjNhNWM3YjlkMWUzZjVhN2M5YjFkM2U1ZjdhOWMxYjNkNWU3ZjlhMWMzYlwiLFwibnVtYmVyXCI6XCIxXCJ9fSIsInNlbGxlciI6Im93biJ9"
+   },
+   "expect": "mpp/agreement-malformed"
+  },
+  {
+   "case": "a member name written with an escape",
+   "challenge": {
+    "id": "issued-by-the-seller",
+    "realm": "api.seller.example",
+    "method": "evm",
+    "intent": "charge",
+    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzMiwiY3JlZGVudGlhbFR5cGVzIjpbImhhc2giXX0sInJlY2lwaWVudCI6IjB4MjA5NjkzQmM2YWZjMEM1MzI4YkEzNkZhRjAzQzUxNEVGMzEyMjg3QyJ9",
+    "opaque": "eyJsZWdhbENvbnRleHRBZ3JlZW1lbnQiOiJ7XCJcXHUwMDc0cmFuc2FjdGlvblwiOlwiMHhhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExXCJ9Iiwic2VsbGVyIjoib3duIn0"
+   },
+   "expect": "mpp/agreement-malformed"
+  },
+  {
+   "case": "a transaction in upper case",
+   "challenge": {
+    "id": "issued-by-the-seller",
+    "realm": "api.seller.example",
+    "method": "evm",
+    "intent": "charge",
+    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzMiwiY3JlZGVudGlhbFR5cGVzIjpbImhhc2giXX0sInJlY2lwaWVudCI6IjB4MjA5NjkzQmM2YWZjMEM1MzI4YkEzNkZhRjAzQzUxNEVGMzEyMjg3QyJ9",
+    "opaque": "eyJsZWdhbENvbnRleHRBZ3JlZW1lbnQiOiJ7XCJ0cmFuc2FjdGlvblwiOlwiMHhBMUExQTFBMUExQTFBMUExQTFBMUExQTFBMUExQTFBMUExQTFBMUExQTFBMUExQTFBMUExQTFBMUExQTFBMUExXCJ9Iiwic2VsbGVyIjoib3duIn0"
+   },
+   "expect": "mpp/agreement-malformed"
+  }
+ ]
+}

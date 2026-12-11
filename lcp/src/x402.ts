@@ -69,6 +69,7 @@ import {
 } from "./internal/evm-x402-reads.js";
 import type { Broadcaster } from "./internal/broadcaster.js";
 import { x402Payee } from "./internal/payee.js";
+import { bigintAgreedAt } from "./internal/agreed.js";
 import type { AtIssue } from "./internal/position.js";
 import {
   LEGAL_CONTEXT,
@@ -78,7 +79,9 @@ import {
   paymentWith,
   isAmount,
   isTimeoutSeconds,
+  agreementOf,
   positionOf,
+  withoutAgreement,
   readFor,
   type OptionFilter,
   type X402Advertise,
@@ -104,7 +107,8 @@ export {
   type GatewayBatchedTypedData,
   type GatewayBatchedUnsigned,
 } from "./internal/evm-gateway-batched.js";
-export { LEGAL_CONTEXT, LEGAL_CONTEXT_SCHEMA, positionOf, withPosition } from "./internal/x402.js";
+export { agreementOf, LEGAL_CONTEXT, LEGAL_CONTEXT_SCHEMA, positionOf, withAgreement, withPosition } from "./internal/x402.js";
+export { LEGAL_CONTEXT_AGREEMENT, type AgreedAt, type StatedAgreement } from "./internal/agreed.js";
 export { LEGAL_CONTEXT_POSITION, type AtIssue, type IssuePosition } from "./internal/position.js";
 export {
   PAYMENT_REQUIRED,
@@ -571,12 +575,13 @@ async function authorizer(presented: unknown): Promise<Hex | Refusal> {
 }
 
 /**
- * The option unchanged: no x402 EVM pairing carries the hash inside the option. An option that carries a `refused`
- * member is `x402/option-malformed`; a value that is not an object comes back as it is.
+ * The option as the ATR's binding slot holds it: no x402 EVM pairing carries the hash inside the option, and the
+ * agreement a payment at coverage `none` follows, which the seller writes after H, is left out (`withoutAgreement`). An
+ * option that carries a `refused` member is `x402/option-malformed`; a value that is not an object comes back as it is.
  */
 function unplaced(option: PaymentRequirements): PaymentRequirements | Refusal {
   if (isObject(option) && carriesRefused(option)) return refusal("x402/option-malformed");
-  return option;
+  return withoutAgreement(option);
 }
 
 const pattern: LcpPattern = deepFreeze({
@@ -1258,7 +1263,8 @@ async function erc7710SaltBound(presented: unknown): Promise<AtrHash | Refusal> 
 /**
  * The read keys: the network, and the token's `Transfer` from the delegator, identified by the delegator alone, since
  * the delegation signs no payee; at the salt level also the manager's `RedeemedDelegation` whose leaf salt is H; and,
- * from `option`, its payee and the position at issue it states (`fromOption`).
+ * from `option`, its payee and the position at issue it states (`fromOption`); and, at the level that signs no H, the
+ * agreement `option` states the payment follows (`agreementOf`), a malformed one `x402/agreement-malformed`.
  */
 function erc7710Reference(id: typeof ERC7710 | typeof ERC7710_SALT) {
   const keys = erc7710Keys(id);
@@ -1266,7 +1272,11 @@ function erc7710Reference(id: typeof ERC7710 | typeof ERC7710_SALT) {
     const k = await keys(presented);
     if (isRefusal(k)) return k;
     const o = fromOption(presented, option);
-    return isRefusal(o) ? o : { ...k, ...o };
+    if (isRefusal(o)) return o;
+    const stated = id === ERC7710 ? agreementOf(option) : undefined;
+    if (isRefusal(stated)) return stated;
+    const agreement = bigintAgreedAt<Hex>(stated);
+    return { ...k, ...o, ...(agreement === undefined ? {} : { agreement }) };
   };
 }
 
@@ -1754,10 +1764,10 @@ export const uptoPermit2 = binding(
 
 /**
  * `x402/exact/eip155/erc7710`. The payee broadcasts (`broadcaster` answers `"payee"`): the seller's facilitator redeems
- * the delegation the payer signed. Nothing the delegator signed carries H, so a read of the chain alone never settles
- * it: its `status` reads the transaction the caller names, after the position at issue the reference states, which
- * `reference` takes from the option the payment answers, and holds it to a `Transfer` from the payment's `delegator` to
- * the option's payee.
+ * the delegation the payer signed. Nothing the delegator signed carries H, so its `status` settles the transaction the
+ * caller names only where it comes after the agreement the reference states, which `reference` takes from the option
+ * the payment answers (`agreementOf`), and holds it to a `Transfer` from the payment's `delegator` to the option's
+ * payee; with no agreement stated, or one not shown, it answers `pending`, `agreement-unshown`.
  */
 export const exactErc7710 = binding(
   ERC7710,

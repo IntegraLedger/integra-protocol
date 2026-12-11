@@ -22,6 +22,7 @@ import { x402ExactPermit2ProxyABI } from "@x402/evm";
 import { ESCROW, EXACT_PERMIT2_PROXY, PAYMENT_AUTHORIZED_TOPIC, ReaderError, type EvmStatus, type Hex } from "../src/evm.js";
 import { SYSTEM_TRANSFER_EMITTER } from "../src/internal/evm-x402.js";
 import { abiStringOf, readerOf, wordOf, type Chain, type ChainTx } from "./evm-chain.js";
+import { agreedBy, hashing } from "./evm-agreed.js";
 import { atIssue, issuedAt } from "./evm-blocks.js";
 
 const EIP3009_ABI = parseAbi([
@@ -292,11 +293,11 @@ describe("x402/exact/eip155/eip3009: a use on another contract than the asset", 
 
 describe("x402/exact/eip155/erc7710: the transaction a report names, read with no single-use value", () => {
   const delegator = payer.address.toLowerCase() as Hex;
-  const ref7710 = { network: NETWORK, payee: PAYEE, h: H, payer: delegator, asset: ASSET, transaction: T1, position: atIssue(BASE) };
+  const ref7710 = { network: NETWORK, payee: PAYEE, h: H, payer: delegator, asset: ASSET, transaction: T1, position: atIssue(BASE), ...agreedBy(BASE + 5n) };
   const transfer = (to: Hex) => useLogs(ASSET).slice(1).map((l) => ({ ...l, topics: [l.topics[0]!, l.topics[1]!, `0x${"00".repeat(12)}${to.slice(2)}` as Hex] }));
   const ledger = (tx: ChainTx): Chain => ({ ...chainWith([tx]), heads: { finalized: BASE + 40n, safe: BASE + 40n, latest: BASE + 50n } });
   const read = (tx: ChainTx, q: object = { act: "payment", finality: "finalized" }) =>
-    exactErc7710.status!(ref7710 as never, readerOf(ledger(tx)), q as never);
+    exactErc7710.status!(ref7710 as never, hashing(readerOf(ledger(tx))), q as never);
 
   it("is settled where it holds a Transfer from the delegator to the payee's account", async () => {
     expect(await read({ hash: T1, block: BASE + 10n, status: 1, logs: transfer(PAYEE) })).toMatchObject({ state: "settled", transaction: T1 });
@@ -354,8 +355,8 @@ describe("x402/exact/eip155/erc7710 on Arc: the asset contract's own Transfer, n
   const own = { address: USDC, topics, data: amount(VALUE) };
   const read = (logs: ChainTx["logs"]) =>
     exactErc7710.status!(
-      issuedAt({ network: ARC, payee: PAYEE, h: H, payer: delegator, asset: USDC, transaction: T1 } as never, BASE),
-      readerOf({ ...chainWith([{ hash: T1, block: BASE + 10n, status: 1, logs }]), network: ARC }),
+      issuedAt({ network: ARC, payee: PAYEE, h: H, payer: delegator, asset: USDC, transaction: T1, ...agreedBy(BASE + 5n) } as never, BASE),
+      hashing(readerOf({ ...chainWith([{ hash: T1, block: BASE + 10n, status: 1, logs }]), network: ARC })),
       query as never,
     );
 

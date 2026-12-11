@@ -60,6 +60,7 @@ import {
 } from "../src/x402.js";
 import { pairingOf } from "../src/index.js";
 import { readerOf } from "./evm-chain.js";
+import { agreedBy, hashing } from "./evm-agreed.js";
 import { rowsOf } from "./rows.js";
 import { issuedAt } from "./evm-blocks.js";
 
@@ -892,7 +893,7 @@ describe("x402-exact-eip155-erc7710.json and x402-exact-eip155-erc7710-salt.json
     const paid = { address: f.option.asset as Hex, topics: [TRANSFER_TOPIC as Hex, word(f.payer), word(f.option.payTo)], data: ("0x" + (10000).toString(16).padStart(64, "0")) as Hex };
     const T = ("0x" + "33".repeat(32)) as Hex;
     const ledger = (logs: EvmReceipt["logs"]) =>
-      readerOf({ network: "eip155:84532", heads: { finalized: 140n, safe: 140n, latest: 150n }, time: (b) => 1_700_000_000n + b, txs: [{ hash: T, block: 110n, status: 1, logs }] });
+      hashing(readerOf({ network: "eip155:84532", heads: { finalized: 140n, safe: 140n, latest: 150n }, time: (b) => 1_700_000_000n + b, txs: [{ hash: T, block: 110n, status: 1, logs }] }));
     const query = { act: "payment", finality: "finalized" } as never;
 
     const salted = (await referenceOf(exactErc7710Salt, await payment(encode([signedLeaf]), ES.fixed.delegationManager))) as Erc7710Ref;
@@ -902,7 +903,7 @@ describe("x402-exact-eip155-erc7710.json and x402-exact-eip155-erc7710-salt.json
 
     // The level that signs no H: a leaf whose salt is not H, read in the transaction the caller names.
     const unsalted = { ...signedLeaf, salt: ES.plantLeafNotRoot.leafSalt };
-    const named = { ...((await referenceOf(exactErc7710, await payment(encode([unsalted]), ES.fixed.delegationManager))) as Erc7710Ref), transaction: T };
+    const named = { ...((await referenceOf(exactErc7710, await payment(encode([unsalted]), ES.fixed.delegationManager))) as Erc7710Ref), transaction: T, ...agreedBy(105n) };
     expect(named.presented).toEqual({
       delegation: hashStruct({ data: { ...unsalted, salt: BigInt(unsalted.salt) }, primaryType: "Delegation", types: delegationTypes }),
     });
