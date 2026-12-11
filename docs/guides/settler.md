@@ -292,10 +292,12 @@ Each member, one entry per network unless it says otherwise:
   with its algod node; `indexer`, the seller's Indexer, which lcp's read uses; `algod`, optional, the seller's archival
   algod, whose blocks lcp's walk reads (`GET /v2/status` and `GET /v2/blocks/{round}?format=msgpack`) where the read is
   given a position; `algodToken`, optional, that algod's API token, sent as `X-Algo-API-Token`, a secret that no log and
-  no error names. The module gives the read no position: a position that lets the read prove absence is one from when H
-  was made, which no x402 call carries to the settler, and one read at the claim would read a payer's body that landed
-  before the claim as `before-position`, or not at all. So the read searches the Indexer's listing, which proves no
-  absence: an Algorand payment that never landed reads `pending`, `absence-unproven`, never `failed`. The settler trusts
+  no error names. The read starts at the position at issue the option states, a round and its block's hash, which
+  lcp's `reference` takes from the option as the seller issued it; the module reads no position of its own, since one
+  read at the claim would read a payer's body that landed before the claim as `before-position`, or not at all. From
+  the option's position lcp's walk of algod's blocks can prove absence; with none, the read searches the Indexer's
+  listing, which proves none: an Algorand payment that never landed reads `pending`, `absence-unproven`, never
+  `failed`. The settler trusts
   its algod for the size of an answer: it caps none, a block's payset alone reaching 5 MiB. An algod read ends only on
   inactivity, after 5 s with no byte, before algod begins its answer or within it, whatever the call's deadline, so
   that a block that keeps arriving is read to its end; none is sent once the deadline has passed. The fee payer pools the group's fee by its own zero-amount payment in
@@ -309,17 +311,22 @@ Each member, one entry per network unless it says otherwise:
   its base without `/v1`. With `sponsor: false` the payer pays its own gas and the key signs nothing: the kind states
   `extra.key` `none` and `/supported` names no signer for it, and an option that names an `extra.feePayer` is refused
   `invalid_payment_requirements` before the class is asked, since the class pays the gas of any payment whose option
-  names one of the key's addresses.
+  names one of the key's addresses. The pairing is at coverage `none`: the option states the agreement its payment
+  follows (`extra.legalContextAgreement`), and a success is final only once lcp's read shows the payment after it
+  ([At coverage `none`](#at-coverage-none)).
 - **`cardano`**: `network`; `signer`, the chain-query object `@x402/cardano`'s class takes over the seller's provider (a
   provider's project id is its configuration, not a key); `reader`, lcp's `CardanoReader` over the seller's indexer. The
   class broadcasts the transaction the buyer signed, whose fee the buyer pays. `@x402/cardano` 2.31.0 reads a
   transaction's confirmations from Blockfrost alone: over Koios alone it sees none, so an option it settles there
   states `extra.confirmationPolicy` as `{ "l1Confirmations": 0 }`, and an option that states none, whose default asks
   one confirmation, is refused at `/verify`. A provider with a Blockfrost project serves an option that asks
-  confirmations. `/settle` answers success where the class does, and
+  confirmations. Blockfrost closes Preview on 2026-12-15, Preprod on 2026-12-30 and Mainnet on 2027-01-31: in its place
+  the provider is a Blockfrost-compatible API, such as Demeter's, against which no settler run is recorded, or Koios,
+  over which the class sees no confirmation, as above. `/settle` answers success where the class does, and
   otherwise once lcp's read through `reader` shows the transaction final, at the ledger's security parameter of
-  confirmations (2160 on mainnet and Preprod, some 12 hours); until then it answers `settlement_pending` naming the
-  transaction. Over Koios alone the class's settle gives no success, so a payment is answered at that mark. Its guard
+  confirmations (2,160 on mainnet and Preprod, some 12 hours; 432 on Preview); until then it answers
+  `settlement_pending` naming the transaction. The position at issue an option states is a block at least that deep
+  below the tip: the chain's final head. Over Koios alone the class's settle gives no success, so a payment is answered at that mark. Its guard
   against broadcasting one transaction twice is kept in the settler's database, so a repeat after a restart resumes
   observing what was broadcast.
 - **`casper`**: `network`, `casper:casper-test` (the settler does not start on `casper:casper`: see *What it does not
@@ -456,13 +463,15 @@ Each member, one entry per network unless it says otherwise:
   escrow itself executes the same capture or refund call twice. Only where every other transaction signed for the
   message is shown so is the call signed at a new nonce: a first send that never reached the node lands on the repeat once
   another transaction of the key at its nonce is finalized. Where the amounts no longer stand, the escrow's events for the
-  payment after the block read just before the claim (asked for 2,000 blocks at a time) are replayed from the amounts at
-  that block, which are those at the fixed block with the events since undone: this message's event, settled; else the
+  payment after the position at issue the hold's option states (asked for 2,000 blocks at a time) are replayed from the
+  amounts at that block, which are those at the fixed block with the events since undone: this message's event, settled; else the
   event after which the message can never be taken as signed, `invalid_transaction_state` naming it. Where the amounts
   at that block were already past the message, `invalid_transaction_state` naming nothing (`before-position`), once
-  that block is finalized; where
-  no block was read before the claim, or the replay settles nothing, `settlement_pending` (`search-incomplete`), which
-  is not final. Each final answer is given at the `finalized` block, and one that rests on a transaction's receipt only where that
+  that block is finalized; where the replay settles nothing, `settlement_pending` (`search-incomplete`), which is not
+  final. A later message's requirements carry the hold option's position only where its caller adds it: x402's
+  lifecycle manager builds them anew, with none. With none, no events are read, the settler reading no block of its
+  own: the message is read by the transactions the record names, and one that another transaction consumed stays
+  `settlement_pending` (`search-incomplete`), never refused. Each final answer is given at the `finalized` block, and one that rests on a transaction's receipt only where that
   receipt's block, named by its hash, is shown on the finalized chain (an ancestor of the finalized block, from that
   block's own hash: by EIP-2935's history contract, in at most 1,024 hops of 8,191 blocks, each read at the block the
   last one showed, a proof's hops going on from the lowest block an earlier proof showed; then, below the lowest block it shows (where the node does not hold the state the next hop reads, or
@@ -500,8 +509,9 @@ Each member, one entry per network unless it says otherwise:
   fee too low is sent again only as its same signed bytes, which the node refuses while that fee is too low, so the
   message waits until another transaction of the gas key at its nonce is finalized, and past the payment's
   `authorizationExpiry` (its capture deadline) the capture can no longer land, and that sale is not paid; and where
-  the block read just before the claim could not be read, the row has none, so a message that landed by a transaction whose receipt the node cannot find answers
-  `settlement_pending` (`search-incomplete`) on every repeat. A channel refund (`batch-settlement`'s `refund`) is read by its
+  the message's requirements state no position at issue, a message that another transaction consumed, or that landed
+  by a transaction whose receipt the node cannot find, answers `settlement_pending` (`search-incomplete`) on every
+  repeat. A channel refund (`batch-settlement`'s `refund`) is read by its
   receipt: one the finalized chain shows mined and reverted (its receipt's block, by its hash, shown on the finalized
   chain) is answered `settlement_pending` naming it while its block is above the
   finalized one, and final once that block is finalized, `invalid_transaction_state` naming it, by every repeat. One
@@ -556,11 +566,16 @@ Each member, one entry per network unless it says otherwise:
   and code hash; a refusal of that read, a rate limit's among them, holds lcp's search at the block for the next read,
   and a node that answers it no longer holds that state answers `history-gap`. The module keeps one reader for each
   node, so lcp parses each runtime's metadata once for the settler's life. A success names `<block hash>-<extrinsic index>`; a pending answer
-  names the extrinsic's hash. The kind's `extra.acceptsZero` is `[]`: lcp's option filter takes a positive amount only
+  names the extrinsic's hash. Before it submits, the module keeps in its state the head at which the chain answered the
+  extrinsic valid, which proves the era's last block, and, where the option states no position, the block after the
+  finalized head it read then, from which its read's search starts: a place to start, never a bound, from which the
+  search proves nothing. What it kept goes once a read shows the payment final. The kind's `extra.acceptsZero` is `[]`: lcp's option filter takes a positive amount only
   (its profile's rule 1), and a `transfer_keep_alive` of 0, dry-run on Westend Asset Hub at block 19635446, dispatches
   and emits no event.
 - **`solana`**: `network`; `node`, the seller's JSON-RPC endpoint, one whose `getFirstAvailableBlock` is at or below the
-  slot at which each payment was issued; `signer`, the seller's fee payer (`FacilitatorSvmSigner`), which co-signs every
+  slot at which each payment was issued. The read starts at the position at issue the option states, a finalized slot
+  and its block's hash; the module reads no position of its own, since a slot read at the claim lies above a client
+  retry's first transaction under the same H, which a read given that slot answered `failed` for a paid sale. `signer`, the seller's fee payer (`FacilitatorSvmSigner`), which co-signs every
   transaction the payer signed and, on the channel forms, pays the channel's rent; `transactionVersions`, optional, the
   message versions the classes accept (their default `[0, 1]`). `upto` and `batch-settlement` need the payment-channels
   program, which is deployed on devnet and testnet and not on mainnet: on Solana mainnet
@@ -861,6 +876,51 @@ await settler.close();
 ```
 
 Every check `/verify` and `/settle` make, in order, is in [the reference](../reference/settler.md).
+
+## The position at issue, and the agreement
+
+The settler reads no position of its own. Each read starts from the **position at issue** the option the payment
+answers states, `extra.legalContextPosition`: a final block of the option's network, its number and its hash, which
+lcp's `reference` takes from the option as the seller issued it, never from the buyer's `accepted`. At coverage `none`
+the read also places the payment against the **agreement** the option states, `extra.legalContextAgreement`. The
+seller writes both into the option before H is made ([the starting point](./seller.md#the-starting-point)):
+
+- **One per H.** Every option issued under one H states the same position, the paid request's among them:
+  `reference` refuses a payment whose `accepted` states another, `x402/accepted-not-option`.
+- **Read in the background.** A timer reads the chain's latest final block and keeps it; an option takes the one kept
+  when its H is made. An older block is as right as the newest, and only lengthens an unpaid sale's search.
+- **Solana.** Refresh it every second or two: the search reads every block whole, and each second of the block's age
+  adds about 7 to 17 MB to an unpaid sale's. Take the slot and its hash from one `finalized` `getLatestBlockhash`
+  answer, its `context.slot` and `value.blockhash`: two calls can name the slot of one block and the hash of
+  another, which the read answers `unreadable`, `position-mismatch`, at every call.
+- **Cardano.** The final head is the block the ledger's security parameter below the tip: 2,160 blocks on mainnet and
+  Preprod, 432 on Preview.
+
+An option that states no position is read as its pairing reads with none: only a read of the chain's state can then
+prove an unpaid sale absent, as on x402's Permit2 pairings, and otherwise it reads `pending`, `absence-unproven`, where
+it would read `failed`. The one
+position a module keeps of its own is Polkadot's: where the option states none, the `polkadot` rail keeps, before it
+submits the extrinsic, the block its search starts from, a place to start and never a bound, from which the search
+proves nothing.
+
+## At coverage `none`
+
+A pairing at coverage `none` carries H in nothing the payer signs: only an agreement shown before the payment binds it
+to the sale ([read-status](../../lcp/profiles/read-status.md),
+rule 7), and lcp's read settles it only once it shows the payment after the agreement the option states. The settler
+answers what that read shows, never what the class's success alone says. The settler's such pairings are
+`x402/exact/eip155/erc7710`, `x402/exact/aptos`, `x402/exact/hedera/transfer-executor` and `x402/upto/xrpl`:
+
+- **The class's success** is answered at once, since the payment landed, and the row stays open naming its
+  transaction until lcp's read shows the payment final: `settled` after the agreement, and the row final; `failed`, a
+  payment at or before the agreement, which a repeat answers `invalid_transaction_state` naming it, the success
+  withdrawn (`success-withdrawn` in the operator log).
+- **Until the read shows the agreement** (`pending`, `agreement-unshown`: none stated, not yet final, or not yet shown),
+  every repeat is answered `settlement_pending` naming the transaction, and nothing is sent again.
+- **A payment the read shows landed is never refused**, at any coverage: where it is above the final mark
+  (`below-mark`) or not yet shown after its agreement (`agreement-unshown`), `/settle` answers `settlement_pending`
+  naming its transaction, whatever the class's checks answer, the payer's own broadcast among them, so that a buyer is
+  never told it did not pay when it did.
 
 ## Pending and repeated settles
 

@@ -336,10 +336,12 @@ Each member, one entry per network unless it says otherwise:
   with its algod node; `indexer`, the seller's Indexer, which lcp's read uses; `algod`, optional, the seller's archival
   algod, whose blocks lcp's walk reads (`GET /v2/status` and `GET /v2/blocks/{round}?format=msgpack`) where the read is
   given a position; `algodToken`, optional, that algod's API token, sent as `X-Algo-API-Token`, a secret that no log and
-  no error names. The module gives the read no position: a position that lets the read prove absence is one from when H
-  was made, which no x402 call carries to the settler, and one read at the claim would read a payer's body that landed
-  before the claim as `before-position`, or not at all. So the read searches the Indexer's listing, which proves no
-  absence: an Algorand payment that never landed reads `pending`, `absence-unproven`, never `failed`. The settler trusts
+  no error names. The read starts at the position at issue the option states, a round and its block's hash, which
+  lcp's `reference` takes from the option as the seller issued it; the module reads no position of its own, since one
+  read at the claim would read a payer's body that landed before the claim as `before-position`, or not at all. From
+  the option's position lcp's walk of algod's blocks can prove absence; with none, the read searches the Indexer's
+  listing, which proves none: an Algorand payment that never landed reads `pending`, `absence-unproven`, never
+  `failed`. The settler trusts
   its algod for the size of an answer: it caps none, a block's payset alone reaching 5 MiB. An algod read ends only on
   inactivity, after 5 s with no byte, before algod begins its answer or within it, whatever the call's deadline, so
   that a block that keeps arriving is read to its end; none is sent once the deadline has passed. The fee payer pools the group's fee by its own zero-amount payment in
@@ -353,17 +355,22 @@ Each member, one entry per network unless it says otherwise:
   its base without `/v1`. With `sponsor: false` the payer pays its own gas and the key signs nothing: the kind states
   `extra.key` `none` and `/supported` names no signer for it, and an option that names an `extra.feePayer` is refused
   `invalid_payment_requirements` before the class is asked, since the class pays the gas of any payment whose option
-  names one of the key's addresses.
+  names one of the key's addresses. The pairing is at coverage `none`: the option states the agreement its payment
+  follows (`extra.legalContextAgreement`), and a success is final only once lcp's read shows the payment after it
+  ([At coverage `none`](#at-coverage-none)).
 - **`cardano`**: `network`; `signer`, the chain-query object `@x402/cardano`'s class takes over the seller's provider (a
   provider's project id is its configuration, not a key); `reader`, lcp's `CardanoReader` over the seller's indexer. The
   class broadcasts the transaction the buyer signed, whose fee the buyer pays. `@x402/cardano` 2.31.0 reads a
   transaction's confirmations from Blockfrost alone: over Koios alone it sees none, so an option it settles there
   states `extra.confirmationPolicy` as `{ "l1Confirmations": 0 }`, and an option that states none, whose default asks
   one confirmation, is refused at `/verify`. A provider with a Blockfrost project serves an option that asks
-  confirmations. `/settle` answers success where the class does, and
+  confirmations. Blockfrost closes Preview on 2026-12-15, Preprod on 2026-12-30 and Mainnet on 2027-01-31: in its place
+  the provider is a Blockfrost-compatible API, such as Demeter's, against which no settler run is recorded, or Koios,
+  over which the class sees no confirmation, as above. `/settle` answers success where the class does, and
   otherwise once lcp's read through `reader` shows the transaction final, at the ledger's security parameter of
-  confirmations (2160 on mainnet and Preprod, some 12 hours); until then it answers `settlement_pending` naming the
-  transaction. Over Koios alone the class's settle gives no success, so a payment is answered at that mark. Its guard
+  confirmations (2,160 on mainnet and Preprod, some 12 hours; 432 on Preview); until then it answers
+  `settlement_pending` naming the transaction. The position at issue an option states is a block at least that deep
+  below the tip: the chain's final head. Over Koios alone the class's settle gives no success, so a payment is answered at that mark. Its guard
   against broadcasting one transaction twice is kept in the settler's database, so a repeat after a restart resumes
   observing what was broadcast.
 - **`casper`**: `network`, `casper:casper-test` (the settler does not start on `casper:casper`: see *What it does not
@@ -511,8 +518,8 @@ Each member, one entry per network unless it says otherwise:
   escrow itself executes the same capture or refund call twice. Only where every other transaction signed for the
   message is shown so is the call signed at a new nonce: a first send that never reached the node lands on the repeat once
   another transaction of the key at its nonce is finalized. Where the amounts no longer stand, the escrow's events for the
-  payment after the block read just before the claim (asked for 2,000 blocks at a time) are replayed from the amounts at
-  that block, which are those at the fixed block with the events since undone: this message's event, settled; else the
+  payment after the position at issue the hold's option states (asked for 2,000 blocks at a time) are replayed from the
+  amounts at that block, which are those at the fixed block with the events since undone: this message's event, settled; else the
   event after which the message can never be taken as signed, `invalid_transaction_state` naming it. Where the amounts
   at that block were already past the message, `invalid_transaction_state` naming nothing (`before-position`), once
   that block is finalized. The escrow executes a call whatever amounts its message expects, so neither refusal is
@@ -523,8 +530,11 @@ Each member, one entry per network unless it says otherwise:
   taken and what took it is another transaction of the key, or one signed at that nonce that reverted. Where the
   finalized chain shows one of them executed with the message's event, settled, naming it; otherwise
   `settlement_pending` naming the row's transaction. A lookup that finds nothing decides neither. Where
-  no block was read before the claim, or the replay settles nothing, `settlement_pending` (`search-incomplete`), which
-  is not final. Each final answer is given at the `finalized` block, and one that rests on a transaction's receipt only where that
+  the replay settles nothing, `settlement_pending` (`search-incomplete`), which is not final. A later message's
+  requirements carry the hold option's position only where its caller adds it: x402's lifecycle manager builds them
+  anew, with none. With none, no events are read, the settler reading no block of its own: the message is read by the
+  transactions the record names, and one that another transaction consumed stays `settlement_pending`
+  (`search-incomplete`), never refused. Each final answer is given at the `finalized` block, and one that rests on a transaction's receipt only where that
   receipt's block, named by its hash, is shown on the finalized chain (an ancestor of the finalized block, from that
   block's own hash: by EIP-2935's history contract, in at most 1,024 hops of 8,190 blocks, each read at the block the
   last one showed, a proof's hops going on from the lowest block an earlier proof showed; then, below the lowest block it shows (where the node does not hold the state the next hop reads, or
@@ -562,9 +572,9 @@ Each member, one entry per network unless it says otherwise:
   reached a node, and whose expected amounts another sender's call left while the escrow would still execute it, stays
   `settlement_pending` until another transaction of the gas key at its nonce is finalized; a node that holds neither
   the receipt of an old transaction nor the events and state of its block (a node that keeps recent history only)
-  leaves a message that landed by it `settlement_pending`; and where the block read just before the claim could not be
-  read, the node's head is read again before the message's first signing and kept in the module's state, nothing
-  being signed where it cannot be read. A channel refund (`batch-settlement`'s `refund`) is read by its
+  leaves a message that landed by it `settlement_pending`; and where the message's requirements state no position at
+  issue, a message that another transaction consumed, or that landed by a transaction whose receipt the node cannot
+  find, stays `settlement_pending` (`search-incomplete`) on every repeat. A channel refund (`batch-settlement`'s `refund`) is read by its
   receipt: one that mined and reverted is answered `settlement_pending` naming it by every repeat, whatever the depth of
   its block, since a revert moves nothing and consumes nothing, and lcp's `transaction-failed` needs a failed result
   that consumed the single-use value (read-status rule 12); the cost: its row stays live for as long as it is kept. One
@@ -737,15 +747,20 @@ Each member, one entry per network unless it says otherwise:
   pruning node discards the state of older blocks, and a block that holds the extrinsic and whose state is discarded
   keeps the answer `settlement_pending`. The runtime metadata is loaded on the first payment for the network, and again
   whenever the node's runtime version changes. A success names `<block hash>-<extrinsic index>`; a pending answer
-  names the extrinsic's hash. The kind's `extra.acceptsZero` is `[]`: lcp's option filter takes a positive amount only
+  names the extrinsic's hash. Before it submits, the module keeps in its state the head at which the chain answered the
+  extrinsic valid, which proves the era's last block, and, where the option states no position, the block after the
+  finalized head it read then, from which its read's search starts: a place to start, never a bound, from which the
+  search proves nothing. What it kept goes once a read shows the payment final. The kind's `extra.acceptsZero` is `[]`: lcp's option filter takes a positive amount only
   (its profile's rule 1), and a `transfer_keep_alive` of 0, dry-run on Westend Asset Hub at block 19635446, dispatches
   and emits no event.
 - **`solana`**: `network`; `node`, the seller's JSON-RPC endpoint, one whose `getFirstAvailableBlock` is at or below the
-  slot at which each payment was issued. The module reads no position at the claim and gives lcp's read none: a slot
+  slot at which each payment was issued. The read starts at the position at issue the option states, a finalized slot
+  and its block's hash, which lcp's `reference` takes from the option; the module reads no position of its own: a slot
   read at the claim lies above any earlier transaction under the same H, a client retry's first among them, which a read
-  given that slot answered `failed` for a paid sale. So the read lists the buyer's account to the end the node lists,
-  settles on any act under H it finds, makes no walk of the chain's blocks, and answers `pending`, `absence-unproven`,
-  where it would otherwise state absence; a position from when H was made would let it walk. `signer`, the seller's fee payer (`FacilitatorSvmSigner`), which co-signs every
+  given that slot answered `failed` for a paid sale. From the option's position the read can walk the chain's blocks and
+  prove absence, as its profile states; with none, it lists the buyer's account to the end the node lists, settles on
+  any act under H it finds, makes no walk, and answers `pending`, `absence-unproven`, where it would otherwise state
+  absence. `signer`, the seller's fee payer (`FacilitatorSvmSigner`), which co-signs every
   transaction the payer signed and, on the channel forms, pays the channel's rent; `transactionVersions`, optional, the
   message versions the classes accept (their default `[0, 1]`). `upto` and `batch-settlement` need the payment-channels
   program, which is deployed on devnet and testnet and not on mainnet: on Solana mainnet
@@ -877,7 +892,9 @@ Each member, one entry per network unless it says otherwise:
   one, is answered `invalid_transaction_state` naming the claim, and the row is final. A repeat after a lost answer is
   judged by the charge of the claim the record holds, the `Balance` it carries, whoever presents the payment next; one
   that presents another claim is answered `invalid_transaction_state` naming the record's, and the row is left as it
-  was.
+  was. `upto` is at coverage `none`: a claim that delivered the charge is answered success at once, and the row is made
+  final by lcp's read of the channel's create, placed against the agreement the option states
+  (`extra.legalContextAgreement`), as [at coverage `none`](#at-coverage-none) says.
 
 The `cardano`, `concordium` and `ton` modules take an lcp reader in `reader` rather than a node's URL, and lcp ships the
 interface but no implementation: `CardanoReader` of `@integraledger/lcp/cardano`, `CcdReader` of
@@ -1023,6 +1040,51 @@ await settler.close();
 /settle 200 {"success":false,"errorReason":"invalid_network","transaction":"","network":"tron:3448148188"}
 ```
 
+### The position at issue, and the agreement
+
+The settler reads no position of its own. Each read starts from the **position at issue** the option the payment
+answers states, `extra.legalContextPosition`: a final block of the option's network, its number and its hash, which
+lcp's `reference` takes from the option as the seller issued it, never from the buyer's `accepted`. At coverage `none`
+the read also places the payment against the **agreement** the option states, `extra.legalContextAgreement`. The
+seller writes both into the option before H is made ([the starting point](https://github.com/IntegraLedger/integra-protocol/blob/main/docs/guides/seller.md#the-starting-point)):
+
+- **One per H.** Every option issued under one H states the same position, the paid request's among them:
+  `reference` refuses a payment whose `accepted` states another, `x402/accepted-not-option`.
+- **Read in the background.** A timer reads the chain's latest final block and keeps it; an option takes the one kept
+  when its H is made. An older block is as right as the newest, and only lengthens an unpaid sale's search.
+- **Solana.** Refresh it every second or two: the search reads every block whole, and each second of the block's age
+  adds about 7 to 17 MB to an unpaid sale's. Take the slot and its hash from one `finalized` `getLatestBlockhash`
+  answer, its `context.slot` and `value.blockhash`: two calls can name the slot of one block and the hash of
+  another, which the read answers `unreadable`, `position-mismatch`, at every call.
+- **Cardano.** The final head is the block the ledger's security parameter below the tip: 2,160 blocks on mainnet and
+  Preprod, 432 on Preview.
+
+An option that states no position is read as its pairing reads with none: only a read of the chain's state can then
+prove an unpaid sale absent, as on x402's Permit2 pairings, and otherwise it reads `pending`, `absence-unproven`, where
+it would read `failed`. The one
+position a module keeps of its own is Polkadot's: where the option states none, the `polkadot` rail keeps, before it
+submits the extrinsic, the block its search starts from, a place to start and never a bound, from which the search
+proves nothing.
+
+### At coverage `none`
+
+A pairing at coverage `none` carries H in nothing the payer signs: only an agreement shown before the payment binds it
+to the sale ([read-status](https://github.com/IntegraLedger/integra-protocol/blob/main/lcp/profiles/read-status.md),
+rule 7), and lcp's read settles it only once it shows the payment after the agreement the option states. The settler
+answers what that read shows, never what the class's success alone says. The settler's such pairings are
+`x402/exact/eip155/erc7710`, `x402/exact/aptos`, `x402/exact/hedera/transfer-executor` and `x402/upto/xrpl`:
+
+- **The class's success** is answered at once, since the payment landed, and the row stays open naming its
+  transaction until lcp's read shows the payment final: `settled` after the agreement, and the row final; `failed`, a
+  payment at or before the agreement, which a repeat answers `invalid_transaction_state` naming it, the success
+  withdrawn (`success-withdrawn` in the operator log).
+- **Until the read shows the agreement** (`pending`, `agreement-unshown`: none stated, not yet final, or not yet shown),
+  every repeat is answered `settlement_pending` naming the transaction, and nothing is sent again.
+- **A payment the read shows landed is never refused**, at any coverage: where it is above the final mark
+  (`below-mark`) or not yet shown after its agreement (`agreement-unshown`), `/settle` answers `settlement_pending`
+  naming its transaction, whatever the class's checks answer, the payer's own broadcast among them, so that a buyer is
+  never told it did not pay when it did.
+
 ### `/verify`
 
 `/verify` moves nothing. In order; the first refusal is the answer:
@@ -1065,16 +1127,20 @@ The answer is `{isValid: true, payer}` or `{isValid: false, invalidReason, inval
    `refund` on `evm`), which x402's channel manager sends and the class's verify does not take under the manager's
    requirements, are checked by the class's settle before it sends anything. Where it refuses, lcp's read of the chain:
    a payment the chain shows landed, or whose value another act consumed, is stored final and answered
-   `invalid_transaction_state` naming its transaction; otherwise the class's refusal is the answer, its reason and,
-   where it gave one, its message as `errorMessage`; nothing is stored, and a repeat is checked again.
-6. Where the module's read searches from a position no x402 call carries (a ledger, a slot, a block), the chain's
-   position, read just before the claim, which the row keeps for every later read.
+   `invalid_transaction_state` naming its transaction; one it shows landed and not yet final, above the final mark or
+   not yet shown after its agreement, is answered `settlement_pending` naming it, never the refusal; otherwise the
+   class's refusal is the answer, its reason and, where it gave one, its message as `errorMessage`. Nothing is stored
+   but a final answer, and a repeat is checked again.
+6. Nothing of the chain is read for the claim: every read searches from the position at issue the option states, or
+   as its pairing does with none ([The position at issue, and the agreement](#the-position-at-issue-and-the-agreement)).
+   The `polkadot` rail alone keeps, in its module's state before it submits, what its read starts with.
 7. The claim: one conditional insert of the payment's row, held by this settle for `settleWaitMs`, so that of two
    settles of one payment only one submits.
 8. The fee budget, where the module's key pays the fee: a spent budget answers `fee_budget_spent`, sends nothing, and
    leaves the claim, not final.
 9. The class's settle, which submits what the payer signed. A success that names a transaction is stored final, then
-   answered as the class gave it (on `evm` and `erc7710` it is stored open instead, as below), `{success: true, transaction, network, payer}` with any member the class adds (x402's
+   answered as the class gave it (on `evm`, and on the pairings at coverage `none`, it is stored open instead, as
+   below), `{success: true, transaction, network, payer}` with any member the class adds (x402's
    Solana `upto` class adds `amount`). Anything else is classified by lcp's read: a payment the
    chain shows final is stored final and answered (success only where the read shows a transaction this settler sent,
    or the payment it presented, settled); one still live is answered `settlement_pending` naming the transaction sent,
@@ -1099,9 +1165,11 @@ wait ends first. A success that cannot be stored is answered `settlement_pending
 `/settle` reads the chain again.
 
 On `evm` and `erc7710` the class's success rests on one receipt at the chain's head, whose block a node on another
-fork can show and the chain then drop. That success is still answered at once, but the row is stored open, naming the
-transaction and holding the success given, and is made final only once lcp's read shows the payment on the finalized
-chain (a read made at once, for at most a second, or a later `/settle`'s). What a repeat is answered:
+fork can show and the chain then drop; on a pairing at coverage `none` (`erc7710`, `aptos`, the transfer-executor and
+`upto` on `xrpl`) it shows the payment landed, and lcp's read settles it only after the agreement the option states
+([At coverage `none`](#at-coverage-none)). That success is still answered at once, but the row is stored open, naming
+the transaction and holding the success given, and is made final only once lcp's read shows the payment final (a read
+made at once, for at most a second, or a later `/settle`'s). What a repeat is answered:
 
 - **Between the receipt and finality:** `settlement_pending` naming the same transaction. Nothing is sent again while
   the read shows that transaction in a block above the finalized one.
@@ -1144,7 +1212,7 @@ removed.
 |---|---|
 | A final row | `invalid_transaction_state` naming the transaction the row holds. Never a second success, as x402's `exact` family requires: a consumed payment produces a settlement failure. |
 | A claim another settle holds | It reads the row every second and sends nothing, until that settle answers or its hold ends; then the row's answer, or lcp's read, answered as for a claim whose hold has ended, except that it never takes the claim, sends nothing and ends no hold. It answers `settlement_pending` naming the transaction where one is known, and `unexpected_settle_error` where none is known when its wait ends. |
-| A claim whose hold has ended | It takes the claim, with the next fencing number, and reads the chain. A payment the chain shows final is stored and answered. It is a success where a settle holding the claim gave the body that claimed the row to the class's settle, this call presents that body, and the read shows it settled, whatever the class answered. A failure naming no transaction is the same answer whether or not the node took the send (its answer lost, a class that names nothing on any failure after its broadcast), and so is no answer (the settler stopped, or the class's settle outlasted the hold). So that body landing by another route after it was given to the class is answered success too. That success needs the read to show the presented body (`presented` `yes`) where it names none of the transactions the settler's submissions named: a read that answers `presented` `unshown`, as lcp's reads do where they cannot read every member of the landed act, never reaches it, and is answered `invalid_transaction_state` naming the transaction, the row made final. The identical signed payment is submitted again only where the body is the one that claimed the row, the class's verify passes again, and either the pairing's `nonce` is `single-use` in lcp's registry and the row is not named by the digest of the signed payment, or the module's read shows whether a message keyed by its digest landed (an escrow's capture, void or refund), and in both the read shows nothing of it landed (no transaction found above the mark) and the module reads the payment's own validity open from the chain's state at its latest head (`validity`: the bound the payer signed not passed, a blockhash, `validBefore`, `LastLedgerSequence`, round, slot, epoch, era or expiry, and the single-use value unused where the chain keeps it in state the module reads; for the escrow's hold, also nothing of the gas key unmined, since one that is may be the hold's own send; for an escrow's message, the escrow's amounts still those it expects and nothing of the gas key unmined), whatever the read's reason: a payment whose value the read cannot prove unconsumed (`absence-unproven`, `search-incomplete`, `not-found`) is sent again while the chain would still take it, the same signed bytes landing once whatever is sent, and a module that gives no validity, or whose read of it fails, sends nothing; or the row is named by the digest of the signed payment, its module keeps each transaction in the row before sending it (Solana's `upto` claim), the read shows it not landed, and either no transaction was sent for it or the read shows the last one sent unable to land; or its module names each transaction before sending it and keeps what it signed (`erc7710`), the row is named by the digest of the signed payment, and the row, as taken, names none. Before the read, unless the network's fee budget is spent, such a module sends again each transaction the row names where the chain could still take it, or replaces one the node holds unmined and underpriced at the same nonce, naming the replacement first, and takes out of the row one the chain shows can never land (a block read by its hash and shown an ancestor of the finalized block holds a different transaction at its nonce); that repeat sends nothing more, and the next finds the row naming none and submits it again. A lookup by hash that finds nothing takes nothing out of the row. A module that keeps each transaction in the row before sending it (these two, and `erc7710`) does so by one write that holds only while the row's fencing number is still the one its settle took the claim with; where it does not hold, nothing is sent, so a settle whose hold lapsed and was taken by another sends nothing after it. The settle's other writes to the claim hold on the same fencing number: it takes back a transaction it named and did not send, and ends its hold, only while the number is still its own, so it never removes the name another settle wrote for the same bytes or ends another settle's hold; a settle that watches a claim another holds ends no hold. A transaction sent for it that may still land is answered `settlement_pending` naming it, and nothing is sent again. Another body under the same instrument is answered `invalid_transaction_state`, naming the transaction the read found, and the row stays a claim: the settler never gave that body to the class, so it is not this settler's payment even where the read shows it settled, and a read that shows it failed (its own validity passed, or its value consumed) is of that body and never makes the row final. The body is the payload with its requirements, so the same payload under changed requirements is another body; where the payment's module states what makes two payments one body (`Instrumented.body`), that is the body, and another signature over it is given to the class, whose check judges the signature. Otherwise `settlement_pending` naming the transaction sent, or `unexpected_settle_error` where none is known. |
+| A claim whose hold has ended | It takes the claim, with the next fencing number, and reads the chain. A payment the chain shows final is stored and answered. It is a success where a settle holding the claim gave the body that claimed the row to the class's settle, this call presents that body, and the read shows it settled, whatever the class answered. A failure naming no transaction is the same answer whether or not the node took the send (its answer lost, a class that names nothing on any failure after its broadcast), and so is no answer (the settler stopped, or the class's settle outlasted the hold). So that body landing by another route after it was given to the class is answered success too. That success needs the read to show the presented body (`presented` `yes`) where it names none of the transactions the settler's submissions named: a read that answers `presented` `unshown`, as lcp's reads do where they cannot read every member of the landed act, never reaches it, and is answered `invalid_transaction_state` naming the transaction, the row made final. The identical signed payment is submitted again only where the body is the one that claimed the row, the class's verify passes again, and either the pairing's `nonce` is `single-use` in lcp's registry and the row is not named by the digest of the signed payment, or the module's read shows whether a message keyed by its digest landed (an escrow's capture, void or refund), and in both the read shows nothing of it landed (no transaction found above the mark) and the module reads the payment's own validity open from the chain's state at its latest head (`validity`: the bound the payer signed not passed, a blockhash, `validBefore`, `LastLedgerSequence`, round, slot, epoch, era or expiry, and the single-use value unused where the chain keeps it in state the module reads; for the escrow's hold, also nothing of the gas key unmined, since one that is may be the hold's own send; for an escrow's message, the escrow's amounts still those it expects and nothing of the gas key unmined), whatever the read's reason: a payment whose value the read cannot prove unconsumed (`absence-unproven`, `search-incomplete`, `not-found`) is sent again while the chain would still take it, the same signed bytes landing once whatever is sent, and a module that gives no validity, or whose read of it fails, sends nothing; or the row is named by the digest of the signed payment, its module keeps each transaction in the row before sending it (Solana's `upto` claim), the read shows it not landed, and either no transaction was sent for it or the read shows the last one sent unable to land; or its module names each transaction before sending it and keeps what it signed (`erc7710`), the row is named by the digest of the signed payment, and the row, as taken, names none. Before the read, unless the network's fee budget is spent, such a module sends again each transaction the row names where the chain could still take it, or replaces one the node holds unmined and underpriced at the same nonce, naming the replacement first, and takes out of the row one the chain shows can never land (a block read by its hash and shown an ancestor of the finalized block holds a different transaction at its nonce); that repeat sends nothing more, and the next finds the row naming none and submits it again. A lookup by hash that finds nothing takes nothing out of the row. A module that keeps each transaction in the row before sending it (these two, and `erc7710`) does so by one write that holds only while the row's fencing number is still the one its settle took the claim with; where it does not hold, nothing is sent, so a settle whose hold lapsed and was taken by another sends nothing after it. The settle's other writes to the claim hold on the same fencing number: it takes back a transaction it named and did not send, and ends its hold, only while the number is still its own, so it never removes the name another settle wrote for the same bytes or ends another settle's hold; a settle that watches a claim another holds ends no hold. A transaction sent for it that may still land is answered `settlement_pending` naming it, and nothing is sent again; so is a transaction the read shows landed, above the final mark or, at coverage `none`, not yet shown after its agreement, never a refusal. The read resumes from the search position the row holds, stored whole as the last live read of the body that claimed the row gave it; a read of another body under the instrument is given none, a position being bound to the payment it was made for. Another body under the same instrument is answered `invalid_transaction_state`, naming the transaction the read found, and the row stays a claim: the settler never gave that body to the class, so it is not this settler's payment even where the read shows it settled, and a read that shows it failed (its own validity passed, or its value consumed) is of that body and never makes the row final. The body is the payload with its requirements, so the same payload under changed requirements is another body; where the payment's module states what makes two payments one body (`Instrumented.body`), that is the body, and another signature over it is given to the class, whose check judges the signature. Otherwise `settlement_pending` naming the transaction sent, or `unexpected_settle_error` where none is known. |
 | No row, and the store cannot be read | `settlement_pending` where the payment's transaction id is known before it is sent, else `unexpected_settle_error`: the settler cannot know whether it was sent. |
 
 When the wait ends first, `/settle` answers `{success: false, errorReason: "settlement_pending", transaction}`; x402
@@ -1282,7 +1350,6 @@ CREATE TABLE IF NOT EXISTS instrument (
   body text,
   payer text,
   search jsonb,
-  since jsonb,
   keep_until bigint,
   submitted boolean NOT NULL DEFAULT false,
   fence bigint NOT NULL DEFAULT 1,
@@ -1311,8 +1378,8 @@ CREATE TABLE IF NOT EXISTS module_state (
   `final`; `transaction` the transaction the row names; `sent` every transaction the settler's submissions for the
   claim named, any of which can be the one that lands; `body` the SHA-256 of the body that claimed the row (what its
   module states makes two payments one body, else the payload with its requirements), the only body sent again and the
-  only body a landed payment is this settler's for; `search` where the next read resumes;
-  `since` the chain's position read just before the claim; `submitted` whether a settle holding the claim gave the
+  only body a landed payment is this settler's for; `search` the search position the last live read of that body
+  gave, stored whole as lcp's answer gave it and given back unchanged to the next read, which resumes from it; `submitted` whether a settle holding the claim gave the
   claim's body to the class's settle, set before it sends; `fence` the claim's fencing number, 1 for the settle
   that claimed the row and one more each time a settle takes it again, the one number under which the holding settle
   names a transaction, takes one back or ends its hold; times are Unix milliseconds. A limit: the wait for the write
@@ -1367,10 +1434,11 @@ CREATE TABLE IF NOT EXISTS module_state (
   error that caused it as `cause`. The answer to the client is the same either way and carries nothing from the cause.
   A log that throws, or returns a promise that rejects, changes no answer: the entry is written by the default, with an
   `operator-log-failed` entry. The core's entries are `verify-error`, `settle-error` and `request-error` (an error the
-  handling threw); `read-failed` and `position-unread` (lcp's read, or the position before a claim, could not be made);
+  handling threw); `read-failed` (lcp's read could not be made);
   `store-call-failed` (with the `call`), `store-connection-error` and `answer-not-stored`; `settle-deadline-passed`
   (with `before`, the step not started); `claim-unread` (a held claim whose read told nothing); `refusal-withheld`
-  (with the `reason` a repeat was not answered, its row naming a transaction that may still land); `success-not-stored`;
+  (with the `reason` a refusal was not answered: the row names a transaction that may still land, or the read shows the
+  payment landed); `success-not-stored`;
   and `fee-not-counted`. Each module adds its own, such as `node-call-failed` and `settlement-failed`. Every
   `unexpected_verify_error` and `unexpected_settle_error` has an entry that names why, written when it is first given.
 
