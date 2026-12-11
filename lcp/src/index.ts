@@ -60,6 +60,7 @@ export {
 } from "./legal-context-return.js";
 export type { LegalContextRecord, LegalContextReturn } from "./legal-context-return.js";
 export { LEGAL_CONTEXT_POSITION, type AtIssue, type IssuePosition } from "./internal/position.js";
+export { LEGAL_CONTEXT_AGREEMENT, type AgreedAt, type StatedAgreement } from "./internal/agreed.js";
 export type { Broadcaster } from "./internal/broadcaster.js";
 export type { LcpPattern } from "./x402.js";
 export type {

@@ -35,8 +35,37 @@ export interface ReadCase {
    * its `status` reads, as the option the payment answers states it, and `decide` takes it as `after`.
    */
   readonly position?: number;
+  /**
+   * At coverage `none`, the agreement the case's reference states, where it states one: a pairing's form writes it into
+   * the reference its `status` reads, and makes it on the pairing's ledger.
+   */
+  readonly agreement?: CaseAgreement;
   readonly query: Omit<StatusQuery<never, number, CaseMark, number>, "act">;
   readonly expect: { readonly payment: CaseAnswer; readonly agreement: CaseAnswer };
+}
+
+/**
+ * An agreement a case states: with `transaction`, the agreement's own, at `at` where the ledger holds it, with its index
+ * there where the case gives one; without, the position `at` it settled by. `mark`, where it lies below the final one;
+ * `carries`, `false` where the transaction carries no H; `signer`, `other` where an account that is not the payer
+ * signed it; `hash`, `other` where the ledger's block at `at` has another hash than the reference states.
+ */
+export interface CaseAgreement {
+  readonly transaction?: string;
+  readonly at?: number;
+  readonly index?: number;
+  readonly mark?: CaseMark;
+  readonly carries?: false;
+  readonly signer?: "other";
+  readonly hash?: "other";
+}
+
+/** The agreement's place as a case's read shows it, or the facts it gives where it does not. */
+export function agreedFacts(c: ReadCase): Partial<Facts<number, CaseMark, number>> {
+  const a = c.agreement;
+  if (a === undefined || a.at === undefined || (a.mark !== undefined && a.mark !== "final") || a.carries === false || a.signer === "other") return {};
+  if (a.hash === "other") return { unreadable: "position-mismatch" };
+  return { bound: a.transaction === undefined ? { position: a.at } : { position: a.at, index: a.index ?? null } };
 }
 
 /** An answer in the cases' terms: their transaction names, integer positions and marks. */
