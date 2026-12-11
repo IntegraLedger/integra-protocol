@@ -460,13 +460,11 @@ describe("lcp's read of the payment, through the module's reader over the node",
 
 
 /**
- * V4's row of a node declared archival on which V2 is nowhere, before its lapse: with no position at issue lcp's read
- * makes no search, and its lookups by the id prove no absence, so it answers `absence-unproven`, with no range left,
- * never `instrument-live` (read-status rule 18).
+ * V4's row of a node on which V2 is nowhere, before its lapse: with no position at issue lcp's read makes no search,
+ * and its lookups by the id prove no absence, so it answers `absence-unproven`, with no range left, never
+ * `instrument-live` (read-status rule 18).
  */
-const NOWHERE = V.V4.status.find(
-  (r) => r.case === "the same on a node declared archival, before the lapse: with no position at issue the read makes no search, archival or not, absence-unproven, never instrument-live",
-)!;
+const NOWHERE = V.V4.status.find((r) => r.case.startsWith("nowhere at both lookups, each at the solid head, before the lapse, and no position at issue"))!;
 
 /**
  * A node at which V2 passes `/verify`'s reads, whose broadcast answers `broadcast`, and whose read gives V4's row

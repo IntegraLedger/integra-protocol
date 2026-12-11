@@ -429,7 +429,6 @@ export function createTron(nodes: readonly TronNode[], settleWaitMs: number, log
    * gives none for a transaction that runs no contract code, and marks it failed where the node's top-level result is
    * `FAILED`. A read that fails is given to the operator log; one `deadline` leaves no time for is not sent, and writes
    * no entry.
-   * The FullNode keeps the block history, as this settler requires of it, so the reader declares it archival.
    */
   function statusReader(c: Checked, deadline: number): TronReader {
     const node = byNetwork.get(c.network)!;
@@ -453,7 +452,6 @@ export function createTron(nodes: readonly TronNode[], settleWaitMs: number, log
       });
     return {
       network: c.network as TronNetwork,
-      archival: true,
       async info(txid, level) {
         const readTo = await now(level).then((b) => b.timestamp, () => null);
         const o = await reported(

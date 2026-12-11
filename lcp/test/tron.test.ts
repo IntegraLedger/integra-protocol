@@ -69,7 +69,6 @@ function readerFor(a: {
   head?: Answer;
   solidHead?: { number: string; timestamp: string } | null;
   rawDataHex?: string | null;
-  archival?: boolean;
   blockAt?: "absent";
 }): TronReader {
   // Blocks are constructed: each named by its number, the 8 bytes java-tron's blockID begins with, and the bytes ab
@@ -102,7 +101,6 @@ function readerFor(a: {
       if (a.blockAt === "absent") return { block: null };
       return { block: n <= top ? blockOf(n) : null };
     },
-    ...(a.archival === undefined ? {} : { archival: a.archival }),
   };
 }
 const blockId = (n: bigint): `0x${string}` => `0x${n.toString(16).padStart(16, "0")}${"ab".repeat(24)}`;
@@ -111,8 +109,9 @@ const blockId = (n: bigint): `0x${string}` => `0x${n.toString(16).padStart(16, "
  * block's `blockID` as java-tron writes it, with no 0x; `REF`, with none, where `n` is undefined.
  */
 const refAt = (n: bigint | undefined, ref: TronRef = REF): TronRef => (n === undefined ? ref : { ...ref, position: { number: n, hash: blockId(n).slice(2) } });
-/** The position at issue a vector row's reference states, its number a decimal string. */
-const rowAt = (row: { position?: { number: string } }): bigint | undefined => (row.position === undefined ? undefined : BigInt(row.position.number));
+/** The reference a vector row's read takes, with the position at issue the row states, where it states one: its number, a decimal string, and its hash. */
+const rowRef = (row: { position?: { number: string; hash: string } }, ref: TronRef = REF): TronRef =>
+  row.position === undefined ? ref : { ...ref, position: { number: BigInt(row.position.number), hash: row.position.hash } };
 /** The block reads of a reader whose node answers {} for every block and names no head. */
 const NO_BLOCKS = { blocks: async () => ({ head: null, blocks: [] }), block: async () => ({ block: null }) };
 const REF: TronRef = V.V4.ref;
@@ -254,7 +253,7 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
 
   it("V4: status and recover on reader fixtures", async () => {
     for (const row of rowsOf(V.V4.status, "x402-exact-tron-lcp-trc20-memo.json V4.status")) {
-      const got = await exactTronMemo.status(refAt(rowAt(row)), readerFor(row), { ...Q, finality: row.finality ?? "solidified" });
+      const got = await exactTronMemo.status(rowRef(row), readerFor(row), { ...Q, finality: row.finality ?? "solidified" });
       expect([row.case, plain(got)]).toEqual([row.case, row.expect]);
     }
     for (const row of rowsOf(V.V4.recover, "x402-exact-tron-lcp-trc20-memo.json V4.recover")) {
@@ -371,7 +370,7 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
         },
       };
       const search = row.search === undefined ? {} : { search: { ...row.search, number: BigInt(row.search.number) } };
-      const got = await exactTronMemo.status(refAt(rowAt(row)), reader, { ...Q, ...search });
+      const got = await exactTronMemo.status(rowRef(row), reader, { ...Q, ...search });
       // Soft, so that a run reports every row that fails, each by its case.
       expect.soft([row.case, plain(got)]).toEqual([row.case, row.expect]);
     }
@@ -403,11 +402,11 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
   it("the lapse is the signed expiration in the presented raw data, not the reference's expiration member", async () => {
     const past = V.V4.status[10];
     expect(past.expect.reason).toBe("absence-unproven");
-    expect(plain(await exactTronMemo.status(refAt(rowAt(past)), readerFor(past), Q))).toEqual(past.expect);
+    expect(plain(await exactTronMemo.status(rowRef(past), readerFor(past), Q))).toEqual(past.expect);
     const before = { ...V.V4.status[4], head: { notFound: true, timestamp: null } };
     const at = { number: before.solidHead.number, blockId: blockId(BigInt(before.solidHead.number)) };
     for (const ref of [REF, { ...REF, expiration: "0" }]) {
-      const got = plain(await exactTronMemo.status(refAt(rowAt(before), ref), readerFor(before), Q));
+      const got = plain(await exactTronMemo.status(rowRef(before, ref), readerFor(before), Q));
       // The search read to the head, the value unread there: no range left.
       expect([ref.expiration, got]).toEqual([ref.expiration, { ...SEARCH, rangeLeft: false, search: at }]);
     }
@@ -641,9 +640,9 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
   it("a lookup answer of no documented shape is unreadable unparseable, and a not-found naming no time pending", async () => {
     const solidHead = { number: "86542801", timestamp: "1790300730000" };
     expect(await exactTronMemo.status(REF, readerFor({ solid: null, head: null, solidHead }), Q)).toEqual(UNPARSEABLE);
-    // With no position given, on a node declared archival or not: the read makes no search, its lookups read whole, and
-    // the absence it would state is unproven (read-status rule 18).
-    const unnamed = { ...readerFor({ solidHead, archival: true }), info: async () => ({ notFound: true }) as never };
+    // With no position at issue, the read makes no search, its lookups read whole, and the absence it would state is
+    // unproven (read-status rule 18).
+    const unnamed = { ...readerFor({ solidHead }), info: async () => ({ notFound: true }) as never };
     expect(await exactTronMemo.status(REF, unnamed, Q)).toEqual(UNPROVEN);
   });
 
@@ -659,10 +658,8 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
       info: async () => ({ notFound: true, timestamp }),
       transaction: async () => null,
     });
-    // With no position given, the read makes no search and needs no history, on a node declared archival or not: each
-    // lookup naming no time, or each at the solid head past the lapse, answers absence-unproven, never expired and never
-    // history-gap (read-status rule 18).
-    expect(await exactTronMemo.status(REF, { ...lookup(null), archival: true }, Q)).toEqual(UNPROVEN);
+    // With no position at issue, the read makes no search and needs no history: each lookup naming no time, or each at
+    // the solid head past the lapse, answers absence-unproven, never expired and never history-gap (read-status rule 18).
     expect(await exactTronMemo.status(REF, lookup(null), Q)).toEqual(UNPROVEN);
     expect(await exactTronMemo.status(REF, lookup(head), Q)).toEqual(UNPROVEN);
   });
