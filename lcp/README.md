@@ -336,7 +336,9 @@ profiles, one Markdown file per profile, each stating its binding's rules. The p
 specification with no code in this package.
 The documents among them that have an address are served at it, byte for byte, on `lcp.integraledger.com`: the A2A
 extension at its URI, `https://lcp.integraledger.com/a2a/legal-context/v1`, and UCP's x402 payment handler at
-`https://lcp.integraledger.com/ucp/x402/2026-10-02`, with its schema at `/schema.json` beneath.
+`https://lcp.integraledger.com/ucp/x402/2026-10-02`, with its schema at
+`https://lcp.integraledger.com/ucp/x402/2026-12-11/schema.json`. A dated schema address keeps its bytes: the schema
+first published, at `/ucp/x402/2026-10-02/schema.json`, stays there unchanged.
 
 ## Versions
 

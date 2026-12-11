@@ -39,11 +39,19 @@ export const DOCUMENTS: LcpDocument[] = [
       "The x402 payment handler for UCP checkouts: its specification, in Markdown, at the address it names as its specification.",
   },
   {
+    path: "/ucp/x402/2026-12-11/schema.json",
+    source: "lcp/profiles/ucp-payment-handler-x402-2026-12-11.schema.json",
+    type: SCHEMA,
+    title: "UCP payment handler schema, 2026-12-11",
+    description: "The handler's JSON Schema, the one its specification names, served as application/schema+json; its $id is this address.",
+  },
+  // A dated schema address keeps its bytes: the schema first published stays at its address, unchanged.
+  {
     path: "/ucp/x402/2026-10-02/schema.json",
     source: "lcp/profiles/ucp-payment-handler-x402.schema.json",
     type: SCHEMA,
-    title: "UCP payment handler schema",
-    description: "The handler's JSON Schema, served as application/schema+json; its $id is this address.",
+    title: "UCP payment handler schema, 2026-10-02",
+    description: "The handler's first JSON Schema, kept at its address with its bytes unchanged, served as application/schema+json; its $id is this address.",
   },
   // LCP's A2A extension: its URI, where A2A says an extension's specification is hosted.
   {
