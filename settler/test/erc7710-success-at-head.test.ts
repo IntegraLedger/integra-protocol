@@ -7,7 +7,7 @@ import type { PaymentPayload } from "@x402/core/types";
 import { createPublicClient, decodeFunctionData, getAddress, http, type Hex } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chainOf, evmNode, transferLog, type EvmChain, type EvmLog } from "./evm-node.js";
-import { agreedPayment, gasKey, lcpVector, settlerOf, type Settler } from "./evm-support.js";
+import { agreedPayment, gasKey, lcpVector, pointer, settlerOf, type Settler } from "./evm-support.js";
 import type { Stub } from "./support.js";
 
 const ANVIL_2 = "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a";
@@ -145,8 +145,9 @@ describe("x402/exact/eip155/erc7710: a success on one receipt at the head, whose
   const lookups = () => chain.methods.filter((m) => m === "eth_getTransactionByHash").length;
 
   /**
-   * The sale told success on a fork's receipt while the finalized block is below it, the chain then holding no such
-   * transaction; and another buyer's redemption mined at the freed nonce, its block then final.
+   * The sale's redemption, its receipt a fork's while the finalized block is below it, the chain then holding no such
+   * transaction: lcp's read does not place it (`absence-unproven`), so no success is given at coverage `none`, and the
+   * answer is pending naming it. Then another buyer's redemption mined at the freed nonce, its block then final.
    */
   async function toldThenTaken(): Promise<{ s: Settler; gone: string; taker: string }> {
     const s = await start(payment);
@@ -156,7 +157,7 @@ describe("x402/exact/eip155/erc7710: a success on one receipt at the head, whose
     const first = await s.settle(payment);
     expect(chain.evicted?.size).toBe(1);
     const gone = [...chain.evicted!][0]!;
-    expect(first).toMatchObject({ success: true, transaction: gone });
+    expect(first).toEqual({ success: false, errorReason: "settlement_pending", transaction: gone, network: payment.accepted.network });
     // Not final: nothing on the finalized chain shows it.
     expect((await s.rows()).map((r) => [r.final, r.transaction])).toEqual([[false, gone]]);
     // Another buyer's redemption is signed at the freed nonce and mined; then its block is final.
@@ -166,7 +167,7 @@ describe("x402/exact/eip155/erc7710: a success on one receipt at the head, whose
     return { s, gone, taker: chain.sent[0]!.hash };
   }
 
-  it("reads the fate of the redemption it named on a repeat, retires it where another transaction of the key took its nonce on the finalized chain, and redeems the sale once by its own transaction, whose success names the one it supersedes", async () => {
+  it("reads the fate of the redemption it named on a repeat, retires it where another transaction of the key took its nonce on the finalized chain, and redeems the sale once by its own transaction, whose success, the first given, supersedes nothing", async () => {
     const { s, gone, taker } = await toldThenTaken();
     const before = lookups();
     const answers: Record<string, unknown>[] = [];
@@ -176,7 +177,8 @@ describe("x402/exact/eip155/erc7710: a success on one receipt at the head, whose
     }
     // The module looked the named redemption up: it still held what it signed.
     expect(lookups(), "the module never looked the named redemption up").toBeGreaterThan(before);
-    expect(answers.at(-1), JSON.stringify(answers)).toMatchObject({ success: true, extra: { supersedes: gone } });
+    expect(answers.at(-1), JSON.stringify(answers)).toMatchObject({ success: true });
+    expect(answers.at(-1)).not.toHaveProperty("extra");
     // One execution of the sale, by a transaction of its own at the key's next nonce.
     expect(chain.sent.map((t) => t.nonce)).toEqual([0n, 1n]);
     const again = chain.sent[1]!.hash;
@@ -203,8 +205,10 @@ describe("x402/exact/eip155/erc7710: a success on one receipt at the head, whose
       vi.setSystemTime(Date.now() + 60_000);
       answers.push((await s.settle(payment)) as unknown as Record<string, unknown>);
     }
-    expect(answers.at(-1), JSON.stringify(answers)).toMatchObject({ success: true, extra: { supersedes: gone } });
+    expect(answers.at(-1), JSON.stringify(answers)).toMatchObject({ success: true });
+    expect(answers.at(-1)).not.toHaveProperty("extra");
     expect(chain.sent).toHaveLength(sentBefore + 1);
+    expect(gone).not.toBe(answers.at(-1)!["transaction"]);
   }, 60_000);
 });
 
@@ -417,5 +421,31 @@ describe("x402/exact/eip155/erc7710: what the module signed is kept until the fi
     expect(await s.settle(sale(3))).toMatchObject({ success: true });
     await vi.waitFor(async () => expect((await listed(s)).find(([n]) => n === "1")?.[2]).toBe("1"), { timeout: 10_000, interval: 250 });
     chain.hook = undefined;
+  }, 60_000);
+});
+
+// At coverage `none` a success is given only where lcp's read places the redemption after the agreement its option
+// states, with finality alone left: one whose option states no agreement is never placed (`agreement-unshown`), so its
+// settle and every repeat are answered settlement_pending naming the redemption, and the row stays open.
+describe("x402/exact/eip155/erc7710: a sale whose option states no agreement", () => {
+  const payment = pointer<PaymentPayload>(UNSALTED, "/buyer/rows/1/input/presented");
+
+  it("gives no success for the redemption it sent: it and every repeat are pending naming it, the row open, and nothing is sent again", async () => {
+    expect(payment.accepted.extra?.["legalContextAgreement"]).toBeUndefined();
+    const s = await start(payment);
+    const first = await s.settle(payment);
+    expect(first).toMatchObject({ success: false, errorReason: "settlement_pending" });
+    expect(chain.sent).toHaveLength(1);
+    expect(first.transaction.toLowerCase()).toBe(chain.sent[0]!.hash.toLowerCase());
+    vi.setSystemTime(Date.now() + 60_000);
+    expect(await s.settle(payment)).toMatchObject({ success: false, errorReason: "settlement_pending", transaction: first.transaction });
+    expect((await s.rows()).map((r) => r.final)).toEqual([false]);
+    expect(chain.sent).toHaveLength(1);
+  }, 60_000);
+
+  it("twin: the same sale whose option states its agreement is answered success at once", async () => {
+    const agreed = agreedPayment(UNSALTED);
+    const s = await start(agreed);
+    expect(await s.settle(agreed)).toMatchObject({ success: true });
   }, 60_000);
 });

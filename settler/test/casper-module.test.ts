@@ -467,6 +467,26 @@ describe("the Casper module", () => {
     expect(node.sent.size).toBe(0);
   });
 
+  // A client retry's shape on Casper: the payer's transfer_with_authorization under H set the item at 4242 (C4's row 0),
+  // after the option's position at issue, 4000, and before the claim, when the head was 4300. The read starts at the
+  // position at issue the option states; the settler used to read the head at the claim and start there. Since the act
+  // carrying H decides wherever it lies (read-status rule 16), the read below 4300 finds it either way; once it gave
+  // `before-position` for it. lcp's C2 payment, its validBefore passed, so x402's class refuses it and the core asks the
+  // read.
+  it.each([
+    ["the option's position at issue, 4000, below the act", () => V.C4.rows[0].position],
+    ["control: the head at the claim, 4300, above the act", () => V.C4.rows[11].position],
+  ])("answers a payment that landed before the claim, read from %s: settled on it, never failed", async (_name, position) => {
+    const r = V.C4.rows[0];
+    node = await casperNode({ node: r.node, item: { from: V.C4.ref.from, nonce: V.C4.ref.nonce.slice(2) } });
+    const { signer } = await relayer(node.url);
+    await start([{ network: NETWORK, signer, rpc: node.url }]);
+    const option = { ...V.C2.expectPayload.accepted, extra: { ...V.C2.expectPayload.accepted.extra, legalContextPosition: position() } };
+    const answer = (await settler!.settle({ x402Version: 2, paymentPayload: { ...V.C2.expectPayload, accepted: option }, paymentRequirements: option })) as Any;
+    expect(answer).toMatchObject({ success: false, errorReason: "invalid_transaction_state", transaction: r.expectStatus.transaction });
+    expect(node.sent.size).toBe(0);
+  });
+
   // A CEP-3009 token keys used_nonces by the hex of blake2b-256 over the serialized pair; Casper testnet's own answer
   // for csprUSD is in casper-used-nonce.test.ts. Here the settle that reads it: a lost answer of a landed payment.
   it("reads a used nonce under the item key a CEP-3009 token writes, and finds nothing under the base64 of the raw pair", async () => {

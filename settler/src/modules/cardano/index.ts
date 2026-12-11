@@ -99,22 +99,17 @@ export function cardanoModule(c: CardanoConfig, state: ModuleState): Module {
           keep: { until: "settler" },
         };
       },
-      // The position recorded at issue: the block the security parameter below the tip.
-      async position() {
-        const [tip, k] = await Promise.all([c.reader.tip(), c.reader.securityParam()]);
-        return tip.blockHeight - k;
-      },
+      // lcp's read, from the position at issue the option states, which lcp's reference takes, or resuming from the
+      // search position the last answer gave.
       async read(p, at) {
         const ref = await checked(p);
         if (isRefusal(ref)) return outcomeOf({ state: "unreadable", reason: "unparseable", foreign: [] });
         const search = at.search as CardanoCursor | undefined;
-        const after = at.from as bigint | undefined;
         return outcomeOf(
           await codecOf(p).status(ref, c.reader, {
             act: "payment",
             finality: await c.reader.securityParam(),
             ...(search === undefined ? {} : { search }),
-            ...(after === undefined ? {} : { after }),
           }),
         );
       },

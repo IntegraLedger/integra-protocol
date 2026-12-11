@@ -212,6 +212,9 @@ export function aptosModule(c: AptosConfig, meter?: FeeMeter): Module {
     network,
     facilitator: sponsor ? cls : unsponsored(cls),
     record: {
+      // The pairing is at coverage `none`: the class's success shows the transaction committed, and lcp's read settles
+      // the payment only once it shows it after the agreement the option states. The row is final by that read alone.
+      successAtHead: true,
       async instrument(p): Promise<Instrumented | Refused> {
         if (!sponsor && p.requirements.extra?.["feePayer"] !== undefined) return { refused: "invalid_payment_requirements" };
         const ref = await checked(p);
@@ -227,15 +230,9 @@ export function aptosModule(c: AptosConfig, meter?: FeeMeter): Module {
       async read(p, at) {
         const ref = await checked(p);
         if (isRefusal(ref)) return outcomeOf({ state: "unreadable", reason: "unparseable", foreign: [] });
-        const search = at.search as bigint | undefined;
+        // The read makes no search position (its lookups leave no range to resume), so it is given none.
         const named: AptosRef = at.transaction === undefined ? ref : { ...ref, transaction: at.transaction as AptosRef["sender"] };
-        return outcomeOf(
-          await exactAptos.status(named, aptosReader(c.network, c.node, at.deadline), {
-            act: "payment",
-            finality: "committed",
-            ...(search === undefined ? {} : { search }),
-          }),
-        );
+        return outcomeOf(await exactAptos.status(named, aptosReader(c.network, c.node, at.deadline), { act: "payment", finality: "committed" }));
       },
       /**
        * The transaction's validity, from one read of the sender's account at the endpoint's latest ledger

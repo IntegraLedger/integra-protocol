@@ -47,6 +47,23 @@ interface Authorization {
   nonce: string;
 }
 
+/**
+ * A search position as the node stub carries it in JSON: each `bigint` as `{ "bigint": "<decimal>" }`, so that a
+ * position past 2^53 reaches the stub and comes back from it whole.
+ */
+function toWire(v: unknown): unknown {
+  return JSON.parse(JSON.stringify(v, (_k, x: unknown) => (typeof x === "bigint" ? { bigint: x.toString() } : x))) as unknown;
+}
+
+/** A search position the node stub answers, each `{ "bigint": "<decimal>" }` read back as a `bigint`. */
+function fromWire(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(fromWire);
+  if (typeof v !== "object" || v === null) return v;
+  const o = v as Record<string, unknown>;
+  if (Object.keys(o).length === 1 && typeof o["bigint"] === "string") return BigInt(o["bigint"]);
+  return Object.fromEntries(Object.entries(o).map(([k, x]) => [k, fromWire(x)]));
+}
+
 async function ask(url: string, body: unknown): Promise<Record<string, unknown>> {
   const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   return (await res.json()) as Record<string, unknown>;
@@ -126,20 +143,16 @@ function moduleOf(c: TestModuleConfig, pairing: PairingId, form: string | undefi
       },
       async read(p, at) {
         if (c.digest !== undefined) return outcomeOf({ state: "pending", reason: "not-found", rangeLeft: false, foreign: [] });
-        const from = at.from === undefined ? null : String((at.from as { block: bigint }).block);
         const validBefore = authorizationOf(p.payload)!.validBefore;
-        const answer = await ask(`${c.node}/read`, { ...nonceOf(p.payload, p.requirements), validBefore, from, transaction: at.transaction ?? null });
-        return outcomeOf(answer as unknown as ReadAnswer);
+        const search = at.search === undefined ? null : toWire(at.search);
+        const answer = await ask(`${c.node}/read`, { ...nonceOf(p.payload, p.requirements), validBefore, search, transaction: at.transaction ?? null });
+        return outcomeOf((answer["search"] === undefined ? answer : { ...answer, search: fromWire(answer["search"]) }) as unknown as ReadAnswer);
       },
       // The payment's own validity, as the node's state shows it: its nonce unused and its `validBefore` not reached.
       async validity(p) {
         const validBefore = authorizationOf(p.payload)!.validBefore;
         const shown = await ask(`${c.node}/validity`, { ...nonceOf(p.payload, p.requirements), validBefore });
         return shown["validity"] === "open" ? "open" : "passed";
-      },
-      // The block the node is at, kept as a bigint, as a chain's own height is.
-      async position() {
-        return { block: BigInt((await ask(`${c.node}/head`, {}))["block"] as string) };
       },
     },
     fees: {

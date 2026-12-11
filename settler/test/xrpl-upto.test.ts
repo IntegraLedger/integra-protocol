@@ -5,10 +5,12 @@
 // the ledger the vector's create makes would: the channel's fields are the create's, its balance 0. A submitted claim
 // lands as `landing` says: validated, its metadata deleting the channel with the `Balance` the claim carries (`delivers`)
 // or with the balance unchanged, as rippled closes a channel expired by the landing ledger (`expired`); or not yet
-// validated (`pending`).
+// validated (`pending`). The option states the vector's agreement, the validated ledger 950 and its hash, and the stub
+// answers lcp's read of the channel as rippled does with binary answers: the entry's last modifier, the create, in
+// ledger `CREATED` (`created`), and ledger 950 under the agreement's hash.
 import { readFileSync } from "node:fs";
 import type { PaymentPayload, PaymentRequirements } from "@x402/core/types";
-import { decode, ECDSA, encodeForSigningClaim, hashes, Wallet } from "xrpl";
+import { decode, ECDSA, encode, encodeForSigningClaim, hashes, Wallet } from "xrpl";
 import { afterEach, describe, expect, it } from "vitest";
 import { serveSettler } from "../src/core.js";
 import { listed } from "../src/modules/index.js";
@@ -18,9 +20,24 @@ import { stub, type Stub } from "./support.js";
 
 const V = JSON.parse(readFileSync(new URL("../../lcp/vectors/x402-upto-xrpl.json", import.meta.url), "utf8"));
 const NETWORK = V.fixed.O.network as "xrpl:1";
-const O: PaymentRequirements = V.fixed.O;
-const P: PaymentPayload = V.fixed.P;
+/** The agreement the payment follows, as the option states it: the validated ledger 950, by its hash (the vector's). */
+const AGREED = V.status.agreement as { position: { number: string; hash: string } };
+/** `requirements` stating the agreement `AGREED` as the one its payment follows. */
+const stating = (requirements: PaymentRequirements): PaymentRequirements =>
+  ({ ...requirements, extra: { ...requirements.extra, legalContextAgreement: AGREED } }) as PaymentRequirements;
+const O: PaymentRequirements = stating(V.fixed.O);
+/** The settle-time requirements, stating the same agreement. */
+const O_SETTLE: PaymentRequirements = stating(V.fixed.OSettle);
+const P: PaymentPayload = { ...V.fixed.P, accepted: O };
 const CREATE = V.create.txJson;
+/** The ledger the payer's create is in: after the agreement's, below the validated one. */
+const CREATED = 980;
+/** The create's metadata, as rippled serializes it: the PayChannel it made. */
+const CREATE_META = encode({
+  TransactionIndex: 0,
+  TransactionResult: "tesSUCCESS",
+  AffectedNodes: [{ CreatedNode: { LedgerEntryType: "PayChannel", LedgerIndex: V.create.channel, NewFields: { Account: CREATE.Account, Destination: CREATE.Destination, Amount: CREATE.Amount } } }],
+} as never);
 /** The validated ledger: one minute after the option's validAfter, in seconds since the Ripple epoch. */
 const CLOSE_TIME = O.extra["validAfter"] as number - 946_684_800 + 60;
 const VALIDATED = 990;
@@ -31,6 +48,8 @@ const SERVER = Wallet.fromEntropy(Buffer.alloc(16, 3), { algorithm: ECDSA.ed2551
 const STRANGER = Wallet.fromEntropy(Buffer.alloc(16, 4), { algorithm: ECDSA.ed25519 });
 
 let landing: "delivers" | "expired" | "pending" | "no-channel-node" = "delivers";
+/** The ledger the stub shows the payer's create in. */
+let created = CREATED;
 const submitted = new Map<string, string>();
 
 /** The `tx` answer for a submitted blob, as `landing` lands it. */
@@ -79,13 +98,19 @@ function answer(method: string, p: Record<string, unknown>): unknown {
               PublicKey: CREATE.PublicKey,
               SettleDelay: CREATE.SettleDelay,
               CancelAfter: CREATE.CancelAfter,
+              PreviousTxnID: V.create.hash,
+              PreviousTxnLgrSeq: created,
             },
             validated: true,
             status: "success",
           }
         : { error: "entryNotFound", status: "error" };
     case "ledger":
+      // The agreement's ledger, by its index, as lcp reads it; else the validated ledger, as the class reads its close.
+      if (p["ledger_index"] === Number(AGREED.position.number)) return { ledger_index: Number(AGREED.position.number), ledger_hash: AGREED.position.hash, validated: true, status: "success" };
       return { ledger_index: VALIDATED, ledger: { close_time: CLOSE_TIME }, validated: true, status: "success" };
+    case "server_info":
+      return { info: { complete_ledgers: `900-${VALIDATED}`, network_id: 1, validated_ledger: { seq: VALIDATED } }, status: "success" };
     case "account_info":
       return { account_data: { Account: p["account"], Flags: 0, RegularKey: SERVER.classicAddress, Sequence: 1 }, validated: true, status: "success" };
     case "submit": {
@@ -94,6 +119,8 @@ function answer(method: string, p: Record<string, unknown>): unknown {
       return { engine_result: "tesSUCCESS", tx_json: { hash }, status: "success" };
     }
     case "tx":
+      // The payer's create, as rippled answers a binary lookup.
+      if (p["transaction"] === V.create.hash) return { tx: V.create.blob, meta: CREATE_META, hash: V.create.hash, ledger_index: created, validated: true, status: "success" };
       return landed(p["transaction"] as string);
     default:
       return { error: "unknownCmd", status: "error" };
@@ -107,6 +134,7 @@ afterEach(async () => {
   await node?.close();
   settler = node = undefined;
   landing = "delivers";
+  created = CREATED;
   submitted.clear();
 });
 
@@ -189,13 +217,46 @@ describe("x402/upto/xrpl through the XRPL module", () => {
 
   it("settles the server's claim for the actual charge once, under its hash, and answers a repeat by that row", async () => {
     const s = await serve();
-    const settleTerms = V.fixed.OSettle as PaymentRequirements;
+    const settleTerms = O_SETTLE;
     const blob = settlement(SERVER, settleTerms.amount);
     const paid = { ...P, payload: { ...P.payload, settlementTransaction: blob } };
     const hash = hashes.hashSignedTx(blob);
     expect(await s.settle(body(paid, settleTerms))).toEqual({ success: true, transaction: hash, network: NETWORK, payer: CREATE.Account, amount: settleTerms.amount });
     expect(await s.settle(body(paid, settleTerms))).toEqual({ success: false, errorReason: "invalid_transaction_state", transaction: hash, network: NETWORK });
     expect(methods().filter((m) => m === "submit")).toHaveLength(1);
+  });
+
+  // The pairing is at coverage `none`: the claim that delivered the charge shows the money moved, and lcp's read of the
+  // channel's create, against the agreement the option states, decides whether the sale is settled.
+  it("gives no success for a claim that delivered where the option states no agreement: lcp's read shows the create agreement-unshown, so it and a repeat are pending naming the claim, never a refusal", async () => {
+    const s = await serve();
+    // The vector's own option, which states no agreement.
+    const option = V.fixed.O as PaymentRequirements;
+    const settleTerms = V.fixed.OSettle as PaymentRequirements;
+    expect(option.extra["legalContextAgreement"]).toBeUndefined();
+    const blob = settlement(SERVER, settleTerms.amount);
+    const paid = { ...V.fixed.P, accepted: option, payload: { ...P.payload, settlementTransaction: blob } } as PaymentPayload;
+    const hash = hashes.hashSignedTx(blob);
+    expect(await s.settle(body(paid, settleTerms))).toEqual({ success: false, errorReason: "settlement_pending", transaction: hash, network: NETWORK });
+    // Not final: lcp's read shows the payer's create, and no agreement before it.
+    expect(await s.settle(body(paid, settleTerms))).toEqual({ success: false, errorReason: "settlement_pending", transaction: hash, network: NETWORK });
+    expect(methods().filter((m) => m === "submit")).toHaveLength(1);
+  });
+
+  it.each([
+    ["940, below the agreement's 950: lcp's read names no transaction", 940],
+    ["950, the agreement's own ledger, every transaction of which is at or before it: lcp's read names the create", 950],
+  ])("gives no success for a claim on a channel created at ledger %s; failed, before-position, and the answer names the claim", async (_name, at) => {
+    const s = await serve();
+    // The create, the channel's last modifier.
+    created = at;
+    const settleTerms = O_SETTLE;
+    const blob = settlement(SERVER, settleTerms.amount);
+    const paid = { ...P, payload: { ...P.payload, settlementTransaction: blob } };
+    const hash = hashes.hashSignedTx(blob);
+    expect(await s.settle(body(paid, settleTerms))).toEqual({ success: false, errorReason: "invalid_transaction_state", transaction: hash, network: NETWORK });
+    // Final: a repeat is answered from the record.
+    expect(await s.settle(body(paid, settleTerms))).toEqual({ success: false, errorReason: "invalid_transaction_state", transaction: hash, network: NETWORK });
   });
 
   it("refuses at /verify a payment carrying the settlement transaction, which the resource server adds at /settle alone", async () => {
@@ -210,7 +271,7 @@ describe("x402/upto/xrpl through the XRPL module", () => {
 
   it("settles a charge of zero as the scheme's bare close, which carries no claim", async () => {
     const s = await serve();
-    const zero = { ...(V.fixed.OSettle as PaymentRequirements), amount: "0" };
+    const zero = { ...(O_SETTLE), amount: "0" };
     const close = SERVER.sign({
       TransactionType: "PaymentChannelClaim",
       Account: O.payTo,
@@ -227,7 +288,7 @@ describe("x402/upto/xrpl through the XRPL module", () => {
   it("answers a claim that closed an expired channel delivering nothing as failed, at the settle and at a repeat", async () => {
     const s = await serve();
     landing = "expired";
-    const settleTerms = V.fixed.OSettle as PaymentRequirements;
+    const settleTerms = O_SETTLE;
     const blob = settlement(SERVER, settleTerms.amount);
     const paid = { ...P, payload: { ...P.payload, settlementTransaction: blob } };
     const hash = hashes.hashSignedTx(blob);
@@ -245,7 +306,7 @@ describe("x402/upto/xrpl through the XRPL module", () => {
   it("answers a repeat after a lost answer by the claim's delivery: failed where it delivered nothing", async () => {
     const s = await serve();
     landing = "pending";
-    const settleTerms = V.fixed.OSettle as PaymentRequirements;
+    const settleTerms = O_SETTLE;
     const blob = settlement(SERVER, settleTerms.amount);
     const paid = { ...P, payload: { ...P.payload, settlementTransaction: blob } };
     const hash = hashes.hashSignedTx(blob);
@@ -259,7 +320,7 @@ describe("x402/upto/xrpl through the XRPL module", () => {
   it("answers a repeat after a lost answer by the claim's delivery: settled where it delivered the charge (twin)", async () => {
     const s = await serve();
     landing = "pending";
-    const settleTerms = V.fixed.OSettle as PaymentRequirements;
+    const settleTerms = O_SETTLE;
     const blob = settlement(SERVER, settleTerms.amount);
     const paid = { ...P, payload: { ...P.payload, settlementTransaction: blob } };
     const hash = hashes.hashSignedTx(blob);
@@ -272,7 +333,7 @@ describe("x402/upto/xrpl through the XRPL module", () => {
   it("answers a claim whose metadata shows no node of the channel as pending, never final: a repeat reads it again", async () => {
     const s = await serve();
     landing = "no-channel-node";
-    const settleTerms = V.fixed.OSettle as PaymentRequirements;
+    const settleTerms = O_SETTLE;
     const blob = settlement(SERVER, settleTerms.amount);
     const paid = { ...P, payload: { ...P.payload, settlementTransaction: blob } };
     const hash = hashes.hashSignedTx(blob);
@@ -287,7 +348,7 @@ describe("x402/upto/xrpl through the XRPL module", () => {
   it("answers a repeat after a lost answer whose metadata shows no node of the channel as pending, then by what it shows", async () => {
     const s = await serve();
     landing = "pending";
-    const settleTerms = V.fixed.OSettle as PaymentRequirements;
+    const settleTerms = O_SETTLE;
     const blob = settlement(SERVER, settleTerms.amount);
     const paid = { ...P, payload: { ...P.payload, settlementTransaction: blob } };
     const hash = hashes.hashSignedTx(blob);
@@ -303,7 +364,7 @@ describe("x402/upto/xrpl through the XRPL module", () => {
   it("judges a repeat after a lost answer by the charge of the claim the record holds, not by the next body's", async () => {
     const s = await serve();
     landing = "pending";
-    const settleTerms = V.fixed.OSettle as PaymentRequirements;
+    const settleTerms = O_SETTLE;
     const blob = settlement(SERVER, settleTerms.amount);
     const paid = { ...P, payload: { ...P.payload, settlementTransaction: blob } };
     const hash = hashes.hashSignedTx(blob);
@@ -322,7 +383,7 @@ describe("x402/upto/xrpl through the XRPL module", () => {
 
   it("refuses a /settle carrying no settlement transaction with the scheme's code, below the maximum as at it", async () => {
     const s = await serve();
-    const below = V.fixed.OSettle as PaymentRequirements;
+    const below = O_SETTLE;
     expect(BigInt(below.amount)).toBeLessThan(BigInt(P.payload["maxAmount"] as string));
     for (const r of [below, O]) {
       expect(await s.settle(body(P, r))).toMatchObject({ success: false, errorReason: "invalid_upto_xrpl_missing_settlement_transaction" });
@@ -352,7 +413,7 @@ describe("x402/upto/xrpl through the XRPL module", () => {
     async (_label, amount) => {
     const s = await serve();
     const paid = { ...P, payload: { ...P.payload, settlementTransaction: bareClose() } };
-    const asked = { ...(V.fixed.OSettle as PaymentRequirements), amount } as unknown as PaymentRequirements;
+    const asked = { ...(O_SETTLE), amount } as unknown as PaymentRequirements;
     expect(await s.settle(body(paid, asked))).toMatchObject({ success: false, errorReason: "invalid_payment_requirements", errorMessage: "x402/option-malformed", transaction: "" });
     expect(methods()).not.toContain("submit");
     },
@@ -364,7 +425,7 @@ describe("x402/upto/xrpl through the XRPL module", () => {
     const close = bareClose();
     const hash = hashes.hashSignedTx(close);
     const paid = { ...P, payload: { ...P.payload, settlementTransaction: close } };
-    const zero = { ...(V.fixed.OSettle as PaymentRequirements), amount: "0" };
+    const zero = { ...(O_SETTLE), amount: "0" };
     expect(await s.settle(body(paid, zero))).toMatchObject({ success: false, errorReason: "settlement_pending", transaction: hash });
     landing = "no-channel-node";
     // The presented amount is the only charge the read could judge such a claim by, and it is no number of drops: the
@@ -387,7 +448,7 @@ describe("x402/upto/xrpl through the XRPL module", () => {
     const close = bareClose();
     const hash = hashes.hashSignedTx(close);
     const paid = { ...P, payload: { ...P.payload, settlementTransaction: close } };
-    const zero = { ...(V.fixed.OSettle as PaymentRequirements), amount: "0" };
+    const zero = { ...(O_SETTLE), amount: "0" };
     expect(await s.settle(body(paid, zero))).toMatchObject({ success: false, errorReason: "settlement_pending", transaction: hash });
     landing = "delivers";
     // The node shows what the close found: the malformed body is another body than the claim's, never its success.
@@ -400,14 +461,14 @@ describe("x402/upto/xrpl through the XRPL module", () => {
     const s = await serve();
     const close = bareClose();
     const paid = { ...P, payload: { ...P.payload, settlementTransaction: close } };
-    const asked = { ...(V.fixed.OSettle as PaymentRequirements), amount: "0" };
+    const asked = { ...(O_SETTLE), amount: "0" };
     expect(await s.settle(body(paid, asked))).toEqual({ success: true, transaction: hashes.hashSignedTx(close), network: NETWORK, payer: CREATE.Account, amount: "0" });
     expect(methods().filter((m) => m === "submit")).toHaveLength(1);
   });
 
   it("refuses a claim signed by a key payTo does not answer to, submitting nothing", async () => {
     const s = await serve();
-    const settleTerms = V.fixed.OSettle as PaymentRequirements;
+    const settleTerms = O_SETTLE;
     const paid = { ...P, payload: { ...P.payload, settlementTransaction: settlement(STRANGER, settleTerms.amount) } };
     expect(await s.settle(body(paid, settleTerms))).toMatchObject({ success: false, errorReason: "invalid_upto_xrpl_settlement_signer_not_authorized" });
     expect(methods()).not.toContain("submit");

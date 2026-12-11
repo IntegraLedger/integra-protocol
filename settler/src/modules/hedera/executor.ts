@@ -333,6 +333,9 @@ export function transferExecutorModule(c: HederaConfig, offering: ExecutorOfferi
     network,
     facilitator,
     record: {
+      // The pairing is at coverage `none`: Phase 4's success shows the record paid as the option asks, and lcp's read
+      // settles the payment only once it shows it after the agreement the option states. The row is final by that read.
+      successAtHead: true,
       async instrument(p): Promise<Instrumented | Refused> {
         const ref = await exactHederaExecutor.reference(p.payload, p.requirements as LcpOption);
         if (isRefusal(ref)) return { refused: reasonOf(ref), message: ref.code };

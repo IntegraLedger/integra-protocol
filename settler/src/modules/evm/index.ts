@@ -38,8 +38,9 @@ import {
   type Registration,
   type X402Payment,
 } from "../../module.js";
-import { exactEip3009 } from "@integraledger/lcp/x402";
-import { captureLanded, countAt, escrowPosition, escrowRead, finalizedBlock, isVoidCall, unexecutedAt, voidOf, type FinalizedBlock, type SignedCall } from "./escrow.js";
+import { isRefusal } from "@integraledger/lcp";
+import { exactEip3009, positionOf } from "@integraledger/lcp/x402";
+import { captureLanded, countAt, drainedAt, escrowRead, finalizedBlock, isVoidCall, unexecutedAt, voidOf, type FinalizedBlock, type SignedCall } from "./escrow.js";
 import { admit, authorizationValidity, escrowMessage, instrumentOf, PAIRINGS, readOf, type Admitted, type EvmScheme } from "./forms.js";
 import { chargedFrom, evmReader, feeShown, rpcCall } from "./node.js";
 import { anchorsIn, finalizedReceipt, nonceProof, registerAnchors } from "./nonce-proof.js";
@@ -123,12 +124,52 @@ function listedAt(message: string): string {
 }
 
 /**
- * Where the module keeps the block an escrow message is read from (`escrowPosition`), by the message's row key: the
- * node's head read before anything was signed for it, at its claim or, where that read failed, before its first
- * signing. The read searches from it where the record's row holds none.
+ * Where the module keeps the position at issue the option of an escrow's hold states, by the payment it opens: its
+ * network, its payer and the salt of its `PaymentInfo`, which the hold's payload carries and every later message's
+ * `paymentInfo` names. The capture, void and refund of the payment read the escrow's events from it where their own
+ * requirements state none, as x402's lifecycle manager builds them.
  */
-function positionAt(message: string): string {
-  return `position-for:${message}`;
+function issuedAt(network: string, payer: string, salt: unknown): string | undefined {
+  let n: bigint;
+  try {
+    n = BigInt(String(salt));
+  } catch {
+    return undefined;
+  }
+  return /^0x[0-9a-fA-F]{40}$/.test(payer) && n >= 0n ? `issued-for:${network}:${payer.toLowerCase()}:${n.toString(10)}` : undefined;
+}
+
+/** `issuedAt` for a hold's payment: its signer and its `salt`, as x402's auth-capture payload carries them. */
+function issuedOfHold(network: string, payload: PaymentPayload): string | undefined {
+  const body = payload.payload as Record<string, unknown>;
+  const signed = (isRecord(body["authorization"]) ? body["authorization"] : isRecord(body["permit2Authorization"]) ? body["permit2Authorization"] : {}) as Record<string, unknown>;
+  return typeof signed["from"] === "string" ? issuedAt(network, signed["from"], body["salt"]) : undefined;
+}
+
+/** `issuedAt` for a later message's payment: the payer and the salt of the `paymentInfo` it names. */
+function issuedOfMessage(network: string, payload: PaymentPayload): string | undefined {
+  const body = payload.payload as Record<string, unknown>;
+  const info = isRecord(body["paymentInfo"]) ? body["paymentInfo"] : {};
+  return typeof info["payer"] === "string" ? issuedAt(network, info["payer"], info["salt"]) : undefined;
+}
+
+/**
+ * Where the module lists, beside the hold's kept position (`issuedAt`), the later messages of the payment whose last read
+ * was not final, by their row keys: the position stays while one of them may still be read.
+ */
+function openAt(issued: string): string {
+  return `open-for:${issued.slice("issued-for:".length)}`;
+}
+
+/** Adds `message` to the list `key` names, or takes it out, once, beside what other calls list. */
+async function listed(state: ModuleState, key: string, message: string, add: boolean): Promise<readonly string[]> {
+  for (;;) {
+    const was = await state.get(key);
+    const list = Array.isArray(was) ? (was as string[]) : [];
+    const next = add ? (list.includes(message) ? list : [...list, message]) : list.filter((m) => m !== message);
+    if (next.length === list.length && (add || !list.includes(message))) return list;
+    if (await state.swap(key, was, next)) return next;
+  }
 }
 
 /** The row key of an escrow message: its instrument's digest, as the record keys it. */
@@ -172,7 +213,6 @@ async function forget(state: ModuleState, message: string): Promise<void> {
   }
   await state.delete(listedAt(message));
   await state.delete(voidAt(message));
-  await state.delete(positionAt(message));
 }
 
 /** A JSON-RPC object, as the node answers one. */
@@ -322,12 +362,6 @@ function named(signer: FacilitatorEvmSigner & Partial<EvmSender>, rpc: string, s
           message?.names.push(transaction);
           await sendRawTransaction.call(inner, { serializedTransaction: again.raw });
           return transaction;
-        }
-        // The first signing for a message whose position could not be read at its claim: the node's head is read now,
-        // before anything is signed, and nothing is signed where it cannot be read. Without it the read could never
-        // search the escrow's events for the message.
-        if (sendsNamed() && message !== undefined && earlier.length === 0 && (await state.get(positionAt(message.key))) === undefined) {
-          await state.set(positionAt(message.key), await escrowPosition(rpc, deadline));
         }
         const raw = await signTransaction.call(inner, { to: args.address, data, ...(args.gas === undefined ? {} : { gas: args.gas }) });
         const transaction = keccak256(raw);
@@ -1119,7 +1153,14 @@ function checked(
       const a = await admit(scheme, { payload, requirements }, pairings as never);
       if ("refused" in a) return { success: false, errorReason: a.refused, transaction: "", network: requirements.network };
       const message = escrowMessage(a) ? await messageKey(requirements.network, { payload, requirements }, a) : undefined;
-      if (message === undefined) return naming(await inner.settle(payload, requirements, context));
+      if (message === undefined) {
+        // An escrow's hold: the position at issue its option states, as the seller issued it, kept for the payment's
+        // later messages before anything is sent, the first one kept standing.
+        const issued = scheme === "auth-capture" && a.later !== true ? positionOf(requirements) : undefined;
+        const key = issued === undefined || isRefusal(issued) ? undefined : issuedOfHold(requirements.network, payload);
+        if (key !== undefined && issued !== undefined && !isRefusal(issued)) await state.swap(key, undefined, issued.number);
+        return naming(await inner.settle(payload, requirements, context));
+      }
       // A capture that voids the payment's remainder, whose own capture an earlier settle of the claim sent and the escrow
       // took (its answer lost): the void is still to send, as x402's class sends it once its capture settled. Only the
       // void is sent, and the answer names the capture.
@@ -1272,13 +1313,34 @@ export function evmModules(
         // The record names one of the transactions signed at a nonce (a replacement, or the one it replaced where the
         // node holds that one): the read judges the one at that nonce the node shows a receipt for, whichever is named.
         const named = message === undefined || at.transaction === undefined ? at.transaction : await shownAtNonce(state, message, at.transaction, reader);
-        // The position kept for the message where the row holds none (the read of the head at its claim failed).
-        const kept = message === undefined || at.from !== undefined ? undefined : await state.get(positionAt(message));
-        const from = at.from === undefined && typeof kept === "string" && /^[0-9]+$/.test(kept) ? { from: kept } : {};
+        // The block the escrow's events are read from: the position at issue the hold's option states, as the seller
+        // issued it: carried in this message's requirements where its caller carries it (`positionOf`), else kept at
+        // the hold's settle (`issuedAt`); none where neither states one.
+        const issued = positionOf(p.requirements);
+        const keptAt = issuedOfMessage(network, p.payload);
+        const kept = issued === undefined && keptAt !== undefined ? await state.get(keptAt) : undefined;
+        const from = issued !== undefined && !isRefusal(issued) ? { from: issued.number } : typeof kept === "string" && /^[0-9]+$/.test(kept) ? { from: kept } : {};
         const own = message === undefined ? [] : await signedCalls(state, message, p, at.transaction);
         const read = await escrowRead(reader, c.rpc, gasKeys(c.signer), p, { ...at, ...from, ...(named === undefined || named === at.transaction ? {} : { transaction: named }) }, voids, own);
         // The signed bytes are no longer needed: a failure to delete them leaves them, and changes no answer.
         if (message !== undefined && read.outcome === "final") await forget(state, message).catch(() => {});
+        // The hold's position stays while a later message of the payment may still be read (its last read not final),
+        // and goes once the last of them is final and the payment is drained at the finalized block, after which no
+        // capture, void or refund of it can execute. A failure leaves it, and changes no answer.
+        if (keptAt !== undefined && kept !== undefined && message !== undefined) {
+          try {
+            const open = await listed(state, openAt(keptAt), message, read.outcome !== "final");
+            if (read.outcome === "final" && open.length === 0) {
+              const drained = await drainedAt(c.rpc, p, await finalizedBlock(c.rpc, at.deadline), at.deadline);
+              if (drained) {
+                await state.delete(keptAt);
+                await state.delete(openAt(keptAt));
+              }
+            }
+          } catch {
+            // Kept: a later read decides.
+          }
+        }
         return read;
       },
       // The payment's own validity, from the chain's state at the latest block (`authorizationValidity`): the bound the
@@ -1298,15 +1360,6 @@ export function evmModules(
         const open = await authorizationValidity(reader, a);
         if (open === "open" && scheme === "auth-capture" && (await keyHolds(c.rpc, gasKeys(c.signer), at.deadline))) return "passed";
         return open;
-      },
-      async position(p, at) {
-        const a = await admit(scheme, p, pairings);
-        if ("refused" in a || !escrowMessage(a)) return undefined;
-        const position = await escrowPosition(c.rpc, at.deadline);
-        // Kept for the message too: its first signing reads the head again only where none is kept (`named`).
-        const message = await messageKey(network, p, a);
-        if (message !== undefined && (await state.get(positionAt(message))) === undefined) await state.set(positionAt(message), position);
-        return position;
       },
       ...(scheme === "auth-capture"
         ? {

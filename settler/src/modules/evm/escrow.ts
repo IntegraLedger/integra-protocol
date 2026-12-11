@@ -243,8 +243,9 @@ function waiting(reason: "below-mark" | "instrument-live" | "search-incomplete",
 
 /**
  * The read of an escrow's later message, at the mark `finalized`. `at.transaction` is the transaction the record names
- * for the claim, the last one the module named before sending it; `at.from` the block the module read just before the
- * claim (`escrowPosition`), after which anything the settler sent lands. In this order:
+ * for the claim, the last one the module named before sending it; `at.from` the position at issue the hold's option
+ * states, carried in the message's requirements or kept at the hold's settle: a block at or below the chain as it stood
+ * when H was made, before the hold, so before anything of the payment. In this order:
  *
  * - The transaction the record names, where the node shows its receipt: reverted, `failed` (`transaction-failed`),
  *   naming it; executed with the escrow's event of this message, `settled`, naming it. Either in a block above the
@@ -267,7 +268,9 @@ function waiting(reason: "below-mark" | "instrument-live" | "search-incomplete",
  *   `pending` (`below-mark`) before. The event of this message applied where its expected
  *   amounts stood is the message landing, `settled` naming its transaction; else the first event after which the
  *   message can never be taken as signed, `failed` (`instrument-consumed`) naming it; either above the finalized block
- *   is `pending` (`below-mark`). Where neither is found, or without `from`, `pending` (`search-incomplete`).
+ *   is `pending` (`below-mark`). Where neither is found, `pending` (`search-incomplete`). Where the hold's option
+ *   states no position (`from` absent), no events are searched: the message is read by the transactions the record
+ *   names alone, and otherwise stays `pending` (`search-incomplete`), as no block bounds where its events start.
  *
  * Every `pending` answer states `rangeLeft` false: the read reads the events to the fixed block in one call and keeps no
  * search position, so no range is left unread below that block, and only a later block changes what it waits for. A
@@ -625,6 +628,24 @@ export async function countAt(rpc: string, account: Hex, at: FinalizedBlock, dea
 export async function unexecutedAt(rpc: string, p: X402Payment, at: FinalizedBlock, deadline: number): Promise<boolean> {
   const m = messageOf(p);
   if (m === undefined) return false;
+  const s = await paymentAt(rpc, m, at, deadline);
+  return s.collected && stands(m, s);
+}
+
+/**
+ * Whether the escrow's state at the finalized block `at`, by its hash, shows the payment a later message `p` names
+ * drained: collected, with nothing capturable and nothing refundable, so that no capture, void or refund of it can
+ * execute any more.
+ */
+export async function drainedAt(rpc: string, p: X402Payment, at: FinalizedBlock, deadline: number): Promise<boolean> {
+  const m = messageOf(p);
+  if (m === undefined) return false;
+  const s = await paymentAt(rpc, m, at, deadline);
+  return s.collected && s.capturable === 0n && s.refundable === 0n;
+}
+
+/** The escrow's amounts for the payment `m` names at the finalized block `at`, read by its hash. */
+async function paymentAt(rpc: string, m: Message, at: FinalizedBlock, deadline: number): Promise<Amounts> {
   const block = { blockHash: at.hash, requireCanonical: true };
   const word = await rpcCall(rpc, "eth_call", [{ to: m.escrow, data: encodeFunctionData({ abi: ESCROW, functionName: "getHash", args: [m.info as never] }) }, block], deadline);
   if (typeof word !== "string" || !/^0x([0-9a-fA-F]{2})*$/.test(word)) throw new ReaderError("malformed", "the escrow's payment hash is not data");
@@ -632,13 +653,6 @@ export async function unexecutedAt(rpc: string, p: X402Payment, at: FinalizedBlo
   const out = await rpcCall(rpc, "eth_call", [{ to: m.escrow, data: encodeFunctionData({ abi: ESCROW, functionName: "paymentState", args: [hash] }) }, block], deadline);
   if (typeof out !== "string" || !/^0x([0-9a-fA-F]{2})*$/.test(out)) throw new ReaderError("malformed", "the escrow's payment state is not data");
   const [collected, capturable, refundable] = decodeFunctionResult({ abi: ESCROW, functionName: "paymentState", data: out as Hex }) as readonly [boolean, bigint, bigint];
-  return collected && stands(m, { collected, capturable, refundable });
+  return { collected, capturable, refundable };
 }
 
-/**
- * The block an escrow's later message is read from: the latest block, read just before the settler claims the message,
- * as a decimal string, so that anything the settler sends for it lands after it.
- */
-export async function escrowPosition(rpc: string, deadline: number): Promise<string> {
-  return (await latest(rpc, deadline)).toString(10);
-}

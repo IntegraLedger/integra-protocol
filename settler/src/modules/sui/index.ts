@@ -310,22 +310,16 @@ export function suiModule(c: SuiNetworkConfig, core: Core): Module {
           keep: { until: "settler" },
         };
       },
-      /** The newest checkpoint, read just before the claim: no execution of the payment can be in it or before it. */
-      async position(p, at) {
-        const i = await inspect(p.payload, p.requirements);
-        if (isNo(i)) return undefined;
-        return (await node.transaction(i.tx.digest, at.deadline)).latest.checkpoint;
-      },
       async read(p, at) {
         const i = await inspect(p.payload, p.requirements);
         if (isNo(i)) return outcomeOf({ state: "unreadable", reason: "unparseable", foreign: [] });
         const ref = await exactSui.reference(p.payload as never, p.requirements as never);
         if (isRefusal(ref)) return outcomeOf({ state: "unreadable", reason: "unparseable", foreign: [] });
-        // The search starts at the checkpoint read just before the claim, where the record holds one.
+        // The search starts at the position at issue the option states, which lcp's reference takes, or resumes from the
+        // search position the last answer gave.
         const query = {
           act: "payment" as const,
           finality: "final" as const,
-          ...(typeof at.from === "bigint" ? { after: at.from } : {}),
           ...(at.search === undefined ? {} : { search: at.search as SuiCursor }),
         };
         return outcomeOf(await exactSui.status({ ...ref, h: i.h as never }, node.reader(at.deadline), query));

@@ -4,12 +4,14 @@
  * pays every fee, so the module holds no key. The record of which payments are settled is the settler's, keyed by
  * this module's instrument: the signer and the account nonce it signed, never the extrinsic's hash, which a re-signing
  * at the same nonce changes. lcp's read of the payment searches from the position at issue the payment's option states.
- * The record also holds, read before the submission, the head at which the chain answered the extrinsic valid, which
- * proves the era's last block, so that a later read, after a restart too, can answer the lapse; and the block that read
- * searches from where the option states no position, since lcp's read then makes no search without one, and finds a
- * landed extrinsic by its search alone. That search states no absence but as unproven (read-status rule 18).
+ * The module's state also holds, kept before the submission, the head at which the chain answered the extrinsic valid,
+ * which proves the era's last block, so that a later read, after a restart too, can answer the lapse; and the block
+ * that read searches from where the option states no position, since lcp's read then makes no search without one, and
+ * finds a landed extrinsic by its search alone: a place to start, never a bound, from which the search proves nothing.
+ * That search states no absence but as unproven (read-status rule 18). It is the one position the settler reads for a
+ * payment itself; every other is the option's, as the seller issued it.
  */
-import { exactPolkadotRemark, LCP_ASSETS_REMARK, type PolkadotCursor } from "@integraledger/lcp/polkadot";
+import { exactPolkadotRemark, LCP_ASSETS_REMARK } from "@integraledger/lcp/polkadot";
 import { isRefusal } from "@integraledger/lcp/core";
 import type { Network, PaymentPayload, PaymentRequirements, SchemeNetworkFacilitator } from "@x402/core/types";
 import { failed, invalid, readRequest, type FacilitatorRequest, type OperatorLog, type SettleAnswer } from "../../answers.js";
@@ -17,7 +19,7 @@ import { outcomeOf, type Module, type ModuleStarter, type X402Payment } from "..
 import { unexpectedSettle, unexpectedVerify } from "../../unexpected.js";
 import { createPolkadot, type PolkadotNode } from "./rail.js";
 
-export { BLOCK_READS, blockReads, createPolkadot, type PolkadotNode } from "./rail.js";
+export { BLOCK_READS, blockReads, createPolkadot, type PolkadotNode, type PolkadotStarts } from "./rail.js";
 
 /**
  * The most milliseconds a block of Polkadot Asset Hub takes while the chain produces blocks: 12 s, a relay chain slot
@@ -34,13 +36,6 @@ function requestOf(payload: PaymentPayload, requirements: PaymentRequirements): 
 
 function settled(answer: SettleAnswer) {
   return { ...answer, network: answer.network as Network };
-}
-
-/** What the read of a payment starts with (`position` of the rail), as the record gives it back. */
-function startOf(v: unknown): PolkadotCursor | undefined {
-  if (typeof v !== "object" || v === null) return undefined;
-  const { next, validated } = v as Record<string, unknown>;
-  return typeof next === "bigint" && typeof validated === "bigint" ? { next, validated } : undefined;
 }
 
 /** One module per network the rail serves. `log` is the operator log the rail was made with. */
@@ -112,14 +107,15 @@ export function polkadotModules(rail: PolkadotRail, log: OperatorLog): Module[] 
             keep: { until: "life", ms: blocks * SLOW_BLOCK_MS },
           };
         },
+        // lcp's read, resuming from the search position the last answer gave, or else starting with what the rail kept
+        // before it submitted the extrinsic (`kept`); what it kept goes once the read is final.
         async read(p, at) {
           const r = request(p);
           if (typeof r === "string") return outcomeOf({ state: "unreadable", reason: "unparseable", foreign: [] });
-          return outcomeOf(await rail.status(r, at.deadline, startOf(at.from), at.search));
-        },
-        async position(p, at) {
-          const r = request(p);
-          return typeof r === "string" ? undefined : rail.position(r, at.deadline);
+          const start = at.search === undefined ? await rail.kept(r) : undefined;
+          const read = outcomeOf(await rail.status(r, at.deadline, start, at.search));
+          if (read.outcome === "final") await rail.done(r);
+          return read;
         },
         // The extrinsic's mortal era and nonce, as the runtime's validation at the best block answers them (`validity`
         // of the rail).
@@ -151,6 +147,7 @@ export const starter: ModuleStarter<readonly PolkadotNode[]> = {
       nodes.map((n) => ({ ...n, rpc: trimmed(n.rpc) })),
       core.settleWaitMs,
       core.log,
+      core.state,
     );
     return {
       registrations: polkadotModules(rail, core.log).map((module) => ({ network: module.network, module, own: [] })),

@@ -448,12 +448,10 @@ describe("lcp's read of the payment, through the module's reader over the node",
     const absent = { notFound: true, timestamp: solid.timestamp };
     const m = await tronOn(rowNode({ ...row, solid: absent, head: absent, solidHead: solid, headTop: row.head as string } as never, V.V5.transactions));
     const p = payment(SIGNED, stating(row.position));
-    // The record as the core drives it: what the module reads at the claim, where it reads anything, given to the read.
-    const from = m.record.position === undefined ? undefined : await m.record.position(p, { deadline: performance.now() + 10_000 });
-    const read = await m.record.read(p, { deadline: performance.now() + 10_000, ...(from === undefined ? {} : { from }) });
+    // The record as the core drives it: no position of the settler's own, the read's from the option alone.
+    const read = await m.record.read(p, { deadline: performance.now() + 10_000 });
     expect(row.expect).toMatchObject({ state: "settled", presented: "no" });
     expect(plain(read.answer)).toEqual(row.expect);
-    expect(m.record.position).toBeUndefined();
     await node!.close();
   });
 
@@ -613,8 +611,9 @@ describe("lcp's V2 payment through the settler's /supported, /verify and /settle
     expect(reverted.expect).toMatchObject({ state: "pending" });
     const base = await settlerOn(settling(reverted as never), 2_000);
     expect(await settle(base)).toEqual({ success: false, errorReason: "settlement_pending", transaction: TXID, network: NETWORK });
-    const row = await db!.pool.query<{ since: unknown; final: boolean }>("SELECT since, final FROM instrument");
-    expect(row.rows).toEqual([{ final: false, since: null }]);
+    // The record has no column for a position of the settler's own.
+    const row = await db!.pool.query<Record<string, unknown>>("SELECT * FROM instrument");
+    expect(row.rows.map((r) => ({ final: r["final"], since: "since" in r }))).toEqual([{ final: false, since: false }]);
   });
 
   // A repeat sends the identical transaction again where the read finds nothing landed and the module reads the

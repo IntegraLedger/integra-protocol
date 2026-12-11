@@ -153,7 +153,9 @@ function uptoOption(p: X402Payment): PaymentRequirements {
  * (`laterMessage`: an escrow's capture, void or refund; a channel's claim, settle or refund) has no reference either,
  * since lcp does not decode it: it is x402's class's to check, and the escrow or the channel contract bounds what it
  * moves by what the opening funded. A batch settlement's is admitted before its requirements are read, since the
- * channel manager's name no pairing; an auth-capture one's requirements are the option the hold answered.
+ * channel manager's name no pairing; an auth-capture one's are what its caller sends, x402's lifecycle manager building
+ * them from the hold's stored payment, without the position at issue the hold's option states, which the module keeps
+ * at the hold's settle.
  */
 export async function admit(scheme: EvmScheme | "erc7710", p: X402Payment, pairings: readonly PairingId[]): Promise<Admitted | Refused> {
   const { payload, requirements } = p;

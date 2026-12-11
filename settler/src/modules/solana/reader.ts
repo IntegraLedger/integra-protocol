@@ -162,13 +162,8 @@ export function blockOf(slot: bigint, result: unknown): SvmBlock {
 /** lcp's reader for `network` over the JSON-RPC endpoint at `url`, its calls ending by `deadline`. */
 export function svmReader(network: SolanaNetwork, url: string, deadline: number): SvmReader {
   const call = (method: string, params: unknown[]) => solanaRpc(url, method, params, deadline);
-  const slot = async (commitment: SvmCommitment, minContextSlot?: bigint) => {
-    if (minContextSlot !== undefined && (minContextSlot < 0n || minContextSlot > BigInt(Number.MAX_SAFE_INTEGER))) {
-      return malformed("getSlot's minContextSlot is not a slot");
-    }
-    const config = minContextSlot === undefined ? { commitment } : { commitment, minContextSlot: Number(minContextSlot) };
-    return int(await call("getSlot", [config]), "getSlot");
-  };
+  // lcp asks the slot at a commitment alone.
+  const slot = async (commitment: SvmCommitment) => int(await call("getSlot", [{ commitment }]), "getSlot");
   return {
     network,
     slot,

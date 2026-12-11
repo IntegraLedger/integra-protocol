@@ -17,7 +17,7 @@ interface Call {
 const F = JSON.parse(readFileSync(new URL("../../lcp/test/fixtures/svm-channel-opens-devnet.json", import.meta.url), "utf8")) as {
   network: SvmRef["network"];
   payee: string;
-  reads: { name: string; transaction: string; h: SvmRef["h"]; after: string; channel: string }[];
+  reads: { name: string; transaction: string; h: SvmRef["h"]; after: string; hash: string; channel: string }[];
   calls: Call[];
 };
 const MEMO = F.reads.find((r) => r.name === "memo")!;
@@ -65,9 +65,9 @@ const REF: SvmRef = {
   h: MEMO.h,
   payee: F.payee,
 };
-// The position at issue the session's challenge states: the slot the recording's search starts after. No read holds
-// its hash to the chain yet; the recording's blockhash stands in for it.
-const AT_ISSUE = { ...REF, position: { number: BigInt(MEMO.after), hash: "AaNcQEpBWNZBVukp4USeSYtxttZR83VzoB2kE3zjFsmq" } };
+// The position at issue the session's challenge states: the slot the recording's search starts after, and that
+// slot's block hash as devnet gave it.
+const AT_ISSUE = { ...REF, position: { number: BigInt(MEMO.after), hash: MEMO.hash } };
 
 describe("the Solana reader under lcp's slot-bounded search", () => {
   it("sends lcp's minContextSlot as the JSON number devnet was asked with, and the opening reads settled", async () => {

@@ -66,7 +66,6 @@ export const RECORD_SCHEMA = `CREATE TABLE IF NOT EXISTS instrument (
   body text,
   payer text,
   search jsonb,
-  since jsonb,
   keep_until bigint,
   submitted boolean NOT NULL DEFAULT false,
   fence bigint NOT NULL DEFAULT 1,
@@ -157,10 +156,11 @@ export interface Row {
   /** The digest of the body that claimed the row, the only body a repeat sends again. */
   readonly body?: string;
   readonly payer?: string;
-  /** The search position of the last live read that gave one, which the next read resumes from. */
+  /**
+   * The search position of the last live read that gave one, of the body that claimed the row, as that read's answer
+   * gave it, which the next read of that body resumes from.
+   */
   readonly search?: unknown;
-  /** The chain's position the module read just before the claim, from which its reads search. */
-  readonly since?: unknown;
   /**
    * Whether a settle holding the claim gave the payment to the class's settle, which may have sent it although no
    * answer naming a transaction came back (the answer lost, or the settler stopped before it).
@@ -192,7 +192,7 @@ export interface InstrumentRecord {
   claim(
     network: string,
     key: string,
-    c: { pairing: string; payer?: string; transaction?: string; body: string; since?: unknown; now: number; holdMs: number },
+    c: { pairing: string; payer?: string; transaction?: string; body: string; now: number; holdMs: number },
   ): Promise<boolean>;
   /**
    * Takes a claim that is not final and whose hold has ended, until `now + holdMs`, with the next fencing number: the
@@ -262,7 +262,6 @@ function rowOf(r: {
   body: string | null;
   payer: string | null;
   search: unknown;
-  since: unknown;
   submitted: boolean;
   fence: string;
 }): Row {
@@ -278,14 +277,13 @@ function rowOf(r: {
     ...(r.body === null ? {} : { body: r.body }),
     ...(r.payer === null ? {} : { payer: r.payer }),
     ...(r.search === null || r.search === undefined ? {} : { search: fromStored(r.search) }),
-    ...(r.since === null || r.since === undefined ? {} : { since: fromStored(r.since) }),
     submitted: r.submitted,
     fence: Number(r.fence),
   };
 }
 
 /** The columns of a row, as `rowOf` reads them. */
-const COLUMNS = "pairing, claimed, held_until, final, outcome, answer, transaction, sent, body, payer, search, since, submitted, fence";
+const COLUMNS = "pairing, claimed, held_until, final, outcome, answer, transaction, sent, body, payer, search, submitted, fence";
 
 /** The record over `pool`, its tables created. */
 export async function openRecord(pool: pg.Pool): Promise<InstrumentRecord> {
@@ -300,8 +298,8 @@ export async function openRecord(pool: pg.Pool): Promise<InstrumentRecord> {
     },
     async claim(network, key, c) {
       const r = await pool.query(
-        `INSERT INTO instrument (network, key, pairing, claimed, held_until, payer, transaction, sent, body, since)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, CASE WHEN $7::text IS NULL THEN '{}'::text[] ELSE ARRAY[$7::text] END, $8, $9)
+        `INSERT INTO instrument (network, key, pairing, claimed, held_until, payer, transaction, sent, body)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, CASE WHEN $7::text IS NULL THEN '{}'::text[] ELSE ARRAY[$7::text] END, $8)
            ON CONFLICT DO NOTHING`,
         [
           network,
@@ -312,7 +310,6 @@ export async function openRecord(pool: pg.Pool): Promise<InstrumentRecord> {
           c.payer ?? null,
           c.transaction ?? null,
           c.body,
-          c.since === undefined ? null : JSON.stringify(toStored(c.since)),
         ],
       );
       return r.rowCount === 1;

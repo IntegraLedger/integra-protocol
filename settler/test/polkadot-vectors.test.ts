@@ -13,7 +13,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { OperatorEntry } from "../src/answers.js";
 import { serveProfileFacilitator } from "../src/index.js";
 import type { Module, X402Payment } from "../src/module.js";
-import { createPolkadot, polkadotModules } from "../src/modules/polkadot/index.js";
+import { createPolkadot, polkadotModules, type PolkadotStarts } from "../src/modules/polkadot/index.js";
 import { nodeReader } from "../src/modules/polkadot/rail.js";
 import { fixture, freshDatabase, onLockedPort, post, stub, type Stub } from "./support.js";
 
@@ -302,9 +302,20 @@ async function rpcNode(answer: (method: string, params: unknown[]) => unknown): 
   });
 }
 
+/** What the rail of the last `polkadotOn` kept, as the settler's module state keeps it. */
+let starts = new Map<string, unknown>();
+
+/** A `PolkadotStarts` over `starts`, as the module state answers its calls. */
+const kept: PolkadotStarts = {
+  get: async (key) => starts.get(key),
+  swap: async (key, _expected, value) => (starts.has(key) ? false : (starts.set(key, value), true)),
+  delete: async (key) => void starts.delete(key),
+};
+
 async function polkadotOn(answer: (method: string, params: unknown[]) => unknown, settleWaitMs = 400): Promise<Module> {
   node = await rpcNode(answer);
-  const rail = createPolkadot([{ network: NETWORK as never, rpc: node.url }], settleWaitMs, log);
+  starts = new Map();
+  const rail = createPolkadot([{ network: NETWORK as never, rpc: node.url }], settleWaitMs, log, kept);
   return polkadotModules(rail, log)[0]!;
 }
 
@@ -406,15 +417,18 @@ describe("lcp's read of the payment, through the module's reader over the node",
     // delegate's extrinsic that ran as the payer in block 100, which consumes no nonce of the payer's, so that the
     // chain still answers V3 valid at the claim, at block 105, once block 100 is final.
     const landed = V.V4.status.find((r) => r.case.startsWith("proxy.proxy over the profile call, signed by a delegate whose real is the payer"))!;
-    const m = await polkadotOn(rowNode({ ...landed, finalized: "105", head: "105", valid: "105" }));
+    const now = rowNode({ ...landed, finalized: "105", head: "105", valid: "105" });
+    const m = await polkadotOn((method, params) => (method === "author_submitExtrinsic" ? { result: V.V3.expectHash } : now(method, params)));
     const p = issuedPayment(landed);
-    // The record as the core drives it: what the module reads at the claim given to the read, which takes of it the head
-    // the chain validated the extrinsic at, and starts after block 95, the position the option states.
-    const from = await m.record.position!(p, { deadline: performance.now() + 10_000 });
-    const read = await m.record.read(p, { deadline: performance.now() + 10_000, ...(from === undefined ? {} : { from }) });
+    // The settle keeps, before it submits, the head the chain validated the extrinsic at; the record's read takes it, and
+    // starts after block 95, the position the option states.
+    await m.facilitator.settle(p.payload, p.requirements);
+    expect([...starts.values()]).toMatchObject([{ validated: 105n }]);
+    const read = await m.record.read(p, { deadline: performance.now() + 10_000 });
     expect(landed.expect).toMatchObject({ state: "settled", presented: "no" });
     expect(plain(read.answer)).toEqual(landed.expect);
-    expect(from).toMatchObject({ validated: 105n });
+    // Final: what the settle kept goes.
+    expect(starts.size).toBe(0);
     await node!.close();
   });
 
@@ -424,11 +438,11 @@ describe("lcp's read of the payment, through the module's reader over the node",
     const lapse = V.V4.status.find((r) => r.case.startsWith("validation answered valid at 50: the era (64, 42) ends at block 105"))!;
     const bare = ["0x0c040000"];
     let now = rowNode({ ...lapse, finalized: "96", head: "96", raws: bare });
-    const m = await polkadotOn((method, params) => now(method, params));
+    const m = await polkadotOn((method, params) => (method === "author_submitExtrinsic" ? { result: V.V3.expectHash } : now(method, params)));
     const p = issuedPayment(lapse);
-    const from = await m.record.position!(p, { deadline: performance.now() + 10_000 });
+    await m.facilitator.settle(p.payload, p.requirements);
     now = rowNode({ ...lapse, valid: "invalid", raws: bare });
-    const read = await m.record.read(p, { deadline: performance.now() + 10_000, from });
+    const read = await m.record.read(p, { deadline: performance.now() + 10_000 });
     expect(read.answer).toMatchObject({ state: "pending", reason: "absence-unproven", rangeLeft: false });
     await node!.close();
   });
@@ -498,9 +512,9 @@ describe("lcp's V3 payment through the settler's /supported, /verify and /settle
     expect(await settle(base)).toEqual(SUCCESS);
     // The option states no position at issue: the search starts after the finalized head read before the validation,
     // not after the best block validated, which can be a fork; the validated head is kept, which proves the era's last
-    // block.
-    const row = await db!.pool.query<{ since: unknown }>("SELECT since FROM instrument");
-    expect(row.rows).toEqual([{ since: { next: { $bigint: "99" }, validated: { $bigint: "99" } } }]);
+    // block. The module's state keeps it until a read shows the payment final, which the settle's own read did here.
+    const kept = await db!.pool.query<{ key: string; value: unknown }>("SELECT key, value FROM module_state WHERE module = 'polkadot'");
+    expect(kept.rows).toEqual([]);
     // x402's exact scheme: a consumed payment is a settlement failure, never a second success.
     expect(await settle(base)).toEqual({ success: false, errorReason: "invalid_transaction_state", transaction: SUCCESS.transaction, network: NETWORK });
     expect(submits()).toBe(1);
@@ -566,6 +580,10 @@ describe("lcp's V3 payment through the settler's /supported, /verify and /settle
     let now = rowNode({ case: "submitted", finalized: "94", head: "94", valid: lapse.valid!, nonceFinal: "0", nonceHead: "0", raws: bare });
     const base = await settlerOn((method, params) => (method === "author_submitExtrinsic" ? { result: V.V3.expectHash } : now(method, params)), 2_000);
     expect(await settle(base)).toEqual({ success: false, errorReason: "settlement_pending", transaction: V.V3.expectHash, network: NETWORK });
+    // Kept in the module's state before the submission: the head the chain validated the extrinsic at, 50, and, the
+    // option stating no position, the block after the finalized head read then, 94, from which the search starts.
+    const kept = await db!.pool.query<{ key: string; value: unknown }>("SELECT key, value FROM module_state WHERE module = 'polkadot'");
+    expect(kept.rows).toEqual([{ key: `start:${NETWORK}:${V.V3.expectHash}`, value: { next: { $bigint: "95" }, validated: { $bigint: "50" } } }]);
     now = rowNode({ ...lapse, valid: "invalid", raws: bare });
     // The answer names the extrinsic the settler submitted, by the hash its pending answer named.
     expect(await settle(base)).toEqual({ success: false, errorReason: "settlement_pending", transaction: V.V3.expectHash, network: NETWORK });
