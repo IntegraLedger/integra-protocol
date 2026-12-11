@@ -749,22 +749,22 @@
     "base": {
       "network": "eip155:8453",
       "endpoint": "https://base-rpc.publicnode.com",
-      "recorded": "2026-12-11T01:32:17.109Z",
+      "recorded": "2026-12-11T01:43:43.923Z",
       "heads": {
         "finalized": {
-          "number": "68806154",
-          "timestamp": "1796951606",
-          "hash": "0x29361578dc538384c2d4036097a83fc6929626da28f5893bd35e4c2b3eaf069d"
+          "number": "68809967",
+          "timestamp": "1796952369",
+          "hash": "0xbe6988d5544ba4bb2d65732fc98f0f91d9b91d5572d12d2fde91dfaac9797d00"
         },
         "safe": {
-          "number": "68811457",
-          "timestamp": "1796952667",
-          "hash": "0xe1873bfcc2cce3570572b31e5c76f732ad228a6910de61c81e5fe9b30178c28b"
+          "number": "68814756",
+          "timestamp": "1796953326",
+          "hash": "0x8b468dce0deecc137f77da9c5d6360d07a4a8d7a8ed51467561b7143b4ab6767"
         },
         "latest": {
-          "number": "68811808",
-          "timestamp": "1796952737",
-          "hash": "0xa462ed1b31c9cc777ea35d50cf87a0967a6e87d3130d75378b1e0f841ad0c29a"
+          "number": "68815242",
+          "timestamp": "1796953424",
+          "hash": "0x6cce91a179ab7bafdeaf450ed29dafbbdc56a7fc8f32810cf1e3c5fa718c5bdd"
         }
       },
       "position": {
@@ -809,22 +809,22 @@
     "tempo": {
       "network": "eip155:4217",
       "endpoint": "https://rpc.tempo.xyz",
-      "recorded": "2026-12-11T01:32:17.109Z",
+      "recorded": "2026-12-11T01:43:43.923Z",
       "heads": {
         "finalized": {
-          "number": "53247828",
-          "timestamp": "1796952737",
-          "hash": "0x12e61f287bf3e2b2a43be681e72902fe24cdabd28b2fe8ebfc7eee99c947e77e"
+          "number": "53249109",
+          "timestamp": "1796953423",
+          "hash": "0xc151db4bbbdef784a9f2fc88f5a1e337a5a4d31120ba98605475c453ca526fed"
         },
         "safe": {
-          "number": "53247828",
-          "timestamp": "1796952737",
-          "hash": "0x12e61f287bf3e2b2a43be681e72902fe24cdabd28b2fe8ebfc7eee99c947e77e"
+          "number": "53249109",
+          "timestamp": "1796953423",
+          "hash": "0xc151db4bbbdef784a9f2fc88f5a1e337a5a4d31120ba98605475c453ca526fed"
         },
         "latest": {
-          "number": "53247828",
-          "timestamp": "1796952737",
-          "hash": "0x12e61f287bf3e2b2a43be681e72902fe24cdabd28b2fe8ebfc7eee99c947e77e"
+          "number": "53249109",
+          "timestamp": "1796953423",
+          "hash": "0xc151db4bbbdef784a9f2fc88f5a1e337a5a4d31120ba98605475c453ca526fed"
         }
       },
       "receipt": {
@@ -875,149 +875,149 @@
       },
       "times": [
         {
-          "number": "53215062",
-          "timestamp": "1796935151",
-          "hash": "0xeeab18b20496c825b93925be5cee2f1da0c2efd66de243a0ba6303481d66b5d5"
+          "number": "53216343",
+          "timestamp": "1796935839",
+          "hash": "0xfc123aa46a6b296b2c0b9c566488064fc1fab6d1dcc39e88b48fb145d5b2eea9"
         },
         {
-          "number": "53219158",
-          "timestamp": "1796937364",
-          "hash": "0x7c414d41a1280d9592852fc83d0f655058be1e9e3f6c7234127bc0e184c0c311"
+          "number": "53218391",
+          "timestamp": "1796936953",
+          "hash": "0x1fb84f44dab2eb88894ebbc043a57fcb9dfe91fa2943bcc8fc08901324749dde"
         },
         {
-          "number": "53219414",
-          "timestamp": "1796937501",
-          "hash": "0x47f3b549df25aa5f3f4e738a745147aa342da1e6ac0320bc72668252036aa695"
+          "number": "53218455",
+          "timestamp": "1796936987",
+          "hash": "0x47d37ee661434fa220211725217b8942a1d6b9bb5487ea960160499780ffceeb"
         },
         {
-          "number": "53219542",
-          "timestamp": "1796937570",
-          "hash": "0x892d68f969ade14319c3027e84a2b02ed15e35c072c3c72943c911f45377664a"
+          "number": "53218463",
+          "timestamp": "1796936991",
+          "hash": "0x69d14cf3820747ffb57b3d5d4893d5892a2d505f8ac81a86adaa0db0149d05d4"
         },
         {
-          "number": "53219574",
-          "timestamp": "1796937587",
-          "hash": "0xd00968ef27edb2d5a23c2a46087656fc597b87b1f0bbd530dd8e90573e82c981"
+          "number": "53218467",
+          "timestamp": "1796936993",
+          "hash": "0x4a6529e328a4ddace75949495e2e49db63477e25164a90240933bcef1e8834f8"
         },
         {
-          "number": "53219582",
-          "timestamp": "1796937591",
-          "hash": "0xfe7bbc758da5e93cf094a07ed8d9cf53a046bbb3ac90a9a887824b8855474f0a"
+          "number": "53218468",
+          "timestamp": "1796936994",
+          "hash": "0x0e19c429c1c7cb06dcc8de091d5642e0cda8d2d624f28103fa1f3a5139ddc221"
         },
         {
-          "number": "53219584",
-          "timestamp": "1796937593",
-          "hash": "0x5e6f061a52de87e68d49c70e9571812c26d9ab954ec7b0cf9c7b68ff68f1a156"
+          "number": "53218469",
+          "timestamp": "1796936994",
+          "hash": "0x94fb09d9cd051f4b078e115b8b01e9f2ff4abe23db7fb5960d9f9ef5d9bec82a"
         },
         {
-          "number": "53219585",
-          "timestamp": "1796937593",
-          "hash": "0x1f1a296733e9551f32dd79a5201fc4c5dc1c29db7e608969d1263d9c81bef562"
+          "number": "53218471",
+          "timestamp": "1796936995",
+          "hash": "0x1e6adb66f08c4a71fd3ecda8a4ab2d232222f9557be0633ee8ff3bbde1475f15"
         },
         {
-          "number": "53219586",
-          "timestamp": "1796937594",
-          "hash": "0x965ccac38971a6eac8d20fd4425afe32721a19b1782fc820b7daa6a99b5bedd6"
+          "number": "53218487",
+          "timestamp": "1796937004",
+          "hash": "0x85a2964f676e9afad4f4cb9c21062ca90d9adce3e6cf8f8995d6c3e8680965b2"
         },
         {
-          "number": "53219590",
-          "timestamp": "1796937596",
-          "hash": "0xcbb4e59abacaaadaed9dfa4e1bf9f90a294032dc051e5871d39050f231251034"
+          "number": "53218519",
+          "timestamp": "1796937021",
+          "hash": "0xd8e1935ad52ab5dc6d17dad889f542009f897d07973cd01c2f904fe93357db9e"
         },
         {
-          "number": "53219606",
-          "timestamp": "1796937604",
-          "hash": "0x8b4ec18d54f5a4cb34961ea0eeef7110e021439ded486e23442ca58ec821f300"
+          "number": "53218647",
+          "timestamp": "1796937090",
+          "hash": "0x95e2a52f6f9f93850808b886e17b720f4f50ed77436bdec4101f850bbf5e9132"
         },
         {
-          "number": "53219670",
-          "timestamp": "1796937639",
-          "hash": "0x634a9750c25d4fd2f76a1b4187431f459ef6351fb66cae55041c4becafabf420"
+          "number": "53218903",
+          "timestamp": "1796937227",
+          "hash": "0x843f9ab31f8b65277cd6cba22148cc18d8c7097c70b44ca84e5529f757daa79f"
         },
         {
-          "number": "53220182",
-          "timestamp": "1796937913",
-          "hash": "0xd7a795ed53a3c76dd5d3b03a67ad8662f4978870f7cc7fea26d7f2ec37ce1374"
+          "number": "53219415",
+          "timestamp": "1796937502",
+          "hash": "0x3068c24f19d462f4ba56aed40d2c05ce248382e48480b67405713063ee3eb186"
         },
         {
-          "number": "53221206",
-          "timestamp": "1796938462",
-          "hash": "0x36ec2249439a90d67b71ba5d299e09334b94e98728191e0f49134692d18a981e"
+          "number": "53220439",
+          "timestamp": "1796938050",
+          "hash": "0x3438b90a46dc439a83518431ae81801ac5940fbe28cddfe951d45c4998be81da"
         },
         {
-          "number": "53223254",
-          "timestamp": "1796939560",
-          "hash": "0x15eec6ad366ace499b0a0d87e9ca6e7d525c7c11cb5b3d8e5810956a3118c95a"
+          "number": "53224535",
+          "timestamp": "1796940247",
+          "hash": "0x0475583e627fefd084f13014643ca0a35023e6ed78354ed2ae49b06b7bde4f5b"
         },
         {
-          "number": "53231446",
-          "timestamp": "1796943954",
-          "hash": "0xe9a10e0d4cd970d3a579315d3a9e032376e4c4235eef43b4506ca9253b8fa5dd"
+          "number": "53232727",
+          "timestamp": "1796944641",
+          "hash": "0x6097e6fe4dd4871bddf66726e6f1c4e3f95555094c6e9e4b6e224f58b85949cd"
         },
         {
-          "number": "53239638",
-          "timestamp": "1796948346",
-          "hash": "0xaa3a58716f73ba20fd0910e10327ef3c5c0d1f1e289d9181a32d3b014d1b5997"
+          "number": "53240919",
+          "timestamp": "1796949033",
+          "hash": "0xaceee518f168aaa24602b4b4ed159444b745b0c74d7c7c82c959ccc098157296"
         },
         {
-          "number": "53243734",
-          "timestamp": "1796950543",
-          "hash": "0x79a500348e42783d35dcc8b8456e6e8e37b2007667503adf984c54c1f9b24472"
+          "number": "53245015",
+          "timestamp": "1796951229",
+          "hash": "0x3b12f1c25d253b9c1db7c325d0f5a24bd0390f0ca2463f37ee47e4fe5e502bc2"
         },
         {
-          "number": "53245782",
-          "timestamp": "1796951640",
-          "hash": "0x62ed3155cdcf4dd95274d53ab14119e7d5b1fa46e24300bd27aed83d6a87e3d2"
+          "number": "53247063",
+          "timestamp": "1796952326",
+          "hash": "0xf250fc592feb741170170d136028ed5f45457c55bdf5e172ad50f2bcbfc7fe80"
         },
         {
-          "number": "53246806",
-          "timestamp": "1796952189",
-          "hash": "0xc839d037291186e6806db1fe262d67a6392a84135683d9be6162dd85bc2fcc02"
+          "number": "53248087",
+          "timestamp": "1796952876",
+          "hash": "0xa582eee47711bf61928ef27cccd5408515f356effb4afcc81a9987dacbb073e2"
         },
         {
-          "number": "53247318",
-          "timestamp": "1796952463",
-          "hash": "0x233d6aec71cd3dad53ff19bf65b15d4a25dab5b0cd3f81f8ff93339126f3f836"
+          "number": "53248599",
+          "timestamp": "1796953150",
+          "hash": "0x00e699510e78be196946d320591f48e2bc3c868634b98432c90b903c8d219c5e"
         },
         {
-          "number": "53247574",
-          "timestamp": "1796952600",
-          "hash": "0xe29743dfd792cffec44fca27704b6e862571a891d1ae2df4b2b2a20662fa8510"
+          "number": "53248855",
+          "timestamp": "1796953287",
+          "hash": "0x72f374f393cd1d9ad5b55acf599e7aa897ed2c36bae9cddd116be11d326883f8"
         },
         {
-          "number": "53247702",
-          "timestamp": "1796952669",
-          "hash": "0x8693a67899e4ef8ab25fba383d17823fdfc3a4c03e5806d3f20fff168f2da54a"
+          "number": "53248983",
+          "timestamp": "1796953356",
+          "hash": "0xcf1dd66c8a522b3a0648cd2615fa06d1f5a94c1e056799ead81f809b338b3324"
         },
         {
-          "number": "53247766",
-          "timestamp": "1796952703",
-          "hash": "0xdababe0f11c2d150de898ef080e20d8af947095452d615e44bbdeacda44c6dbd"
+          "number": "53249047",
+          "timestamp": "1796953390",
+          "hash": "0x8bd01fd589ece12a35c60c9c27968b37688cc42e679a46012a68b47e7dc8e1c8"
         },
         {
-          "number": "53247798",
-          "timestamp": "1796952720",
-          "hash": "0x53f52beeef2856cdbad52ae6cbe189a03db68d8afc4cd5f2d33b8cc32d53cb1e"
+          "number": "53249079",
+          "timestamp": "1796953407",
+          "hash": "0x3cb0cc16b87c418370beacfbc0bd038bb2e966ac20785024a7f29af20be4922e"
         },
         {
-          "number": "53247814",
-          "timestamp": "1796952729",
-          "hash": "0xe92700253d9ccb0f84761aec3dfc47809735e960037d8194b16833957d9207bd"
+          "number": "53249095",
+          "timestamp": "1796953416",
+          "hash": "0x25eb06e9779aed3c22d79e81818cf512c98ca1d5067e5ef8b30eccec31a0a363"
         },
         {
-          "number": "53247822",
-          "timestamp": "1796952733",
-          "hash": "0xf0cd92b6fdea0a5c1ba667e328970ee223ef628d62cadddaea1c61fa66ea3526"
+          "number": "53249103",
+          "timestamp": "1796953420",
+          "hash": "0x9d219371b8f552d2a15c7bd9d83a6aff21bf34284f8b30107672151d7a412299"
         },
         {
-          "number": "53247826",
-          "timestamp": "1796952736",
-          "hash": "0xb54697f1fd81276740b947c16ee3c426803bb71a36e0a33a09cd6fd50381f5d0"
+          "number": "53249107",
+          "timestamp": "1796953422",
+          "hash": "0xd4d1016e6377b465da6d6ef642111398466f5357be4386c959513c3d0f120278"
         },
         {
-          "number": "53247828",
-          "timestamp": "1796952737",
-          "hash": "0x12e61f287bf3e2b2a43be681e72902fe24cdabd28b2fe8ebfc7eee99c947e77e"
+          "number": "53249109",
+          "timestamp": "1796953423",
+          "hash": "0xc151db4bbbdef784a9f2fc88f5a1e337a5a4d31120ba98605475c453ca526fed"
         }
       ]
     },

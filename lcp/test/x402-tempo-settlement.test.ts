@@ -248,11 +248,11 @@ describe("live: one payment through Tempo's facilitator on Base mainnet, and its
     expect(L.tempo.receipt.logs[PAYOUT.moved.place].topics[3]).toBe(L.payoutMemo);
     const { answer, tempo } = await status({});
     expect(inJson(answer)).toEqual(L.status);
-    // The search began at Tempo's first block at or after the payment's time, not at the chain's first block.
+    // The search began at Tempo's first block at or after 600 seconds before the payment's time, not at the chain's first.
     const began = BigInt(tempo.asked.find((a) => a.startsWith("logs "))!.slice("logs ".length).split("-")[0]!);
     const times = (n: bigint) => L.tempo.times.find((b: { number: string }) => b.number === n.toString()).timestamp;
-    expect(Number(times(began))).toBeGreaterThanOrEqual(Number(L.base.block.timestamp));
-    expect(Number(times(began - 1n))).toBeLessThan(Number(L.base.block.timestamp));
+    expect(Number(times(began))).toBeGreaterThanOrEqual(Number(L.base.block.timestamp) - 600);
+    expect(Number(times(began - 1n))).toBeLessThan(Number(L.base.block.timestamp) - 600);
   });
 
   it("with no payout id it reads nothing on Tempo, and answers the same without the payout", async () => {
@@ -339,7 +339,7 @@ describe("the payout's search across calls", () => {
   const TOKEN = "0x20c0000000000000000000006a37da5c996874be" as Hex;
   const SENDER = "0x4345401a3475bbf6397ed65c11ca77d35fe7cc97" as Hex;
   const payoutId = "x402pay_constructed";
-  /** Two blocks a second, so that the payment's time is block 3,600, and the payout at `at`. */
+  /** Two blocks a second, so that the payment's time is block 3,600 and the search begins at 2,400, and the payout at `at`. */
   const tempoChain = (at: bigint, latest: bigint): Chain => ({
     network: "eip155:4217",
     heads: { finalized: latest, safe: latest, latest },
@@ -382,7 +382,7 @@ describe("the payout's search across calls", () => {
       expect(p.rangeLeft).toBe(true);
       search = p.search;
     }
-    expect(states).toEqual(["not-found 3600-13599", "not-found 83600-93599", "found 163600-173599"]);
+    expect(states).toEqual(["not-found 2400-12399", "not-found 82400-92399", "found 162400-172399"]);
   });
 
   it("one not made yet is not-found with no range left, and the next call reads on from the head", async () => {
@@ -411,8 +411,12 @@ describe("the payout's search across calls", () => {
     expect(calls).toBeLessThan(100);
   });
 
-  it("a node that holds no block before the payment's serves a read made soon after it", async () => {
-    const chain: Chain = { ...tempoChain(3_700n, 4_000n), lowest: 3_000n };
+  it("a node that holds only the latest blocks serves a read made soon after the payment", async () => {
+    const chain: Chain = { ...tempoChain(3_700n, 4_000n), lowest: 1_900n };
     expect(await payoutOf(readerOf(chain))).toMatchObject({ state: "found", position: 3_700n });
+  });
+
+  it("a payout in a block whose time is below the payment's, by the two chains' clocks, is found", async () => {
+    expect(await payoutOf(readerOf(tempoChain(3_590n, 4_000n)))).toMatchObject({ state: "found", position: 3_590n });
   });
 });

@@ -13,13 +13,19 @@ import type { Moved, UnreadableReason } from "./read.js";
 /** keccak256("TransferWithMemo(address,address,uint256,bytes32)"), the TIP-20 event of a `transferWithMemo`. */
 const TRANSFER_WITH_MEMO_TOPIC = keccakHex("TransferWithMemo(address,address,uint256,bytes32)");
 
+/**
+ * The seconds before the payment's block's time at which the search begins: the two chains keep their own clocks, and a
+ * payout made at once is in a block whose time can be below the payment's.
+ */
+const CLOCK_ALLOWANCE = 600n;
+
 /** The longest payout id the read takes. */
 const MAX_PAYOUT_ID = 1024;
 
 /**
  * Where the search for a payout reads on from: `from`, the Tempo block it begins at; or, where `to` is given, the
  * lowest block it can begin at, `to` the highest, the read not yet having found between them the first block whose time
- * is at or after the payment's; and `span`, where the endpoint answered a page of fewer blocks than the read asked, the
+ * is at or after 600 seconds before the payment's; and `span`, where the endpoint answered a page of fewer blocks than the read asked, the
  * blocks of the last page it answered.
  */
 export interface TempoPayoutSearch {
@@ -100,8 +106,8 @@ async function timeOf(reader: EvmReader, at: bigint): Promise<bigint | { readonl
 
 /**
  * Looks on Tempo for the payout `q` names, to `to`, the seller's address there, of the payment that landed at block
- * `paid` of the network `base` reads. The search begins at Tempo's first block whose time is at or after that block's,
- * which it finds down from the latest head, at a doubling distance and then by halving, one block's time a step, so that
+ * `paid` of the network `base` reads. The search begins at Tempo's first block whose time is at or after 600 seconds
+ * before that block's, which it finds down from the latest head, at a doubling distance and then by halving, one block's time a step, so that
  * a payment read soon after it landed asks the node for no old block; and it reads the token's `TransferWithMemo` logs to `to`
  * carrying the memo, up to Tempo's latest head, in the pages `search` reads, at most eight a call, and ends at the first
  * page that lists such a transfer of the amount, the first in which is the payout. Each step and each page is kept in
@@ -130,6 +136,7 @@ export async function tempoPayout(to: Hex, paid: bigint, base: EvmReader, q: unk
   if (from < high) {
     const time = await timeOf(base, paid);
     if (typeof time !== "bigint") return unread(time.unreadable);
+    const begins = time - CLOCK_ALLOWANCE;
     while (from < high) {
       // Twice as far below the head as the lowest block found so far, or halfway down, whichever is nearer the head.
       const doubled = 2n * high - latest - 2n;
@@ -137,7 +144,7 @@ export async function tempoPayout(to: Hex, paid: bigint, base: EvmReader, q: unk
       const at = doubled > half ? doubled : half;
       const t = await timeOf(reader, at);
       if (typeof t !== "bigint") return unread(t.unreadable, { from, to: high });
-      if (t >= time) high = at;
+      if (t >= begins) high = at;
       else from = at + 1n;
     }
   }
