@@ -377,7 +377,7 @@ function nodeOf(s: Setup, nonce: bigint, other: bigint, start: bigint): { reader
  * reaches at the read's bound of eight pages, carrying every item the case's search could not decode, in the order it
  * met them. An item the search could not decode holds no position.
  */
-function cursorsOf(s: Setup, c: ReadCase, start: bigint): [Omit<StarknetCursor, "payment" | "held">, unknown][] {
+function cursorsOf(s: Setup, c: ReadCase, start: bigint): [Omit<StarknetCursor, "payment" | "check" | "held">, unknown][] {
   const to = s.consumed === "latest" ? LATEST : FINAL;
   const items = (c.facts.undecoded ?? []).map((u) => TX[u.transaction] ?? u.transaction);
   const carried = items.length === 0 ? {} : { undecoded: items };
@@ -385,7 +385,7 @@ function cursorsOf(s: Setup, c: ReadCase, start: bigint): [Omit<StarknetCursor, 
 }
 
 /** A search position without the members that bind it to its reference, which the case's number for it does not turn on. */
-const apart = ({ payment: _payment, held: _held, ...at }: StarknetCursor): Omit<StarknetCursor, "payment" | "held"> => at;
+const apart = ({ payment: _payment, check: _check, held: _held, ...at }: StarknetCursor): Omit<StarknetCursor, "payment" | "check" | "held"> => at;
 
 const json = (v: unknown): string => JSON.stringify(v, (_, x) => (typeof x === "bigint" ? `${x}` : x));
 

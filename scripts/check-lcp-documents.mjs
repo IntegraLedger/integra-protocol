@@ -30,6 +30,7 @@ const NEAR_MISSES = [
   "/ucp/",
   "/ucp/x402/",
   "/ucp/x402/2026-10-02/schema",
+  "/ucp/x402/2026-12-11/schema",
   "/ucp/x402/2027-01-01",
   "/ucp/x402/2027-01-01/schema.json",
   "/ucp/with/2026-10-02",

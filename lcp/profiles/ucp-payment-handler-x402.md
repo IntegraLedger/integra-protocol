@@ -3,7 +3,7 @@
 - **Handler name:** `com.integraledger.lcp.x402`
 - **Version:** `2026-10-02`
 - **Specification:** `https://lcp.integraledger.com/ucp/x402/2026-10-02`, this document
-- **Schema:** `https://lcp.integraledger.com/ucp/x402/2026-10-02/schema.json`
+- **Schema:** `https://lcp.integraledger.com/ucp/x402/2026-12-11/schema.json`
 - **UCP:** `2026-08-25`
 
 ## Introduction
@@ -115,7 +115,7 @@ The response config is an x402 version 2 `PaymentRequired`, with two members add
       "id": "lcp_x402",
       "version": "2026-10-02",
       "spec": "https://lcp.integraledger.com/ucp/x402/2026-10-02",
-      "schema": "https://lcp.integraledger.com/ucp/x402/2026-10-02/schema.json",
+      "schema": "https://lcp.integraledger.com/ucp/x402/2026-12-11/schema.json",
       "available_instruments": [{"type": "x402"}],
       "config": {
         "environment": "sandbox",
@@ -378,7 +378,7 @@ Other members are the platform's own.
       "id": "wallet_x402",
       "version": "2026-10-02",
       "spec": "https://lcp.integraledger.com/ucp/x402/2026-10-02",
-      "schema": "https://lcp.integraledger.com/ucp/x402/2026-10-02/schema.json",
+      "schema": "https://lcp.integraledger.com/ucp/x402/2026-12-11/schema.json",
       "available_instruments": [{"type": "x402"}],
       "config": {"environment": "sandbox", "x402Version": 2, "networks": ["eip155:84532"], "schemes": ["exact"]}
     }
@@ -570,7 +570,7 @@ is one of the extension's, at the mandate's `path`, `$.ap2.checkout_mandate`, or
 ## References
 
 - **Handler specification:** `https://lcp.integraledger.com/ucp/x402/2026-10-02`
-- **Handler schema:** `https://lcp.integraledger.com/ucp/x402/2026-10-02/schema.json` (the configs, the instrument and
+- **Handler schema:** `https://lcp.integraledger.com/ucp/x402/2026-12-11/schema.json` (the configs, the instrument and
   the credential)
 - **LCP profiles:** `ucp/checkout/legal-context`, `x402/exact/eip155/eip3009`, `x402/auth-capture/eip155`, and the
   profile of each x402 pairing and of each pairing an agreement step offers, at `https://github.com/IntegraLedger/integra-protocol/tree/main/lcp/profiles`

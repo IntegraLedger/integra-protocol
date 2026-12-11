@@ -9,6 +9,7 @@
 // x402-exact-starknet.json's S5.ref, at that file's position at issue, block 800.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { checkOf } from "../src/internal/search-position.js";
 import { exactStarknet, type StarknetCursor, type StarknetReader, type StarknetStatus } from "../src/starknet.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/x402-exact-starknet.json", import.meta.url), "utf8"));
@@ -18,6 +19,8 @@ const EXECUTE_FROM_OUTSIDE = "0x34cc13b274446654ca3233ed2c1620d4c5d1d32fd20b4714
 const EXECUTE = "0x15d40a3d6ca2ac30f4031e42be28da9b056fef9bb7357ac5e85627ee876e5ad";
 const BEFORE = BigInt(REF.settleBy);
 const TX = "0x4c2f";
+/** The search position of this payment's search from the position at issue, as the read seals it (profile rule 12). */
+const FROM_ISSUE: StarknetCursor = { payment: V.S5.payment, from: 800n, check: checkOf([V.S5.payment], { payment: V.S5.payment, from: 800n }) };
 const Q = { act: "payment", finality: "ACCEPTED_ON_L1" } as const;
 
 interface Node {
@@ -121,14 +124,14 @@ it("a payment is not read failed once the payer's account has moved to a class t
 
 // The end a search is read to holds `failed` and nothing else: what lands above it later is found.
 it("a retry that lands after a read held failed back is found by a later call with that read's search position", async () => {
-  const held = await read({ final: [1050n, 1n], latest: [1060n, 20n], noClass: true }, { payment: V.S5.payment, from: 800n });
+  const held = await read({ final: [1050n, 1n], latest: [1060n, 20n], noClass: true }, FROM_ISSUE);
   expect(held).toMatchObject({ state: "pending", reason: "absence-unproven", rangeLeft: false });
   const act = { block: 1075n, mark: "ACCEPTED_ON_L1" as const, before: 1000n };
   expect(await read({ final: [1080n, 200n], latest: [1090n, 300n], act }, searchOf(held))).toMatchObject({ state: "settled", transaction: TX });
 });
 
 it("another sale's search position is unparseable, the payer, the payee, the asset and the position at issue the same", async () => {
-  const first = await read({ final: [1050n, -600n], latest: [1060n, -500n] }, { payment: V.S5.payment, from: 800n });
+  const first = await read({ final: [1050n, -600n], latest: [1060n, -500n] }, FROM_ISSUE);
   const search = searchOf(first)!;
   // The other sale's H, its nonce H's low 250 bits; the payer's retry of this one, a minute later; and this one with no
   // position at issue.

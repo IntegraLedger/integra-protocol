@@ -290,9 +290,10 @@ extension the checkout mandate binds H, and the handler's
 [Under AP2 mandates](../../lcp/profiles/ucp-payment-handler-x402.md#under-ap2-mandates) rules apply in place of these;
 [AP2](#ap2) covers the checkout mandate. The LCP profile
 [`ucp/payment-handler/x402`](../../lcp/profiles/ucp-payment-handler-x402.md) is the handler's specification, and
-[`ucp-payment-handler-x402.schema.json`](../../lcp/profiles/ucp-payment-handler-x402.schema.json) its schema. Their
-addresses are `https://lcp.integraledger.com/ucp/x402/2026-10-02` and
-`https://lcp.integraledger.com/ucp/x402/2026-10-02/schema.json`.
+[`ucp-payment-handler-x402-2026-12-11.schema.json`](../../lcp/profiles/ucp-payment-handler-x402-2026-12-11.schema.json)
+its schema. Their addresses are `https://lcp.integraledger.com/ucp/x402/2026-10-02` and
+`https://lcp.integraledger.com/ucp/x402/2026-12-11/schema.json`. The schema first published, at
+`https://lcp.integraledger.com/ucp/x402/2026-10-02/schema.json`, stays there with its bytes unchanged.
 
 ## AP2
 

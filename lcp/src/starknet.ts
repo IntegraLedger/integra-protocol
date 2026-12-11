@@ -29,6 +29,7 @@ import {
 } from "./internal/x402.js";
 import { heldToLedger } from "./internal/issue-hash.js";
 import { bigintAtIssue, isAtIssue, type AtIssue } from "./internal/position.js";
+import { checkOf, sealed } from "./internal/search-position.js";
 import { bytesOfHexDigits, decimalBelow } from "./rail-bytes.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
 import {
@@ -278,8 +279,9 @@ export interface StarknetRef {
  * read consumed), the continuation of the page to read, and the events of that page already read; and `undecoded`, the
  * items the search could not decode, by their transactions, which `decide` writes (read-status rule 19): the search
  * reads on past each, and the next call names it again without reading it again. `payment` is the digest of the
- * reference the search is for, its position at issue among what it covers (profile rule 12): a position of another is
- * `unparseable`. `from` never passes the newest `ACCEPTED_ON_L1` block. `below` is true where `to` was above that block
+ * reference the search is for, its position at issue among what it covers, and `check` the digest of `payment` and of
+ * every member here but `check` and `undecoded` (`checkOf`, profile rule 12): a position of another, or one a writer
+ * edited, is `unparseable`. `from` never passes the newest `ACCEPTED_ON_L1` block. `below` is true where `to` was above that block
  * when the listing began, so that a reorganisation can change what its pages hold: such a listing, read to its end with
  * nothing found, begins again at `from`. `held` is true once a call held the position at issue to the ledger by its
  * block's hash, so that no later call reads that block's hash again. `acts` is each transaction a call found to consume
@@ -289,6 +291,7 @@ export interface StarknetRef {
  */
 export interface StarknetCursor extends CarriesUndecoded {
   readonly payment: Hex;
+  readonly check: Hex;
   readonly from: bigint;
   readonly to?: bigint;
   readonly continuation?: string;
@@ -297,6 +300,9 @@ export interface StarknetCursor extends CarriesUndecoded {
   readonly held?: true;
   readonly acts?: readonly { readonly transaction: Felt; readonly block: bigint }[];
 }
+
+/** A search position as the read takes and builds it, its `check` apart, which binds it only in an answer. */
+type Unsealed = Omit<StarknetCursor, "check">;
 
 /**
  * The answer of `starknetStatus`, as the profile `read-status` gives it. Its marks are `ACCEPTED_ON_L2` and
@@ -600,14 +606,14 @@ function presentedKeys(p: unknown): Execution | undefined {
 }
 
 /**
- * A search position (`StarknetCursor`): its blocks, and the page and events of it read, where `to` is given; and what it
- * carries, where given: the items, a list of non-empty strings, and the transactions found below the final mark, each a
- * felt and its block.
+ * A search position (`StarknetCursor`): its digests, `payment` and `check`; its blocks, and the page and events of it
+ * read, where `to` is given; and what it carries, where given: the items, a list of non-empty strings, and the
+ * transactions found below the final mark, each a felt and its block.
  */
 function isCursor(c: unknown): c is StarknetCursor {
   if (!isObject(c)) return false;
-  const { payment, from, to, continuation, skip, below, held, undecoded, acts } = c;
-  if (typeof payment !== "string" || (held !== undefined && held !== true)) return false;
+  const { payment, check, from, to, continuation, skip, below, held, undecoded, acts } = c;
+  if (typeof payment !== "string" || typeof check !== "string" || (held !== undefined && held !== true)) return false;
   if (undecoded !== undefined && !(Array.isArray(undecoded) && undecoded.every((t) => typeof t === "string" && t !== ""))) return false;
   const isAct = (a: unknown): boolean =>
     isObject(a) && feltValue(a["transaction"]) !== undefined && typeof a["block"] === "bigint" && a["block"] >= 0n;
@@ -775,7 +781,7 @@ interface Classified {
  */
 async function classify(
   k: Keys,
-  query: StatusQuery<unknown, bigint, StarknetMark, StarknetCursor>,
+  query: StatusQuery<unknown, bigint, StarknetMark, Unsealed>,
   reader: StarknetReader,
   tx: bigint,
 ): Promise<Classified | "unknown" | "unaccepted" | "no-trace" | "unparseable" | "malformed" | "beyond"> {
@@ -849,7 +855,7 @@ async function classify(
  * started from, so that the next call would read again everything this one read.
  */
 interface StarknetRead {
-  readonly facts: Facts<bigint, StarknetMark, StarknetCursor>;
+  readonly facts: Facts<bigint, StarknetMark, Unsealed>;
   /**
    * Set where the nonce alone makes the search whole: the read found the transaction that consumed it, which admits no
    * other (profile rule 16), or proved it unconsumed (rule 14). No item the search could not decode then stands, those
@@ -889,7 +895,7 @@ interface StarknetRead {
 async function readStarknet(
   k: Keys,
   reader: StarknetReader,
-  query: StatusQuery<unknown, bigint, StarknetMark, StarknetCursor>,
+  query: StatusQuery<unknown, bigint, StarknetMark, Unsealed>,
   atIssue: AtIssue<bigint, Felt> | undefined,
   seen: Seen<bigint, StarknetMark>[],
   mismatched: () => void,
@@ -1006,7 +1012,7 @@ async function readStarknet(
     return before !== undefined && before === (await classAt(final.number));
   };
   const read = (
-    search: { whole: boolean; at?: StarknetCursor; proven?: boolean; rangeLeft?: false },
+    search: { whole: boolean; at?: Unsealed; proven?: boolean; rangeLeft?: false },
     more: { ended?: UnreadableReason; unproven?: boolean; held?: boolean } = {},
   ): StarknetRead => {
     const items = [...givenUndecoded, ...undecoded];
@@ -1026,7 +1032,7 @@ async function readStarknet(
     };
   };
   const cursor = query.search;
-  const start: StarknetCursor = { from: cursor?.from ?? issued ?? 0n, ...carried };
+  const start: Unsealed = { from: cursor?.from ?? issued ?? 0n, ...carried };
   // Valid at both: the two reads of the nonce, H's own carrier, read as state at a block the node holds or refuses, are
   // the search, read whole, and prove absence (read-status rules 25 and 26) where the account's class is one and the
   // same, and neither read was answered `ENTRYPOINT_NOT_FOUND`, which read no nonce (profile rule 14). One that a
@@ -1078,7 +1084,7 @@ async function readStarknet(
   let candidates = 0;
   const acts = cursor?.acts === undefined ? {} : { acts: cursor.acts };
   /** The position at the page and the events of it read; an event's own names it even at the page's first event. */
-  const placeAt = (event?: number): StarknetCursor => ({
+  const placeAt = (event?: number): Unsealed => ({
     ...start,
     to,
     ...(continuation === undefined ? {} : { continuation }),
@@ -1093,7 +1099,7 @@ async function readStarknet(
   };
   // A read that ends the search keeps what was read, held at that read; at the position the call started from, nothing
   // was read that the next call would not read again, and the read reports its reason (`Facts.ended`).
-  const ended = (reason: UnreadableReason, at: StarknetCursor): StarknetRead =>
+  const ended = (reason: UnreadableReason, at: Unsealed): StarknetRead =>
     read({ whole: false, at }, continuation === begun.continuation && skip === begun.skip ? { ended: reason } : {});
   for (let pages = 0; ; pages++) {
     if (pages === STARKNET_MAX_EVENT_PAGES) return read({ whole: false, at: placeAt() });
@@ -1166,7 +1172,7 @@ async function readStarknet(
  * `acts`): those it carries, and those this call found, each at the block this call read it in, and one this call read
  * at the final mark no longer. The position is `at`, or where there is none and this call found one, `start`.
  */
-function carryingActs(at: StarknetCursor | undefined, start: StarknetCursor, seen: readonly Seen<bigint, StarknetMark>[]): StarknetCursor | undefined {
+function carryingActs(at: Unsealed | undefined, start: Unsealed, seen: readonly Seen<bigint, StarknetMark>[]): Unsealed | undefined {
   const read = seen.filter((s) => s.consumed);
   const found = read.flatMap((s) => (s.mark === FINAL || s.position === undefined ? [] : [{ transaction: s.transaction as Felt, block: s.position }]));
   if (at === undefined && found.length === 0) return undefined;
@@ -1186,7 +1192,7 @@ function startOf(position: unknown): bigint | undefined | null {
 }
 
 /** The other acts the caller gave by their transaction, as felts, in the order given. */
-function givenTransactions(query: StatusQuery<unknown, bigint, StarknetMark, StarknetCursor>): bigint[] {
+function givenTransactions(query: StatusQuery<unknown, bigint, StarknetMark, Unsealed>): bigint[] {
   return (query.others ?? []).flatMap((o) => {
     const tx = "transaction" in o ? feltValue(o.transaction) : undefined;
     return tx === undefined ? [] : [tx];
@@ -1221,7 +1227,8 @@ async function headAt(reader: StarknetReader, mark: StarknetMark): Promise<Stark
  * issue the reference states (`ref.position`), which `reference` takes from the option the payment answers, as the
  * seller issued it, and from nowhere else: the query gives none, and an `after` a caller writes into it is not read
  * (read-status rule 4); a reference whose position is not a block number below 2^64 as a bigint and a `block_hash` felt
- * is `unparseable`, and so is a search position of another reference. The position is held to the ledger by its block's
+ * is `unparseable`, and so is a search position of another reference, or one whose `check` does not hold over its
+ * members, as one a writer edited (profile rule 12). The position is held to the ledger by its block's
  * hash (`StarknetReader.blockHash`) before the nonce is read, once a search, whose position carries it held: a block
  * the node holds under another hash proves nothing from the position, and the answer is `unreadable`,
  * `position-mismatch`, unless the act is found (read-status rule 19); one it does not hold is `unreadable`,
@@ -1254,13 +1261,20 @@ export async function starknetStatus(
   const given = fromReference(query, issued);
   if (!isQuery(given, MARKS) || (given.search !== undefined && !isCursor(given.search))) return UNPARSEABLE;
   const k = await keysOf(ref, given.act);
-  if (k === undefined || (given.search !== undefined && given.search.payment !== k.payment)) return UNPARSEABLE;
+  // A search position is this payment's, and as an answer of this read gave it: `payment` is the reference's digest, and
+  // `check` holds over its members, so that one edited in any member, as a `to`, a `held` or an act dropped, is
+  // `unparseable`, with nothing read (profile rule 12).
+  if (k === undefined || (given.search !== undefined && (given.search.payment !== k.payment || given.search.check !== checkOf([k.payment], given.search)))) {
+    return UNPARSEABLE;
+  }
   if (!isObject(reader) || reader.network !== k.network) return { state: "unreadable", reason: "chain-mismatch", foreign: [] };
   const others = given.others?.map((o) => {
     const tx = "transaction" in o ? feltValue(o.transaction) : undefined;
     return tx === undefined ? o : { transaction: feltOf(tx) };
   });
-  const q = { ...given, ...(others === undefined ? {} : { others }) };
+  const { search: givenSearch, ...rest } = given;
+  const unsealed = givenSearch === undefined ? {} : { search: apart(givenSearch) };
+  const q = { ...rest, ...unsealed, ...(others === undefined ? {} : { others }) };
   if (givenTransactions(q).length > STARKNET_MAX_CANDIDATES) return { state: "unreadable", reason: "too-large", foreign: [] };
   const seen: Seen<bigint, StarknetMark>[] = [];
   let read: StarknetRead;
@@ -1273,11 +1287,22 @@ export async function starknetStatus(
     const at = carryingActs(q.search, { payment: k.payment, from: issued ?? 0n }, seen);
     const search = { whole: false, ...(at === undefined ? {} : { at }) };
     // A position under another hash than the node's block is a fault no call passes, whatever read fails beside it.
-    return decide({ seen, search, ended: rejected(e), history: true, ...(mismatch ? { start: "mismatch" as const } : {}) }, q, LEDGER);
+    return sealedFor(k.payment, decide({ seen, search, ended: rejected(e), history: true, ...(mismatch ? { start: "mismatch" as const } : {}) }, q, LEDGER));
   }
   // The nonce alone makes the search whole: the items the search position given carries no longer stand.
   const asked = read.byNonce === true && q.search !== undefined ? { ...q, search: { ...q.search, undecoded: [] } } : q;
-  return decide(read.facts, asked, LEDGER);
+  return sealedFor(k.payment, decide(read.facts, asked, LEDGER));
+}
+
+/** A search position given, its `check` apart, as the read works on it. */
+const apart = ({ check: _check, ...at }: StarknetCursor): Unsealed => at;
+
+/**
+ * The answer with its search position sealed to the payment it was made for: `check`, the digest of the reference's
+ * digest `payment` and of the position's members but `check` and `undecoded` (`checkOf`, profile rule 12).
+ */
+function sealedFor(payment: Hex, a: StatusAnswer<bigint, StarknetMark, Unsealed>): StarknetStatus {
+  return a.state === "pending" && a.search !== undefined ? { ...a, search: sealed([payment], a.search) } : (a as StarknetStatus);
 }
 
 /**
