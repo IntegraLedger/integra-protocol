@@ -19,6 +19,7 @@ import {
   type PolkadotState,
   type PolkadotStatus,
 } from "@integraledger/lcp/polkadot";
+import { positionOf } from "@integraledger/lcp/x402";
 import {
   failed,
   invalid,
@@ -32,16 +33,6 @@ import {
 } from "../../answers.js";
 import { NODE_MAX_BYTES, NODE_TIMEOUT_MS, NodeError, Slots, isSpent, postJson, sleep, within, type Spent } from "../../http.js";
 import { settleReason, unexpectedSettle, unexpectedVerify } from "../../unexpected.js";
-
-/**
- * Where the settler's read of a payment it submitted searches: after `after`, the block before the first that can hold
- * the extrinsic, which lcp's read takes as the position the payment came after; and from `search`, lcp's search
- * position, which holds the head at which the chain answered the extrinsic valid.
- */
-export interface PolkadotPosition {
-  readonly after: bigint;
-  readonly search: PolkadotCursor;
-}
 
 export interface PolkadotNode {
   network: PolkadotNetwork;
@@ -594,49 +585,52 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
   };
 
   /**
-   * lcp's read of the payment, the act `payment` at the final mark, `finalized`, after the position `from` the settler
-   * read before its submission, resuming from `search`, the search position an earlier answer returned, or else from
-   * the one `from` holds. A request whose payment the form's checks refuse, or that lcp's `reference` or `bound` refuses, is read
-   * as nothing: `unreadable`, `unparseable`. One whose metadata cannot be loaded is `unreadable`, `transport`.
+   * lcp's read of the payment, the act `payment` at the final mark, `finalized`, resuming from `search`, the search
+   * position an earlier answer returned, or else starting after the position at issue the option states. Where the
+   * option states none, it starts at `start`, where the settler's own reading of the chain at the claim places it
+   * (`startAt`): lcp's read with no position makes no search without a search position (read-status rule 18), and finds a
+   * landed extrinsic by that search alone, so that a payment that landed would never be named. Such a search states no
+   * absence but as unproven, so what it leaves unread, the blocks before the claim, is never answered as a failure. A
+   * request whose payment the form's checks refuse, or that lcp's `reference` or `bound` refuses, is read as nothing:
+   * `unreadable`, `unparseable`. One whose metadata cannot be loaded is `unreadable`, `transport`.
    */
-  async function status(r: FacilitatorRequest, deadline: number, from?: PolkadotPosition, search?: unknown): Promise<PolkadotStatus> {
+  async function status(r: FacilitatorRequest, deadline: number, start?: PolkadotCursor, search?: unknown): Promise<PolkadotStatus> {
     const l = await local(r);
     if (typeof l === "string") return { state: "unreadable", reason: "unparseable", foreign: [] };
     const c = await decode(l, deadline - performance.now());
     if (typeof c === "string") return { state: "unreadable", reason: "unparseable", foreign: [] };
     if ("spent" in c) return { state: "unreadable", reason: "transport", foreign: [] };
-    return read(c, r, deadline, from, search);
+    return read(c, r, deadline, start, search);
   }
 
-  async function read(c: Checked, r: FacilitatorRequest, deadline: number, from?: PolkadotPosition, search?: unknown): Promise<PolkadotStatus> {
+  async function read(c: Checked, r: FacilitatorRequest, deadline: number, start?: PolkadotCursor, search?: unknown): Promise<PolkadotStatus> {
     const ref = await exactPolkadotRemark.reference(r.paymentPayload as never, r.paymentRequirements as never);
     const h = await exactPolkadotRemark.bound(r.paymentPayload as never);
     if (isRefusal(ref) || isRefusal(h)) return { state: "unreadable", reason: "unparseable", foreign: [] };
-    const resume = search ?? from?.search;
+    const resume = search ?? (ref.position === undefined ? start : undefined);
     // The node's one reader, so that lcp parses each runtime's metadata once (its cache is the reader's); this read's
     // deadline and checked metadata reach its calls through `reading`.
     return reading.run({ c, deadline }, () =>
       exactPolkadotRemark.status({ ...ref, h }, readerFor(c.network), {
         act: "payment",
         finality: "finalized",
-        ...(from === undefined ? {} : { after: from.after }),
         ...(resume === undefined ? {} : { search: resume as never }),
       }),
     );
   }
 
   /**
-   * Reads the payment by lcp's read every second until `deadline`, from the search position `from`, answering with the
-   * first final answer: success once lcp's read settles the extrinsic presented at the finalized head, naming its
+   * Reads the payment by lcp's read every second until `deadline`, from `start` (`status`), answering with the first
+   * final answer: success once lcp's read settles the extrinsic presented at the finalized head, naming its
    * timepoint, and `invalid_transaction_state` naming the transaction once it answers `failed`. Each live answer's
    * search position is where the next read resumes. Once `deadline` has passed, nothing is read: the answer is pending
    * with the extrinsic's hash. Submits nothing.
    */
-  async function watch(c: Checked, r: FacilitatorRequest, from: PolkadotPosition, deadline: number): Promise<SettleAnswer> {
-    let search = from.search;
+  async function watch(c: Checked, r: FacilitatorRequest, start: PolkadotCursor | undefined, deadline: number): Promise<SettleAnswer> {
+    let search: PolkadotCursor | undefined;
     for (;;) {
       if (deadline - performance.now() <= 0) return pending(c.id, c.network);
-      const st = await read(c, r, deadline, from, search);
+      const st = await read(c, r, deadline, start, search);
       if (st.state === "settled" && st.presented === "yes") {
         return { success: true, transaction: st.transaction, network: c.network, payer: c.payer };
       }
@@ -659,7 +653,7 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
    * submitted, the nonce is not consumed, and the answer is not final. So does a submission `deadline` leaves no time
    * for: it is not sent, and its entry is `settle-deadline-passed`.
    */
-  async function submit(c: Checked, r: FacilitatorRequest, from: PolkadotPosition, deadline: number): Promise<SettleAnswer> {
+  async function submit(c: Checked, r: FacilitatorRequest, start: PolkadotCursor | undefined, deadline: number): Promise<SettleAnswer> {
     const url = byNetwork.get(c.network)!.rpc;
     try {
       await rpc(url, "author_submitExtrinsic", [c.hex], deadline - performance.now());
@@ -671,19 +665,17 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
       log(entry, e);
       if (!(e instanceof RpcError)) return pending(c.id, c.network);
     }
-    return watch(c, r, from, deadline);
+    return watch(c, r, start, deadline);
   }
 
   /**
    * Answers within `settleWaitMs`, less a reserve in which the settler stores the answer: a second, or a quarter of a
-   * shorter wait. The deadline is checked before each node read: the decode, the finalized head read and the
-   * validation. A deadline spent there sends no node call, and gives `unexpected_settle_error`; so does a call inside
+   * shorter wait. The deadline is checked before each node read: the decode, the finalized head read, made only where
+   * the option states no position at issue, and the validation. A deadline spent there sends no node call, and gives `unexpected_settle_error`; so does a call inside
    * one of them that the deadline leaves no time for, which is not sent, with its entry naming the call. A refusal the
    * client's own bytes give comes first, so the decode's refusals, which need the metadata, are given when the deadline
-   * leaves time for it. The read starts after the finalized head read before validation (never before the era's birth):
-   * validation at the best block shows the extrinsic absent from that block's ancestry, and the finalized head is in
-   * every later best chain; its position keeps the head the validation answered valid at, which proves the era's last
-   * block.
+   * leaves time for it. lcp's read of the payment starts after the position at issue the option states, or, where it
+   * states none, at `startAt`.
    */
   async function settle(r: FacilitatorRequest): Promise<SettleAnswer> {
     const deadline = performance.now() + settleWaitMs;
@@ -696,8 +688,9 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
     const c = await decode(l, left());
     if (typeof c === "string") return failed(settleReason(c), "", network);
     if ("spent" in c) return unexpectedSettle(log, deadlinePassed(hashed, c.spent));
-    if (left() <= 0) return unexpectedSettle(log, deadlinePassed(c, "finalized head"));
-    const finalized = await finalizedHeight(c, l.node.rpc, deadline);
+    const stated = statesPosition(r);
+    if (left() <= 0) return unexpectedSettle(log, deadlinePassed(c, stated ? "validation" : "finalized head"));
+    const finalized = stated ? undefined : await finalizedHeight(c, l.node.rpc, deadline);
     if (typeof finalized === "object") return unexpectedSettle(log, deadlinePassed(c, finalized.spent));
     if (left() <= 0) return unexpectedSettle(log, deadlinePassed(c, "validation"));
     const v = await validate(c, left());
@@ -705,25 +698,35 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
     if ("spent" in v) return unexpectedSettle(log, deadlinePassed(c, v.spent));
     const waitUntil = deadline - Math.min(1_000, settleWaitMs / 4);
     if (waitUntil - performance.now() <= 0) return unexpectedSettle(log, deadlinePassed(c, "author_submitExtrinsic"));
-    return submit(c, r, startAt(c, finalized, v.best), waitUntil);
+    return submit(c, r, stated ? undefined : startAt(c, finalized, v.best), waitUntil);
+  }
+
+  /** Whether the option the payment answers states a position at issue, from which lcp's read of the payment searches. */
+  function statesPosition(r: FacilitatorRequest): boolean {
+    return positionOf(r.paymentRequirements) !== undefined;
   }
 
   /**
-   * Where the read of an extrinsic validated at the best block `best` searches from: after the finalized head read
-   * before that validation (never before the era's birth), keeping `best` as the head the chain answered it valid at.
+   * Where the read of an extrinsic validated at the best block `best`, under an option that states no position at
+   * issue, searches from: after the finalized head read before that validation (never before the era's birth), since
+   * validation at the best block shows the extrinsic absent from that block's ancestry, and the finalized head is in
+   * every later best chain; keeping `best` as the head the chain answered it valid at, which proves the era's last block.
    */
-  function startAt(c: Checked, finalized: number | undefined, best: number): PolkadotPosition {
+  function startAt(c: Checked, finalized: number | undefined, best: number): PolkadotCursor {
     const birth = c.era.birth(best);
     const since = Math.min(finalized === undefined ? birth : Math.max(birth, finalized + 1), lastBlock(c, best));
-    return { after: BigInt(since) - 1n, search: { next: BigInt(since), validated: BigInt(best) } };
+    return { next: BigInt(since), validated: BigInt(best) };
   }
 
   /**
-   * Where the settler's read of the payment `r` searches from, read before anything is submitted as `/settle` reads it:
-   * the finalized head, then the validation at the best block. Undefined for a payment the form's checks refuse, where
-   * a read fails, and where the chain does not answer the extrinsic valid.
+   * Where the settler's read of the payment `r` searches from where its option states no position at issue (`startAt`),
+   * read before anything is submitted as `/settle` reads it: the finalized head, then the validation at the best block.
+   * Undefined, with nothing read, where the option states one, the read starting from it: a start at the claim would
+   * leave the blocks between the option and the claim unread. Undefined too for a payment the form's checks refuse,
+   * where a read fails, and where the chain does not answer the extrinsic valid.
    */
-  async function position(r: FacilitatorRequest, deadline: number): Promise<PolkadotPosition | undefined> {
+  async function position(r: FacilitatorRequest, deadline: number): Promise<PolkadotCursor | undefined> {
+    if (statesPosition(r)) return undefined;
     const l = await local(r);
     if (typeof l === "string") return undefined;
     const c = await decode(l, deadline - performance.now());
