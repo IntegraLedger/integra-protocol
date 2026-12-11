@@ -40,7 +40,7 @@ import {
 } from "./x402.js";
 import { CARDANO } from "./internal/data/cardano.js";
 import { x402Payee } from "./internal/payee.js";
-import { bigintAtIssue, type AtIssue } from "./internal/position.js";
+import { bigintAtIssue, isAtIssue, type AtIssue } from "./internal/position.js";
 import {
   decide,
   fromReference,
@@ -323,7 +323,7 @@ function bigintOf(v: unknown): bigint {
 
 /**
  * The reference as `status` reads it, or undefined where a member is not in its form: a `position`, where it has one,
- * is a block height of 0 or more and a hash given as a string.
+ * is a block height and that block's hash in Cardano's spelling, as the option states it (`isAtIssue`).
  */
 function refOf(ref: unknown): CardanoRef | undefined {
   if (!isObject(ref)) return undefined;
@@ -337,10 +337,7 @@ function refOf(ref: unknown): CardanoRef | undefined {
   // A Masumi lock's reference names its escrow; no other names one.
   if (method === "masumi" ? typeof escrow !== "string" : escrow !== undefined) return undefined;
   if (typeof network !== "string" || !Object.hasOwn(NETWORKS, network)) return undefined;
-  const number = isObject(position) ? position["number"] : undefined;
-  const hash = isObject(position) ? position["hash"] : undefined;
-  const wellFormed = typeof number === "bigint" && number >= 0n && typeof hash === "string";
-  if (position !== undefined && !wellFormed) return undefined;
+  if (position !== undefined && !isAtIssue(position, network)) return undefined;
   return {
     network: network as CardanoNetwork,
     txId,
@@ -350,7 +347,7 @@ function refOf(ref: unknown): CardanoRef | undefined {
     ...(method === "masumi" ? { escrow: escrow as string } : {}),
     method,
     h,
-    ...(position === undefined ? {} : { position: { number: number as bigint, hash: hash as string } }),
+    ...(position === undefined ? {} : { position }),
   };
 }
 

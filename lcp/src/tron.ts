@@ -28,7 +28,7 @@ import {
   type X402Read,
   type X402Forms,
 } from "./internal/x402.js";
-import { bigintAtIssue, issuePositionIn, namespaceOf, type AtIssue } from "./internal/position.js";
+import { bigintAtIssue, isAtIssue, type AtIssue } from "./internal/position.js";
 import { bytesOfHexDigits, decimalBelow, hexDigits } from "./rail-bytes.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
 import {
@@ -767,15 +767,6 @@ async function presentedOf(ref: TronRef): Promise<Presented | null> {
   const carrier = await tronCarrier({ raw, rawBytes: bytes });
   if (isRefusal(carrier) || carrier.txid !== txid) return null;
   return { raw, txid, h: carrier.h };
-}
-
-/**
- * Whether `p` is a position at issue as `reference` writes it for `network`: a block number, a bigint below 2^64, and
- * that block's `blockID` in the ledger's spelling, 64 hex digits in lower case (`issuePositionIn`).
- */
-function isAtIssue(p: unknown, network: string): p is AtIssue<bigint> {
-  if (!isObject(p) || Object.keys(p).length !== 2 || typeof p["number"] !== "bigint" || p["number"] < 0n) return false;
-  return issuePositionIn({ number: p["number"].toString(), hash: p["hash"] }, namespaceOf(network)) !== undefined;
 }
 
 /** Whether a search position's `undecoded`, where it gives one, is a list of transaction ids, as `decide` writes it. */

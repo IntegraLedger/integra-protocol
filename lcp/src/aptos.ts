@@ -39,7 +39,7 @@ import { x402Payee } from "./internal/payee.js";
 import { decide, fromReference, type Ledger, type Moved, type Seen, type StatusAnswer, type StatusQuery, type UnreadableReason } from "./internal/read.js";
 import { isQuery } from "./internal/read-ledger.js";
 import { canonicalJson } from "./internal/core.js";
-import { bigintAtIssue, issuePositionIn, type AtIssue } from "./internal/position.js";
+import { bigintAtIssue, isAtIssue, type AtIssue } from "./internal/position.js";
 import type { Entry } from "./internal/registry.js";
 export type { Broadcaster } from "./internal/broadcaster.js";
 export type { AptosPaymentPayload } from "./internal/aptos.js";
@@ -436,15 +436,12 @@ export async function aptosStatus(
 /**
  * The number of the position at issue a reference states, the ledger version the read starts from: undefined where it
  * states none, and null where its `position` is not one: an object whose `number` is a bigint below 2^64 and whose
- * `hash` is 32 bytes as `0x` and 64 hex digits, which are read in either case.
+ * `hash` is 32 bytes as `0x` and 64 hex digits in lower case, the spelling the option states it in (`isAtIssue`).
  */
 function startOf(ref: unknown): bigint | undefined | null {
   const p = isObject(ref) ? ref["position"] : undefined;
   if (p === undefined) return undefined;
-  const number = isObject(p) ? p["number"] : undefined;
-  const hash = isObject(p) ? p["hash"] : undefined;
-  if (typeof number !== "bigint" || typeof hash !== "string") return null;
-  return issuePositionIn({ number: number.toString(), hash: hash.toLowerCase() }, "aptos") === undefined ? null : number;
+  return isAtIssue(p, "aptos") ? p.number : null;
 }
 
 /** The other acts the caller gave by their references, as `sender:sequenceNumber`. */

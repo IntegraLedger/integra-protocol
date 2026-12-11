@@ -29,7 +29,7 @@ import {
   type X402Read,
   type X402Forms,
 } from "./internal/x402.js";
-import { bigintAtIssue, issuePositionIn, namespaceOf, type AtIssue } from "./internal/position.js";
+import { bigintAtIssue, isAtIssue, type AtIssue } from "./internal/position.js";
 import { decimalBelow, fromBase64, sameBytes, toBase64 } from "./rail-bytes.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
 
@@ -1419,16 +1419,6 @@ function isRef(ref: unknown): ref is TvmRef {
     (ref["codeHash"] === undefined || normalHash(ref["codeHash"]) !== null) &&
     (ref["position"] === undefined || isAtIssue(ref["position"], ref["network"]))
   );
-}
-
-/**
- * Whether `p` is a position at issue as `reference` writes it for `network`: a masterchain block's sequence number, a
- * bigint below 2^64, and that block's hash as the option states it, a token of 1 to 128 printable ASCII characters
- * (`issuePositionIn`).
- */
-function isAtIssue(p: unknown, network: string): p is AtIssue<bigint> {
-  if (!isObject(p) || Object.keys(p).length !== 2 || typeof p["number"] !== "bigint" || p["number"] < 0n) return false;
-  return issuePositionIn({ number: p["number"].toString(), hash: p["hash"] }, namespaceOf(network)) !== undefined;
 }
 
 /**

@@ -136,6 +136,18 @@ export function atIssue<N>(stated: IssuePosition | undefined, toNumber: (n: stri
   return stated === undefined ? undefined : { number: toNumber(stated.number), hash: stated.hash };
 }
 
+/**
+ * Whether `p` is a position at issue as a pairing's `reference` writes it for `network`, a CAIP-2 id or its namespace,
+ * where the pairing's positions are bigints: an object of exactly `number`, a bigint from 0 and below 2^64, and `hash`,
+ * in the spelling of that ledger's hash of a block, the one an offer states it in (`issuePositionIn`). A read holds its
+ * reference to it, so that what it compares with the ledger's hash is in the ledger's spelling.
+ */
+export function isAtIssue(p: unknown, network: string): p is AtIssue<bigint> {
+  if (typeof p !== "object" || p === null || Array.isArray(p)) return false;
+  const { number, ...rest } = p as { number?: unknown };
+  return typeof number === "bigint" && number >= 0n && issuePositionIn({ ...rest, number: number.toString() }, namespaceOf(network)) !== undefined;
+}
+
 /** A position at issue as a bigint, the spelling of most pairings' positions. */
 export function bigintAtIssue(stated: IssuePosition | undefined): AtIssue<bigint> | undefined {
   return atIssue(stated, BigInt);

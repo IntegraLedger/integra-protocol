@@ -34,7 +34,7 @@ import {
   type X402Read,
   type X402Forms,
 } from "./internal/x402.js";
-import { bigintAtIssue, issuePositionIn, type AtIssue } from "./internal/position.js";
+import { bigintAtIssue, isAtIssue, type AtIssue } from "./internal/position.js";
 import { base64Bytes, decimalBelow, hexOf, sameBytes, toBase64, U64_LIMIT } from "./rail-bytes.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
 import {
@@ -586,10 +586,7 @@ function isCheckpoint(p: unknown): p is bigint {
  */
 function startOf(position: unknown): bigint | undefined | null {
   if (position === undefined) return undefined;
-  if (!isObject(position)) return null;
-  const { number, hash } = position;
-  if (!isCheckpoint(number) || typeof hash !== "string") return null;
-  return issuePositionIn({ number: number.toString(), hash }, "sui") === undefined ? null : number;
+  return isAtIssue(position, "sui") ? position.number : null;
 }
 
 /** A search position (`SuiCursor`): a checkpoint, alone or with a head above it and a cursor within lcp's bound. */

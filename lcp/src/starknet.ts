@@ -27,7 +27,7 @@ import {
   type X402Read,
   type X402Forms,
 } from "./internal/x402.js";
-import { bigintAtIssue, issuePositionIn, type AtIssue } from "./internal/position.js";
+import { bigintAtIssue, isAtIssue, type AtIssue } from "./internal/position.js";
 import { bytesOfHexDigits, decimalBelow } from "./rail-bytes.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
 import {
@@ -1022,10 +1022,7 @@ async function readStarknet(
  */
 function startOf(position: unknown): bigint | undefined | null {
   if (position === undefined) return undefined;
-  if (!isObject(position)) return null;
-  const { number, hash } = position;
-  if (typeof number !== "bigint" || typeof hash !== "string") return null;
-  return issuePositionIn({ number: number.toString(), hash }, "starknet") === undefined ? null : number;
+  return isAtIssue(position, "starknet") ? position.number : null;
 }
 
 /** The other acts the caller gave by their transaction, as felts, in the order given. */

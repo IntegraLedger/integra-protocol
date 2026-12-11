@@ -12,6 +12,7 @@ import type { AvmAssetTransfer, AvmCursor, AvmIndexed, AvmPage, AvmReader, AvmRe
 import { ALGORAND } from "./data/algorand.js";
 import { addressOf, isAlgorandAddress } from "./avm.js";
 import { blockOf, membersOf, type BlockEntry, type Item } from "./avm-block.js";
+import { isAtIssue } from "./position.js";
 import { decide, fromReference, type Facts, type Ledger, type Moved, type StatusQuery, type Undecoded, type UnreadableReason } from "./read.js";
 
 /**
@@ -762,16 +763,8 @@ function isRef(ref: unknown): ref is AvmRef {
     isAlgorandAddress(ref["sender"]) &&
     isAlgorandAddress(ref["signer"]) &&
     isAlgorandAddress(ref["payee"]) &&
-    isPosition(ref["position"])
+    (ref["position"] === undefined || isAtIssue(ref["position"], ref["network"]))
   );
-}
-
-/**
- * The position at issue a reference states, where it states one, in the form `reference` writes it: a round, a bigint
- * of 0 or more, and a hash, a string, which the read does not read.
- */
-function isPosition(p: unknown): boolean {
-  return p === undefined || (isObject(p) && typeof p["number"] === "bigint" && p["number"] >= 0n && typeof p["hash"] === "string");
 }
 
 /** The items a position carries that the search could not decode, where it carries any: each a non-empty id. */

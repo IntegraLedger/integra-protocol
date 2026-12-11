@@ -19,7 +19,7 @@ import {
 } from "./ccd.js";
 import { CCD } from "./data/ccd.js";
 import { decide, fromReference, type Facts, type Ledger, type Moved, type OtherAct, type StatusQuery, type Undecoded, type UnreadableReason } from "./read.js";
-import { issuePositionIn } from "./position.js";
+import { isAtIssue } from "./position.js";
 
 /**
  * lcp's own resource bound on one read: the search for H locates at most 16 of the sender's sequence numbers in one
@@ -526,15 +526,12 @@ function isSearch(c: unknown): c is CcdSearch {
 /**
  * The number of the position at issue a reference states, the finalized height the read starts from: undefined where it
  * states none, and null where its `position` is not one: an object whose `number` is a bigint below 2^64 and whose
- * `hash` is 64 hex digits, which are read in either case.
+ * `hash` is 64 hex digits in lower case, the spelling the option states it in (`isAtIssue`).
  */
 function startOf(ref: CcdRef): bigint | undefined | null {
   const p: unknown = ref.position;
   if (p === undefined) return undefined;
-  const number = isObject(p) ? p["number"] : undefined;
-  const hash = isObject(p) ? p["hash"] : undefined;
-  if (typeof number !== "bigint" || typeof hash !== "string") return null;
-  return issuePositionIn({ number: number.toString(), hash: hash.toLowerCase() }, "ccd") === undefined ? null : number;
+  return isAtIssue(p, "ccd") ? p.number : null;
 }
 
 /** A reference in the form `reference` writes it. */

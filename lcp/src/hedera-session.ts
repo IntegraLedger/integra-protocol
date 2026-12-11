@@ -13,7 +13,7 @@ import { isAddress, normalHash } from "./fields.js";
 import { HEDERA } from "./internal/data/hedera.js";
 import { isLog, isReceipt, namesAsked, type EvmLog, type EvmReceipt } from "./internal/evm.js";
 import { CHANNEL_OPENED_TOPIC, hederaChannelId } from "./internal/hedera-session.js";
-import { bigintAtIssue, type AtIssue } from "./internal/position.js";
+import { bigintAtIssue, isAtIssue, type AtIssue } from "./internal/position.js";
 import {
   decide,
   fromReference,
@@ -284,7 +284,7 @@ function isStockRef(ref: unknown): ref is HederaStockRef {
     normalHash(ref["channel"]) !== null &&
     isAddress(ref["escrow"]) &&
     isAddress(ref["payee"]) &&
-    (p === undefined || (isObject(p) && typeof p["number"] === "bigint" && p["number"] >= 0n && typeof p["hash"] === "string"))
+    (p === undefined || isAtIssue(p, ref["network"]))
   );
 }
 

@@ -39,7 +39,7 @@ import {
   type X402Read,
   type X402Forms,
 } from "./internal/x402.js";
-import { bigintAtIssue, issuePositionIn, type AtIssue } from "./internal/position.js";
+import { bigintAtIssue, isAtIssue, type AtIssue } from "./internal/position.js";
 import { bytesOfHexDigits, decimalBelow, fromBase64, toBase64 } from "./rail-bytes.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
 import {
@@ -671,10 +671,7 @@ export async function nearStatus(ref: NearRef, reader: NearReader, query: NearQu
  */
 function startOf(position: unknown): bigint | undefined | null {
   if (position === undefined) return undefined;
-  if (!isObject(position)) return null;
-  const { number, hash } = position;
-  if (typeof number !== "bigint" || typeof hash !== "string") return null;
-  return issuePositionIn({ number: number.toString(), hash }, "near") === undefined ? null : number;
+  return isAtIssue(position, "near") ? position.number : null;
 }
 
 const LEDGER = ledgerOf<bigint, NearMark>(NEAR[ID].coverage, MARKS, bigintOrder);

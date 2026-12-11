@@ -20,7 +20,7 @@ import {
   type ExecutorPaymentPayload,
   type HederaPaymentPayload,
 } from "./internal/hedera.js";
-import { bigintAtIssue, type AtIssue } from "./internal/position.js";
+import { bigintAtIssue, isAtIssue, type AtIssue } from "./internal/position.js";
 import {
   advertiseFor,
   chosen,
@@ -807,16 +807,8 @@ function isHederaRef(ref: unknown): ref is HederaRef {
     isEntity(ref["payer"]) &&
     typeof ref["payee"] === "string" &&
     isPresented(ref["presented"]) &&
-    isAtIssue(ref["position"])
+    (ref["position"] === undefined || isAtIssue(ref["position"], ref["network"]))
   );
-}
-
-/**
- * Whether a reference's position at issue is in the form `reference` writes it: absent, or a block number, a bigint of 0
- * or more, and a hash, a string. The hash is not read.
- */
-function isAtIssue(p: unknown): boolean {
-  return p === undefined || (isObject(p) && typeof p["number"] === "bigint" && p["number"] >= 0n && typeof p["hash"] === "string");
 }
 
 /**
@@ -2329,7 +2321,7 @@ export async function executorStatus(
   if (!isObject(ref)) return unreadable("unparseable");
   const id = typeof ref.transaction === "string" ? MIRROR_ID.exec(ref.transaction) : null;
   const idDigest = normalHash(ref.idDigest);
-  if (id === null || idDigest === null || !isEntity(ref.asset) || typeof ref.payee !== "string" || !isAtIssue(ref.position)) {
+  if (id === null || idDigest === null || !isEntity(ref.asset) || typeof ref.payee !== "string" || (ref.position !== undefined && !isAtIssue(ref.position, ref.network))) {
     return unreadable("unparseable");
   }
   if (!isObject(reader) || reader.network !== ref.network) return unreadable("chain-mismatch");

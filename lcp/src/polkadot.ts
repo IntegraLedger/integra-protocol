@@ -29,7 +29,7 @@ import {
   type Preamble,
 } from "./internal/polkadot-metadata.js";
 import { advertiseFor, chosen, isAmount, isTimeoutSeconds, paymentWith, positionOf, presentedWith, readFor, sameJson, x402Broadcaster, type X402Read, type X402Forms } from "./internal/x402.js";
-import { bigintAtIssue, issuePositionIn, namespaceOf, type AtIssue } from "./internal/position.js";
+import { bigintAtIssue, isAtIssue, type AtIssue } from "./internal/position.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
 import {
   tie,
@@ -1051,15 +1051,6 @@ export async function polkadotStatus(ref: PolkadotLanded, reader: PolkadotReader
 
 const LEDGER = ledgerOf<bigint, PolkadotMark>(POLKADOT[ID].coverage, MARKS, bigintOrder);
 const NONCE = /^(0|[1-9][0-9]{0,19})$/;
-
-/**
- * Whether `p` is a position at issue as `reference` writes it for `network`: a block height, a bigint below 2^64, and
- * that block's hash in the ledger's spelling, `0x` and 64 hex digits in lower case (`issuePositionIn`).
- */
-function isAtIssue(p: unknown, network: string): p is AtIssue<bigint, Hex> {
-  if (!isObject(p) || Object.keys(p).length !== 2 || typeof p["number"] !== "bigint" || p["number"] < 0n) return false;
-  return issuePositionIn({ number: p["number"].toString(), hash: p["hash"] }, namespaceOf(network)) !== undefined;
-}
 
 function isEra(e: unknown): e is PolkadotEra {
   if (e === "immortal") return true;

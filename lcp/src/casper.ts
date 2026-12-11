@@ -36,7 +36,7 @@ import {
   type UnreadableReason,
 } from "./internal/read.js";
 import { bigintOrder, isQuery, ledgerOf } from "./internal/read-ledger.js";
-import { bigintAtIssue, issuePositionIn, type AtIssue } from "./internal/position.js";
+import { bigintAtIssue, isAtIssue, type AtIssue } from "./internal/position.js";
 import type { Entry } from "./internal/registry.js";
 import type { MppChallenge } from "./mpp-challenge.js";
 export type { Broadcaster } from "./internal/broadcaster.js";
@@ -696,15 +696,12 @@ export async function casperStatus(
 /**
  * The number of the position at issue a reference states, the block height the read starts from: undefined where it
  * states none, and null where its `position` is not one: an object whose `number` is a bigint below 2^64 and whose
- * `hash` is 64 hex digits, which are read in either case.
+ * `hash` is 64 hex digits in lower case, the spelling the option states it in (`isAtIssue`).
  */
 function startOf(ref: unknown): bigint | undefined | null {
   const p = isObject(ref) ? ref["position"] : undefined;
   if (p === undefined) return undefined;
-  const number = isObject(p) ? p["number"] : undefined;
-  const hash = isObject(p) ? p["hash"] : undefined;
-  if (typeof number !== "bigint" || typeof hash !== "string") return null;
-  return issuePositionIn({ number: number.toString(), hash: hash.toLowerCase() }, "casper") === undefined ? null : number;
+  return isAtIssue(p, "casper") ? p.number : null;
 }
 
 /**
