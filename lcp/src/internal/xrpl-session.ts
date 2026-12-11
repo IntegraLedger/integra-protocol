@@ -155,7 +155,8 @@ export function cancelAfterOf(blobHex: string): number | undefined {
 /**
  * A reported close's read, as the profile `read-status` answers it: the transaction the ref names, read by `tx`, is the
  * close where its metadata deletes the channel, `settled` at its ledger index at the mark it was read at (`current` in
- * a ledger not yet validated, which is no mark), `pending`, `below-mark` under `validated`; a transaction that deleted
+ * a ledger not yet validated, which is no mark), `pending`, `below-mark` under `validated` or where the server names no
+ * ledger that holds it; a transaction that deleted
  * no such channel, and one not found, are `pending`, `search-incomplete`. The read makes no search, so a `pending`
  * answer states no range left (`rangeLeft` false), but for a position above the head. Where the ref states a position at
  * issue, the read then reads `server_info`, whatever the lookup found: a close at a ledger index at or before that
@@ -205,6 +206,9 @@ export async function xrplCloseStatus(
   // is after it, no ledger being before the first.
   const after = ref.position?.number;
   const read = (f: Facts<number, XrplReached, XrplCursor>): XrplStatus => {
+    // A close the server names in no ledger has no place: it is found, and below the mark.
+    const unplaced = f.seen.find((s) => s.position === undefined);
+    if (unplaced !== undefined) return { state: "pending", reason: "below-mark", transaction: unplaced.transaction, finality: unplaced.mark, rangeLeft: false, foreign: [] };
     const answer = decide({ ...f, bound: { position: after ?? 0 } }, fromReference(query, after), CLOSE_LEDGER);
     return answer.state === "pending" && f.start === undefined ? { ...answer, rangeLeft: false } : answer;
   };
