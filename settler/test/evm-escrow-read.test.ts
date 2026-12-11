@@ -495,6 +495,22 @@ describe("x402/auth-capture/eip155: the escrow's read of a later message where t
       });
     }
 
+    // A retry's shape: the capture executed (its first send, whose answer was lost) before the claim of its repeat. The
+    // settler used to read the head at the claim and replay the escrow's events from there: the amounts there were
+    // already past the message, `before-position`, for a capture that executed. The read now replays from the position
+    // at issue the hold's option states, before the hold.
+    it("replays from the hold option's position at issue a capture that executed before the claim: settled on its own transaction; from the head at the claim, a failed for it", async () => {
+      const n = await recordedNode();
+      const issued = (1000n + BigInt(chain.sent.length)).toString(10);
+      await n.send(step("authorize").input);
+      const capture = await n.send(step("capture").input);
+      amounts = [true, 600_000n, 400_000n];
+      const claimed = (1000n + BigInt(chain.sent.length)).toString(10);
+      const p = recordedCapture({ capturable: "1000000", refundable: "0" });
+      expect(await n.read(p, { from: claimed })).toMatchObject({ outcome: "final", answer: { state: "failed", reason: "before-position" } });
+      expect(await n.read(p, { from: issued })).toMatchObject({ outcome: "final", answer: { state: "settled", transaction: capture } });
+    });
+
     it("counts another transaction's event as the message only where the message's expected amounts stood: a second capture of the same amount and fee is not the first one's event", async () => {
       const n = await recordedNode();
       await n.send(step("authorize").input);
