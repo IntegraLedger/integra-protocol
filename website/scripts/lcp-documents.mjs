@@ -1,7 +1,8 @@
-// The LCP documents this site publishes, listed in src/lib/lcp-documents.ts: each one's address on the site, the file in
-// lcp/profiles/ that holds it, and the type it is served as. Run after `next build` (`pnpm build` does), this module
-// writes each document into out/, byte for byte, and gives its address its headers in out/_headers.
-// `scripts/check-lcp-documents.mjs`, at the repository root, checks the export and the live site against lcp/profiles/.
+// The LCP documents this site publishes, listed in src/lib/lcp-documents.ts: each one's address on the site, the file
+// that holds it (in lcp/profiles/, or frozen in website/lcp-documents/), and the type it is served as. Run after
+// `next build` (`pnpm build` does), this module writes each document into out/, byte for byte, and gives its address
+// its headers in out/_headers. `scripts/check-lcp-documents.mjs`, at the repository root, checks the export and the
+// live site against those files.
 //
 // A profile's address can also be the folder of its schema (`/ucp/x402/2026-10-02` and
 // `/ucp/x402/2026-10-02/schema.json`), and one name cannot be both a file and a folder. Such a profile is written as
@@ -16,7 +17,7 @@ export { CACHE_CONTROL, DOCUMENTS, MARKDOWN, ORIGIN, SCHEMA };
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
-/** The bytes of a document, as lcp/profiles/ holds them. */
+/** The bytes of a document, as the file that holds it has them. */
 export const sourceBytes = (doc) => readFileSync(join(ROOT, doc.source));
 
 /** The file in the export that serves a document: its address, or `<address>.html` where the address is a folder. */

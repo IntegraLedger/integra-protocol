@@ -1,16 +1,16 @@
 #!/usr/bin/env node
-// Checks the LCP documents the documentation site publishes (website/scripts/lcp-documents.mjs) against
-// lcp/profiles/, byte for byte. Each document names its own address: a schema by its `$id`, a profile in its text. And
-// every URI in the package's A2A_EXTENSION_URIS is a published document.
+// Checks the LCP documents the documentation site publishes (website/scripts/lcp-documents.mjs) against the files that
+// hold them, in lcp/profiles/ or website/lcp-documents/, byte for byte. Each document names its own address: a schema
+// by its `$id`, a profile in its text. And every URI in the package's A2A_EXTENSION_URIS is a published document.
 //
 // Usage, from the repository root:
 //   node scripts/check-lcp-documents.mjs --out website/out   the export, after lcp is built and `pnpm build` in website/
 //   node scripts/check-lcp-documents.mjs [origin]            the live site, after its deploy (default: the site's origin)
 //
 // Against the live site, each document must answer 200 with no redirect (UCP: a platform MUST NOT follow a 3xx when it
-// fetches a schema), with the bytes of lcp/profiles/, its type, a public Cache-Control of at least 60 seconds with no
-// private, no-store or no-cache, and an ETag that a conditional request answers with 304. Each near miss must answer
-// 404, so that a catch-all answering every path would fail.
+// fetches a schema), with the bytes of the file that holds it, its type, a public Cache-Control of at least 60 seconds
+// with no private, no-store or no-cache, and an ETag that a conditional request answers with 304. Each near miss must
+// answer 404, so that a catch-all answering every path would fail.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -76,7 +76,7 @@ if (outAt !== -1) {
     check(`${doc.path} Content-Type rule`, rule["content-type"] === doc.type, `expected ${doc.type}, got ${rule["content-type"]}`);
     check(`${doc.path} Cache-Control rule`, rule["cache-control"] === CACHE_CONTROL, `expected ${CACHE_CONTROL}, got ${rule["cache-control"]}`);
   }
-  report(`${DOCUMENTS.length} documents in ${out} equal lcp/profiles/, each with its type and caching in _headers`);
+  report(`${DOCUMENTS.length} documents in ${out} equal the files that hold them, each with its type and caching in _headers`);
 } else {
   // The live site.
   const origin = process.argv[2] ?? ORIGIN;
@@ -106,7 +106,7 @@ if (outAt !== -1) {
     const res = await fetch(new URL(path, origin), { redirect: "manual" });
     check(`${path} near miss`, res.status === 404, `expected 404, got ${res.status} (${res.headers.get("content-type")})`);
   }
-  report(`${DOCUMENTS.length} documents at ${origin} equal lcp/profiles/, with their types, caching and ETags, no redirect; ${NEAR_MISSES.length} near misses 404`);
+  report(`${DOCUMENTS.length} documents at ${origin} equal the files that hold them, with their types, caching and ETags, no redirect; ${NEAR_MISSES.length} near misses 404`);
 }
 
 /** The rules of a `_headers` file: each path's headers, by lowercase name. */

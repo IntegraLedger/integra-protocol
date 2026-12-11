@@ -561,10 +561,12 @@ rename exports and pairing ids and change a function's arguments or answers; a p
 - The refusal codes `polkadot/runtime-unsupported`; `eip155/address-checksum`; `x402/issue-position-malformed`,
   `mpp/issue-position-malformed`, `spend-permissions/issue-position-malformed` and `ap2/issue-position-malformed`, for
   a position at issue out of form; and `x402/agreement-malformed` and `mpp/agreement-malformed`.
-- The UCP x402 payment handler's schema, with the `legal_context_position` definition and `extra.legalContextPosition`
-  in its configs, at its own dated address, `https://lcp.integraledger.com/ucp/x402/2026-12-11/schema.json`
-  (`profiles/ucp-payment-handler-x402-2026-12-11.schema.json`), which the handler's document names; the schema first
-  published at `/ucp/x402/2026-10-02/schema.json` keeps its bytes.
+- The UCP x402 payment handler's version `2026-12-11`: its specification, at
+  `https://lcp.integraledger.com/ucp/x402/2026-12-11`, and its schema, with the `legal_context_position` definition and
+  `extra.legalContextPosition` in its configs, at `https://lcp.integraledger.com/ucp/x402/2026-12-11/schema.json`
+  (`profiles/ucp-payment-handler-x402-2026-12-11.schema.json`). A handler's version, specification and schema move
+  together. Version `2026-10-02`'s specification and schema, as first published, keep their bytes at
+  `/ucp/x402/2026-10-02` and `/ucp/x402/2026-10-02/schema.json`.
 - `vectors/tempo-transactions.json`: real Tempo mainnet and Moderato transactions of every signature form as the node
   served them, configurable access key rows, expiring nonces with `validAfter`, expiring nonces either side of T1 and
   T1B (`byHardfork`) and keychain signatures either side of T1C (`keychainByHardfork`), with one-edit controls and a

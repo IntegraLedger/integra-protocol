@@ -1,8 +1,8 @@
 **LCP profile `ucp/payment-handler/x402`: the x402 payment handler for UCP, `com.integraledger.lcp.x402`.**
 
 - **Handler name:** `com.integraledger.lcp.x402`
-- **Version:** `2026-10-02`
-- **Specification:** `https://lcp.integraledger.com/ucp/x402/2026-10-02`, this document
+- **Version:** `2026-12-11`
+- **Specification:** `https://lcp.integraledger.com/ucp/x402/2026-12-11`, this document
 - **Schema:** `https://lcp.integraledger.com/ucp/x402/2026-12-11/schema.json`
 - **UCP:** `2026-08-25`
 
@@ -113,8 +113,8 @@ The response config is an x402 version 2 `PaymentRequired`, with two members add
   "com.integraledger.lcp.x402": [
     {
       "id": "lcp_x402",
-      "version": "2026-10-02",
-      "spec": "https://lcp.integraledger.com/ucp/x402/2026-10-02",
+      "version": "2026-12-11",
+      "spec": "https://lcp.integraledger.com/ucp/x402/2026-12-11",
       "schema": "https://lcp.integraledger.com/ucp/x402/2026-12-11/schema.json",
       "available_instruments": [{"type": "x402"}],
       "config": {
@@ -196,7 +196,7 @@ of UTF-8 below, one line with no line break. H is their SHA-256,
   "com.integraledger.lcp.x402": [
     {
       "id": "lcp_x402",
-      "version": "2026-10-02",
+      "version": "2026-12-11",
       "available_instruments": [{"type": "x402"}],
       "config": {
         "x402Version": 2,
@@ -376,8 +376,8 @@ Other members are the platform's own.
   "com.integraledger.lcp.x402": [
     {
       "id": "wallet_x402",
-      "version": "2026-10-02",
-      "spec": "https://lcp.integraledger.com/ucp/x402/2026-10-02",
+      "version": "2026-12-11",
+      "spec": "https://lcp.integraledger.com/ucp/x402/2026-12-11",
       "schema": "https://lcp.integraledger.com/ucp/x402/2026-12-11/schema.json",
       "available_instruments": [{"type": "x402"}],
       "config": {"environment": "sandbox", "x402Version": 2, "networks": ["eip155:84532"], "schemes": ["exact"]}
@@ -569,7 +569,7 @@ is one of the extension's, at the mandate's `path`, `$.ap2.checkout_mandate`, or
 
 ## References
 
-- **Handler specification:** `https://lcp.integraledger.com/ucp/x402/2026-10-02`
+- **Handler specification:** `https://lcp.integraledger.com/ucp/x402/2026-12-11`
 - **Handler schema:** `https://lcp.integraledger.com/ucp/x402/2026-12-11/schema.json` (the configs, the instrument and
   the credential)
 - **LCP profiles:** `ucp/checkout/legal-context`, `x402/exact/eip155/eip3009`, `x402/auth-capture/eip155`, and the

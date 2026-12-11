@@ -80,10 +80,11 @@ Six documents define no pairing:
 - [`x402/request-commitment`](x402-request-commitment.md): the request an x402 challenge answers, committed in the ATR.
 - [`ucp/payment-handler/x402`](ucp-payment-handler-x402.md), with its schema
   [`ucp-payment-handler-x402-2026-12-11.schema.json`](ucp-payment-handler-x402-2026-12-11.schema.json): the UCP
-  payment handler `com.integraledger.lcp.x402`, published at `https://lcp.integraledger.com/ucp/x402/2026-10-02`, its
-  schema at `https://lcp.integraledger.com/ucp/x402/2026-12-11/schema.json`. The schema first published,
-  [`ucp-payment-handler-x402.schema.json`](ucp-payment-handler-x402.schema.json), stays at
-  `https://lcp.integraledger.com/ucp/x402/2026-10-02/schema.json` with its bytes unchanged.
+  payment handler `com.integraledger.lcp.x402`, published at `https://lcp.integraledger.com/ucp/x402/2026-12-11`, its
+  schema at `https://lcp.integraledger.com/ucp/x402/2026-12-11/schema.json`. The specification first published stays
+  at `https://lcp.integraledger.com/ucp/x402/2026-10-02`, and the schema first published,
+  [`ucp-payment-handler-x402.schema.json`](ucp-payment-handler-x402.schema.json), at
+  `https://lcp.integraledger.com/ucp/x402/2026-10-02/schema.json`, each with its bytes unchanged.
 - [The A2A extension](a2a-legal-context-v1.md) `https://lcp.integraledger.com/a2a/legal-context/v1`, published at
   that address.
 

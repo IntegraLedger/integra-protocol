@@ -80,10 +80,12 @@ could differ; on another platform the build stops and names the platform it is p
 - Writes the search index, `sitemap.xml`, `robots.txt` (every crawler allowed, with
   `Content-Signal: search=yes, ai-input=yes, ai-train=yes`) and `/.well-known/security.txt`.
 - Then `scripts/lcp-documents.mjs` writes each LCP document `src/lib/lcp-documents.ts` lists, byte for byte from
-  `../lcp/profiles/`, at its address (`/ucp/x402/2026-10-02`, the schemas `/ucp/x402/2026-10-02/schema.json` and
-  `/ucp/x402/2026-12-11/schema.json`, and the rest), and gives each its type and
-  `Cache-Control: public, max-age=86400` in `out/_headers`. A profile whose address is also its schema's folder is
-  written as `<address>.html`, which the static assets serve at the address itself.
+  `../lcp/profiles/`, at its address (`/ucp/x402/2026-12-11`, the schemas `/ucp/x402/2026-12-11/schema.json` and
+  `/ucp/x402/2026-10-02/schema.json`, and the rest), and gives each its type and
+  `Cache-Control: public, max-age=86400` in `out/_headers`. A document kept at its address after its profile moved on
+  is written from its frozen copy in `lcp-documents/`: the handler's specification first published, at
+  `/ucp/x402/2026-10-02`. A profile whose address is also its schema's folder is written as `<address>.html`, which
+  the static assets serve at the address itself.
 - Then `scripts/script-policy.mjs` writes each page's script policy into the page: a
   `<meta http-equiv="Content-Security-Policy">` right after its `<meta charSet>` that allows the site's script files
   and the page's inline scripts, each by its SHA-256 hash, and nothing else. The browser enforces it beside the policy

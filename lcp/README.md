@@ -332,13 +332,14 @@ packages. The buyer packages in
 
 `profiles/` ([on GitHub](https://github.com/IntegraLedger/integra-protocol/tree/main/lcp/profiles)) holds the LCP
 profiles, one Markdown file per profile, each stating its binding's rules. The profile of UCP's x402 payment handler,
-[`ucp-payment-handler-x402.md`](https://lcp.integraledger.com/ucp/x402/2026-10-02) with its schema, is a
+[`ucp-payment-handler-x402.md`](https://lcp.integraledger.com/ucp/x402/2026-12-11) with its schema, is a
 specification with no code in this package.
 The documents among them that have an address are served at it, byte for byte, on `lcp.integraledger.com`: the A2A
 extension at its URI, `https://lcp.integraledger.com/a2a/legal-context/v1`, and UCP's x402 payment handler at
-`https://lcp.integraledger.com/ucp/x402/2026-10-02`, with its schema at
-`https://lcp.integraledger.com/ucp/x402/2026-12-11/schema.json`. A dated schema address keeps its bytes: the schema
-first published, at `/ucp/x402/2026-10-02/schema.json`, stays there unchanged.
+`https://lcp.integraledger.com/ucp/x402/2026-12-11`, with its schema at
+`https://lcp.integraledger.com/ucp/x402/2026-12-11/schema.json`. A dated address keeps its bytes: the handler's
+specification and schema first published, at `/ucp/x402/2026-10-02` and `/ucp/x402/2026-10-02/schema.json`, stay there
+unchanged.
 
 ## Versions
 

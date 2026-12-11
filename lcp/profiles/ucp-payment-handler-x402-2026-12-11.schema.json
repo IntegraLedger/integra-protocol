@@ -2,9 +2,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://lcp.integraledger.com/ucp/x402/2026-12-11/schema.json",
   "title": "com.integraledger.lcp.x402 payment handler",
-  "description": "The x402 payment handler for UCP, com.integraledger.lcp.x402, version 2026-10-02: its configs, instrument and credential. Specification: https://lcp.integraledger.com/ucp/x402/2026-10-02",
+  "description": "The x402 payment handler for UCP, com.integraledger.lcp.x402, version 2026-12-11: its configs, instrument and credential. Specification: https://lcp.integraledger.com/ucp/x402/2026-12-11",
   "name": "com.integraledger.lcp.x402",
-  "version": "2026-10-02",
+  "version": "2026-12-11",
   "$defs": {
     "com.integraledger.lcp.x402": {
       "payment_instrument": {
@@ -655,7 +655,7 @@
         },
         "spec": {
           "type": "string",
-          "const": "https://lcp.integraledger.com/ucp/x402/2026-10-02"
+          "const": "https://lcp.integraledger.com/ucp/x402/2026-12-11"
         },
         "schema": {
           "type": "string",
