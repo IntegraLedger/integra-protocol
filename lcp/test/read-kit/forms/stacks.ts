@@ -21,11 +21,10 @@
 // a pair of the origin's transactions that decide at a nonce of its own, an answer no chain gives, past which the
 // search reads on, named once. The answer's block heights, nonces, transactions, marks and transfers map back to the
 // case's names. The case's position is the position at issue its reference states (`position`, as `reference` takes it
-// from the challenge: block 1000 + p and that block's `index_block_hash` on the constructed ledger); a case that gives
-// none is made with a reference that states none, and so is one whose answer is a `failed` its search, read whole,
-// proves, where its position places none of its transactions, since a search from a position proves no absence on this
-// read (the profile's rule 14). A search from a position starts at the nonce after the one the origin had executed at
-// its height, which the nonces of a search not read whole count from.
+// from the challenge: block 1000 + p and that block's `index_block_hash` on the constructed ledger, or a hash the node
+// holds no block of where the case gives the position under another hash); a case that gives none is made with a
+// reference that states none. A search from a position starts at the next nonce the node reads for the origin in the
+// state of its block, which the nonces of a search not read whole count from.
 import { createHash } from "node:crypto";
 import { principalCV, serializeCV } from "@stacks/transactions";
 import { readFileSync } from "node:fs";
@@ -119,18 +118,8 @@ function caseTx(s: CaseSeen, nonce: bigint, height: bigint): StacksLanded {
 /** The case's ledger, reference and query, and the maps that put an answer back in the case's terms. */
 function arrange(c: ReadCase, act: Act) {
   const f = c.facts;
-  // The position at issue the reference states: the case's, but where the case's answer on the act is a `failed` that its
-  // search, read whole, proves and its position places none of its transactions: a search from a position proves no
-  // absence on this read (the profile's rule 14), so such a case is made with a reference that states none, from nonce
-  // 0, the position deciding nothing else in it.
-  const want = c.expect[act];
-  const provenFailure = want.state === "failed" && want.reason !== "before-position" && f.search.whole && f.search.proven === true;
-  const placesNone =
-    c.position !== undefined &&
-    f.start === undefined &&
-    f.seen.every((s) => s.position !== undefined && s.position > c.position!) &&
-    (f.undecoded ?? []).every((u) => u.at === undefined || u.at > c.position!);
-  const issued = c.position === undefined || (provenFailure && placesNone) ? undefined : BASE + BigInt(c.position);
+  // The position at issue the reference states: the case's.
+  const issued = c.position === undefined ? undefined : BASE + BigInt(c.position);
   const unconsumed = f.value !== undefined && !f.value.consumed && f.value.head?.consumed !== true;
   const n0 = unconsumed && !f.search.whole ? 50n : 2n;
   const finalMark = (m: CaseMark) => m === "final";
@@ -159,7 +148,7 @@ function arrange(c: ReadCase, act: Act) {
   // The origin's nonces: fillers below n0, n0 where no case transaction holds it, and after it as the case asks.
   const consumed = f.value === undefined ? true : f.value.consumed || f.value.head?.consumed === true;
   // The search's first nonce (`stacksStatus`): 0 where the reference states no position, and otherwise the one after the
-  // last the origin had executed at the position's height, as the nonce route answers it on this ledger, the fillers
+  // last the origin had taken in the state of the position's block, as the node answers it on this ledger, the fillers
   // below n0 standing at block 1001 and the case's transactions at theirs.
   let searchStart = 0n;
   if (issued !== undefined) {
@@ -216,7 +205,9 @@ function arrange(c: ReadCase, act: Act) {
     signed: SIGNED.digest,
     h: H,
     ...(hint === undefined ? {} : { transaction: hint }),
-    ...(issued === undefined ? {} : { position: { number: issued, hash: indexBlockHash(issued) } }),
+    ...(issued === undefined
+      ? {}
+      : { position: { number: issued, hash: f.start === "mismatch" ? idOf("a block the node does not hold") : indexBlockHash(issued) } }),
   };
   const nonFinalCaseMark = (f.seen.find((s) => !finalMark(s.mark))?.mark ?? (f.value && !finalMark(f.value.mark) ? f.value.mark : "safe")) as CaseMark;
   const toMark = (m: CaseMark): StacksMark => (m === "final" ? "bitcoin" : "block");
@@ -239,7 +230,7 @@ function arrange(c: ReadCase, act: Act) {
     // The search's position at a nonce maps back to the case's; one inside the lookup's fallback no case holds. The
     // items it carries are the answer's own `undecoded`, which the case states.
     if ("search" in a && a.search !== undefined) {
-      const { nonce, undecoded: _, ...within } = a.search;
+      const { nonce, undecoded: _, from: _from, end: _end, ...within } = a.search;
       out["search"] = Object.keys(within).length === 0 ? (nonces.get(nonce) ?? `nonce ${nonce}`) : `nonce ${nonce}, in its fallback`;
     }
     if ("undecoded" in a && a.undecoded !== undefined) out["undecoded"] = [...new Set(a.undecoded.map(nameOf))];
@@ -272,16 +263,14 @@ const NOT_FOUND =
   "`pending`, `instrument-live`, and consumed with its transaction not found `pending`, `search-incomplete`";
 
 const PROVEN =
-  `${RULE_16}: every case whose facts give a search read whole that proves no absence, which the read answers ` +
-  "otherwise by mpp-charge-usdc-stacks.md rule 14: each such case gives no position, and a search from nonce 0 proves absence";
+  `${RULE_16}: every case whose facts give a search read whole that proves no absence, which cannot arise: each search ` +
+  "of the read, from the position at issue or from nonce 0, proves absence (mpp-charge-usdc-stacks.md rule 14)";
 const UNPROVEN = new Set(giving("a search read whole that proves no absence", PROVEN).map((d) => d.case));
-const FROM_POSITION =
-  `${RULE_16}: \`before-position\`, whose cases give a position, from which the search proves no absence ` +
-  "(mpp-charge-usdc-stacks.md rule 14), so that the read answers them `pending`, `absence-unproven`";
-const SIGNER_CASE = "a transaction that consumed the value at or before the position given, the search for H";
+const SIGNER_CASES = ["a transaction at the position given counts as before it", "a transaction that consumed the value at or before the position given"];
 const SIGNER =
-  `${RULE_16}: *${SIGNER_CASE}*, since only the origin's own transaction takes its nonce: no transaction another account ` +
-  "signed consumes it, and the origin's that carries H is the act on an agreement and on a payment a foreign item `other-account`";
+  `${RULE_16}: *${SIGNER_CASES[0]}* and the cases opening *${SIGNER_CASES[1]}*, since only the origin's own transaction ` +
+  "takes its nonce: no transaction another account signed consumes it, and the origin's that carries H is the act on an " +
+  "agreement and on a payment a foreign item `other-account`";
 
 /** The cases the profile names by their words, each by the opening words of its text. */
 const BY_WORDS = [
@@ -294,18 +283,16 @@ const answers = (c: ReadCase, reason: string) => ACTS.filter((a) => "reason" in 
 
 /**
  * The cases the profile states cannot arise on this ledger, or answers otherwise, each under the first statement that
- * takes it: every case that reads a value whose validity passed (a position given above the head reads none); the two
- * whose transaction another account signed consumed the value and carries H; every other whose facts give a search read
- * whole that proves no absence; the two the profile names by their words; and, by their reasons, every other case whose
- * answer is `before-position` or `not-found`. (`instrument-unused`, by its reason, takes no case the first does not.)
+ * takes it: every case that reads a value whose validity passed (a position given above the head, or under another hash,
+ * answers without it); those whose transaction another account signed consumed the value; every other whose facts give a
+ * search read whole that proves no absence; the two the profile names by their words; and, by its reason, every other
+ * case whose answer is `not-found`. (`instrument-unused`, by its reason, takes no case the first does not.)
  */
 export const STACKS_INAPPLICABLE: readonly Inapplicable[] = READ_STATUS.cases.flatMap((c): Inapplicable[] => {
-  if (c.facts.value?.lapsed === true && c.facts.start !== "above-head") return [{ case: c.case, stated: NO_EXPIRY }];
-  if (c.case.startsWith(SIGNER_CASE)) return [{ case: c.case, stated: SIGNER }];
+  if (c.facts.value?.lapsed === true && c.facts.start === undefined) return [{ case: c.case, stated: NO_EXPIRY }];
+  if (SIGNER_CASES.some((w) => c.case.startsWith(w))) return [{ case: c.case, stated: SIGNER }];
   if (UNPROVEN.has(c.case)) return [{ case: c.case, stated: PROVEN }];
   if (BY_WORDS.some((w) => c.case.startsWith(w))) return [{ case: c.case, stated: HOLDS_THE_NONCE }];
-  const before = answers(c, "before-position");
-  if (before.length > 0) return [{ case: c.case, acts: before, stated: FROM_POSITION }];
   const acts = answers(c, "not-found");
   if (acts.length > 0) return [{ case: c.case, acts, stated: NOT_FOUND }];
   return [];
@@ -315,6 +302,7 @@ export const forms: readonly DeclaredForm[] = [
   {
     form: {
       subject: "mpp/charge/usdc/stacks",
+      ties: true,
       arrange: (c, act) => {
         const stated = STACKS_INAPPLICABLE.find((d) => d.case === c.case && (d.acts ?? ACTS).includes(act));
         if (stated !== undefined) return { inapplicable: stated.stated };

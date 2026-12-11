@@ -837,7 +837,7 @@ describe("mpp/charge/usdc/stacks (M4)", () => {
 type TxSpec = { like?: "L" | "filler"; mined?: false; [k: string]: unknown };
 
 /** A reader call a row can have the node reject from its nth time. */
-type FailingCall = "byNonce" | "nextTenureBurn" | "inBlock" | "lastNonce";
+type FailingCall = "byNonce" | "nextTenureBurn" | "inBlock" | "lastNonce" | "accountNonce";
 
 type Row = {
   case: string;
@@ -848,7 +848,7 @@ type Row = {
   query?: {
     act?: "payment" | "agreement";
     finality?: "block" | "bitcoin";
-    search?: { nonce: string; low?: string; high?: string; page?: number; found?: string };
+    search?: { from: string; nonce: string; low?: string; high?: string; page?: number; found?: string };
     others?: unknown[];
   };
   finalThrough?: string;
@@ -952,6 +952,7 @@ const UNPARSEABLE = { state: "unreadable", reason: "unparseable", foreign: [] };
 /** A search position as the vector file writes it, its heights and nonce decimal strings. */
 function cursorOf(c: NonNullable<NonNullable<Row["query"]>["search"]>): StacksCursor {
   return {
+    from: BigInt(c.from),
     nonce: BigInt(c.nonce),
     ...(c.low === undefined ? {} : { low: BigInt(c.low) }),
     ...(c.high === undefined ? {} : { high: BigInt(c.high) }),
@@ -1031,7 +1032,7 @@ describe("usdc/stacks status and recover (M4b, a constructed API ledger)", () =>
     const row = (V.M4b.rows as Row[]).find((r) => r.case.startsWith("one read searches at most 32"))!;
     const first = await stacksStatus(ref, rowReader(row), Q);
     expect(withBigints(first)).toEqual(row.expect);
-    const second = await stacksStatus(ref, rowReader(row), { ...Q, search: { nonce: 33n } });
+    const second = await stacksStatus(ref, rowReader(row), { ...Q, search: { from: 0n, nonce: 33n } });
     expect(withBigints(second)).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: `0x${"f0".repeat(32)}` });
   });
 
@@ -1082,7 +1083,7 @@ describe("usdc/stacks status and recover (M4b, a constructed API ledger)", () =>
       return byNonce(p, n);
     };
     const a = await stacksStatus(ref, first, Q);
-    expect(withBigints(a)).toEqual({ state: "pending", reason: "search-incomplete", search: { nonce: "2" }, rangeLeft: true, foreign: [] });
+    expect(withBigints(a)).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "0", nonce: "2", end: { nonce: "3", height: "9021900" } }, rangeLeft: true, foreign: [] });
     if (a.state !== "pending" || a.search === undefined) throw new Error("no search position");
     expect(withBigints(await stacksStatus(ref, rowReader(row), { ...Q, search: a.search }))).toMatchObject({ state: "settled", transaction: act, finality: "bitcoin" });
   });

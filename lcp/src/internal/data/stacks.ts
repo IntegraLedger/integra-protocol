@@ -13,17 +13,16 @@ export const STACKS = /* @__PURE__ */ freeze({
       search:
         "Keyed by the origin and the nonce it signed: the lookup by origin and nonce, a scan for nonce 0 and a bisection " +
         "by block height as its fallback. Every answer but a settlement at the signed nonce also searches for H every " +
-        "nonce the origin executed after the position it starts from, the position at issue the challenge states where it " +
-        "states one, through the last the account took in the state " +
-        "of the tip block, as the Stacks node reads the account by that block's index block hash, at most 32 in one " +
-        "read.",
+        "nonce the origin took from the next it took in the state of the block the position at issue names, where the " +
+        "challenge states one, or from nonce 0, through the last it took in the state of the tip block, as the Stacks node " +
+        "reads the account by each block's index block hash, at most 32 in one read; once the signed nonce is read " +
+        "consumed, through the last it had taken at that read's tip, the search's fixed end.",
       history:
         "from the position at issue; a height or a block a route does not know is a history gap. A search from nonce 0, " +
-        "where the challenge states no position, proves absence, the node's nonce at the tip witnessing every nonce it " +
-        "reads; a search from the position at issue starts from " +
-        "the nonce route's indexed answer at that height, which can name a nonce past the origin's own, so it proves " +
-        "none. A position above the tip is a range the node has not reached: `pending`, `search-incomplete`, with range " +
-        "left. Each `failed` states as `through` the tip's height",
+        "where the challenge states no position, and one from the position at issue each prove absence, the node's nonces " +
+        "at the block it starts from and at the tip witnessing every nonce it reads. A node that holds no block of the " +
+        "position's hash shows it to be none of this ledger's: `unreadable`, `position-mismatch`. A position above the tip is a range the node has not reached: `pending`, `search-incomplete`, with range " +
+        "left. Each `failed` states as `through` the fixed end's height",
       contracts: [],
       lapse:
         "the origin's nonce consumed by another transaction; a Stacks transaction has no expiry, so an unused nonce " +
