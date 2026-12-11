@@ -462,17 +462,44 @@ describe("B, testnet: an id that never landed, and no act carrying H", () => {
     expect(answers.at(-1)).toEqual({ state: "failed", reason: "instrument-unused", finality: "consensus", through: HEAD, foreign: [] });
   });
 
-  it("the end, by the id met in the walk, the first call's lookup answering the mirror's 404: its newest block 43,220,800, before the lapse: failed, instrument-consumed, through the end of 43,220,799", async () => {
+  it("the end, by the id met in the walk, every call's lookup answering the mirror's 404: the first call's newest block 43,220,800, before the lapse: failed, instrument-consumed, through the end of 43,220,799", async () => {
     // The first call is served three transaction pages, the third holding the entry under the id, in block 43,220,794.
     const ref = { ...V1_REF, expectMemo: B.expectMemo };
     const answers = await calls(x402, ref, (i) => {
       let pages = 0;
-      return mirrorOf(with_(V1, { ...(i === 0 ? { byId: NO_ID } : {}), newest: block(i === 0 ? 43220800 : 43220851) }), (r) => i > 0 || (r === "transactions" ? ++pages <= 3 : pages < 3));
+      return mirrorOf(with_(V1, { byId: NO_ID, newest: block(i === 0 ? 43220800 : 43220851) }), (r) => i > 0 || (r === "transactions" ? ++pages <= 3 : pages < 3));
     }, ASKED);
     const walk = (answers[0] as { search: HederaCursor }).search.walk!;
     expect(walk).toMatchObject({ target: 43220800, fixed: true, id: ACT.consensus_timestamp });
     expect(walk.next).toBeLessThan(43220800);
     expect(answers.at(-1)).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: PAYMENT, through: block(43220799).timestamp.to });
+  });
+
+  // The entry that consumed the id, met in an earlier call, was read again by its id once the walk was whole, to name it: a
+  // mirror that no longer held it answered `unreadable`, `history-gap`, at every call from then on.
+  it.each([["x402/exact/hedera", x402], ["mpp/charge/lcp/hedera", mpp]] as const)("%s: the entry under the id, which the first call's lookup found, dropped by the mirror before the walk is whole: failed, instrument-consumed, naming it, the lookup not asked again", async (_, status) => {
+    const ref = { ...V1_REF, expectMemo: B.expectMemo };
+    const asked: string[] = [];
+    const answers = await calls(status, ref, (i) => {
+      const n = limited(i === 0 ? 5 : 16);
+      return mirrorOf(with_(V1, i === 0 ? {} : { byId: NO_ID }), (r) => n() && (asked.push(r), true));
+    }, ASKED);
+    expect(answers.length).toBeGreaterThan(1);
+    expect(answers.at(-1)).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: PAYMENT, position: ACT.consensus_timestamp, signer: "0.0.11505932" });
+    expect(asked.filter((r) => r === "id")).toEqual(["id"]);
+  });
+
+  it("the payment given as another act at the first call, and given no more: read again by its id, and settled as the act; where the mirror no longer holds it, history-gap, never settled from the position", async () => {
+    const others = [{ transaction: PAYMENT }];
+    const first = await x402(V1_REF, mirrorOf(V1, limited(5)), { ...ASKED, others });
+    expect(first).toMatchObject({ state: "pending", search: { walk: { id: ACT.consensus_timestamp, entry: { result: "succeeded", carries: true, party: "payer", account: "payee" } } } });
+    const { search } = first as { search: HederaCursor };
+    expect((await calls(x402, V1_REF, () => mirrorOf(V1), { ...ASKED, others, search })).at(-1)).toMatchObject({ state: "failed", reason: "instrument-consumed", carries: "given" });
+    expect((await calls(x402, V1_REF, () => mirrorOf(V1), { ...ASKED, search })).at(-1)).toMatchObject({ state: "settled", transaction: PAYMENT, presented: "yes" });
+    // The walk lists no block that holds it any more: the position it resumes from is past block 43,220,794.
+    const past = (await calls(x402, V1_REF, (i) => mirrorOf(V1, limited(i === 0 ? 4 : 5)), { ...ASKED, others })).map((a) => (a as { search?: HederaCursor }).search).find((c) => (c?.walk?.next ?? 0) > 43220794);
+    expect(past).toBeDefined();
+    expect((await calls(x402, V1_REF, () => mirrorOf(with_(V1, { byId: NO_ID })), { ...ASKED, search: past })).at(-1)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
   });
 
   it("the end, where the id's validity ended before the position: the first call's newest block 43,220,848: failed, instrument-unused, through the end of 43,220,847", async () => {

@@ -372,6 +372,21 @@ export interface HederaWalk {
   /** The consensus timestamp of the deciding entry under the presented transaction id, where a read met it. */
   readonly id?: string;
   /**
+   * What the read read of that entry, by which a later call names it without asking the mirror for it again; absent
+   * where it could not decode it.
+   */
+  readonly entry?: {
+    readonly result: "succeeded" | "failed";
+    /** Whether its memo is H's. */
+    readonly carries: boolean;
+    readonly party: "payer" | "payee" | "other";
+    readonly kind: "same" | "other";
+    readonly account: "payee" | "other" | "none";
+    readonly presented: "yes" | "no" | "unshown";
+    readonly moved?: readonly Moved[];
+    readonly signer?: string;
+  };
+  /**
    * True while the walk reads the presented id's validity window, which ends before the position at issue: once the block
    * that ends at or after the window's end is shown whole, the walk goes on after the block the position names. Absent
    * once it does, and where the window does not end before the position.
@@ -720,8 +735,25 @@ function isHederaWalk(w: unknown): w is HederaWalk {
     (w["after"] === undefined || consensusKey(w["after"]) >= 0n) &&
     (w["listed"] === undefined || isCount(w["listed"])) &&
     (w["id"] === undefined || consensusKey(w["id"]) >= 0n) &&
+    (w["entry"] === undefined || (w["id"] !== undefined && isWalkEntry(w["entry"]))) &&
     (w["window"] === undefined || w["window"] === true) &&
     (w["fixed"] === undefined || w["fixed"] === true)
+  );
+}
+
+/** Whether what a walk carries of the deciding entry under the id is in the form the walk writes it (`HederaWalk.entry`). */
+function isWalkEntry(e: unknown): e is NonNullable<HederaWalk["entry"]> {
+  if (!isObject(e)) return false;
+  const { result, carries, party, kind, account, presented, moved, signer } = e;
+  return (
+    (result === "succeeded" || result === "failed") &&
+    typeof carries === "boolean" &&
+    (party === "payer" || party === "payee" || party === "other") &&
+    (kind === "same" || kind === "other") &&
+    (account === "payee" || account === "other" || account === "none") &&
+    (presented === "yes" || presented === "no" || presented === "unshown") &&
+    (moved === undefined || (Array.isArray(moved) && moved.every(isObject))) &&
+    (signer === undefined || typeof signer === "string")
   );
 }
 
@@ -1389,7 +1421,9 @@ function classifierOf(ref: HederaRef, query: HederaQuery<HederaRef>): Classifier
  * no range left. A call makes at most 16 reader calls on the walk, and the search position, `walk`, carries it to the next
  * call, which reads on where this one stopped and reads the newest block again only once the walk reaches the block it
  * carries, holding where that newest block is an earlier one, since the head is the one the endpoint serves at the
- * read; an id's entry an earlier call met is read again by the lookup once the walk is whole, to name it.
+ * read; the deciding entry under the id an earlier call met is named by what the position carries of
+ * it (`HederaWalk.entry`), and read again by the lookup, once the walk is whole, only where it could be the act asked
+ * about, as one the caller gave as another act and gives no more.
  *
  * Where the reference states none, the read has no position at issue (read-status rule 18): it asks the mirror no
  * history and makes no walk,
@@ -1512,6 +1546,7 @@ interface WalkState {
   after: string;
   listed: number;
   id: string | undefined;
+  entry: HederaWalk["entry"];
   /** The end of the last block shown whole, or of the block the walk starts after. */
   at: string;
   /** Whether the walk reads the presented id's validity window, which ends before the position (`HederaWalk.window`). */
@@ -1531,11 +1566,18 @@ function carriedOf(s: WalkState): { at: string; walk: Omit<HederaWalk, "for" | "
     ...(consensusKey(s.after) === consensusKey(s.at) ? {} : { after: s.after }),
     ...(s.listed === 0 ? {} : { listed: s.listed }),
     ...(s.id === undefined ? {} : { id: s.id }),
+    ...(s.entry === undefined ? {} : { entry: s.entry }),
     ...(s.window ? { window: true as const } : {}),
     ...(s.fixed ? { fixed: true as const } : {}),
     issued: { ...s.issued },
   };
   return { at: s.at, walk };
+}
+
+/** What a walk carries of the deciding entry under the id, as the read classified it (`HederaWalk.entry`). */
+function entryOfSeen(s: HederaSeen): NonNullable<HederaWalk["entry"]> {
+  const { result, carries, party, kind, account, presented, moved, signer } = s;
+  return { result, carries, party, kind, account, presented, ...(moved === undefined ? {} : { moved }), ...(signer === undefined ? {} : { signer }) };
 }
 
 /** One walk's place as a comparable string: a call moves the search on where the place it answers differs from it. */
@@ -1671,6 +1713,7 @@ async function walkStatus(
       after: at,
       listed: 0,
       id: under?.consensus_timestamp,
+      entry: idSeen === undefined ? undefined : entryOfSeen(idSeen),
       at,
       window,
       fixed: ends(n, under?.consensus_timestamp),
@@ -1686,6 +1729,7 @@ async function walkStatus(
       after: w.after ?? given.at,
       listed: w.listed ?? 0,
       id: w.id,
+      entry: w.entry,
       at: given.at,
       window: w.window === true,
       fixed: w.fixed === true,
@@ -1693,6 +1737,18 @@ async function walkStatus(
     };
   }
   const began = given?.walk === undefined ? undefined : placeOf(state);
+  // The deciding entry under the id an earlier call read, named without asking the mirror for it again, so that one the
+  // mirror no longer holds changes no answer. A crypto transfer that carries H and succeeded, which the caller does not
+  // give, is read again instead, once the walk is whole: it could be the act asked about, or one whose rows hide that
+  // it is, as the caller gave it in an earlier call, and no act is settled on from a search position.
+  const carried = given?.walk?.entry;
+  if (carried !== undefined) {
+    const isGiven = givenIds(query.others).has(ref.transactionId);
+    if (isGiven || !(carried.result === "succeeded" && carried.carries && carried.kind === "same")) {
+      idSeen = { transaction: ref.transactionId, position: state.id!, mark: "consensus", consumed: true, ...carried, ...(isGiven ? { given: true } : {}) };
+      seen.push(idSeen);
+    }
+  }
 
   /** Block `next` shown whole: its listing equals its count, a listing short of it `history-gap`, one past it `unparseable`. */
   const close = (): UnreadableReason | undefined => {
@@ -1734,6 +1790,7 @@ async function walkStatus(
       else {
         seen.push(s);
         idSeen = s;
+        state.entry = entryOfSeen(s);
       }
       return;
     }
@@ -1905,8 +1962,8 @@ async function walkStatus(
     whole = true;
     break;
   }
-  // The entry under the id an earlier call met, which the walk no longer lists: read again by its id once the walk is
-  // whole, so that the answer names it. A read of it that fails, or a mirror that no longer holds it, ends the search.
+  // The entry under the id an earlier call met that could be the act asked about, which the walk no longer lists: read
+  // again by its id once the walk is whole. A read of it that fails, or a mirror that no longer holds it, ends the search.
   // One the walk could not decode is named by the search position, and holds every answer of absence already.
   const heldId = [...(given?.undecoded ?? []), ...undecoded.map((u) => u.transaction)].includes(ref.transactionId);
   if (whole && state.id !== undefined && idSeen === undefined && !heldId && !decided()) {
