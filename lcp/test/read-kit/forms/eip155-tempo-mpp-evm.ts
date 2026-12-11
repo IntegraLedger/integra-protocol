@@ -170,6 +170,9 @@ function planOf(c: ReadCase): Plan {
     return a.state === "failed" && "through" in a ? [BigInt(a.through)] : [];
   })[0];
   const latest = stated ?? (c.facts.search.whole ? max(all) + 10n : start + PAGE_END + 10n);
+  // A `failed` answer states as `through` a final block, the lower of the walk's end and the final head: the final head
+  // is there too, but where the case places an act above the final mark.
+  if (stated !== undefined && above.length === 0) finalized = stated;
   if (finalized > latest) finalized = latest;
   if (safe > latest) safe = latest;
   const v = c.facts.value;
@@ -235,7 +238,11 @@ function caseAnswer(a: StatusAnswer<bigint, "latest" | "safe" | "finalized", Evm
   if ("finality" in a && a.finality !== undefined) out["finality"] = CASE_MARK_OF[a.finality];
   if ("moved" in a && a.moved !== undefined) out["moved"] = moved(a.moved);
   if ("search" in a && a.search !== undefined) {
-    out["search"] = a.search.block === plan.start + PAGE_END ? c.facts.search.at : Number(a.search.block);
+    // The position the search reached, its pages stopped at `start + PAGE_END`, or, where that is above the block after
+    // the final head, that block, from which the next call reads again whatever lies above the final mark.
+    const resume = plan.heads.finalized + 1n > plan.start ? plan.heads.finalized + 1n : plan.start;
+    const reached = plan.start + PAGE_END > resume ? resume : plan.start + PAGE_END;
+    out["search"] = a.search.block === reached ? c.facts.search.at : Number(a.search.block);
   }
   if ("undecoded" in a && a.undecoded !== undefined) out["undecoded"] = a.undecoded.map(nameOf);
   out["foreign"] = a.foreign.map((f) => ({

@@ -29,11 +29,13 @@ import { EIP155_X402 } from "./data/eip155-x402.js";
 import {
   decide,
   fromReference,
+  type Act,
   type CarriesUndecoded,
   type DecideQuery,
   type Facts,
   type Ledger,
   type RecoverInput,
+  type Seen,
   type StatusAnswer,
   type StatusQuery,
   type UnreadableReason,
@@ -314,12 +316,16 @@ const EVM_MARKS: readonly EvmMark[] = ["latest", "safe", "finalized"];
  * a Tempo read whose value reads consumed and whose search met no transaction that consumed it, how far the walk down
  * from the head to the block that consumed it, and through that block's transactions, has read (`EvmWalk`), so that the
  * next call resumes it there; and `proof`, where the read has begun the block walk of the profile `eip155-block-walk`,
- * which then is the search for H from the block after the position at issue to the head it is fixed to read to
- * (`EvmProof.end`), the log listing no longer read, how far it has read and the search it walks (`EvmProof`), the
- * transaction `found` carries then lying below its `next`. `found` is absent where no call met such a transaction, and on a read that carries none; `span`
- * where the endpoint answered every page at `SEARCH_PAGE_BLOCKS`; `below` where the read has not begun to read below
- * the position at issue; `undecoded` where the search met no transaction it could not decode; `walk` where no walk has
- * begun, or where one found the transaction that consumed the value and read it; `proof` where no block walk has begun.
+ * which then is the search a `failed` answer rests on, from the block after the position at issue to the head it is
+ * fixed to read to (`EvmProof.end`), how far it has read and the search it walks (`EvmProof`), the pages from `block`
+ * to the latest head read beside it; and `acts`, on a read whose search can prove absence, each act the search found
+ * above the final head, by its transaction and the block it was seen in, which the next call reads by its hash before
+ * anything else (`carriedActs`). `found`
+ * is absent where no call met such a transaction, and on a read that carries none; `span` where the endpoint answered
+ * every page at `SEARCH_PAGE_BLOCKS`; `below` where the read has not begun to read below the position at issue;
+ * `undecoded` where the search met no transaction it could not decode; `walk` where no walk has begun, or where one
+ * found the transaction that consumed the value and read it; `proof` where no block walk has begun; `acts` where no
+ * act the search found lies above the final head.
  * Only `block`, `below`, `walk` and `proof` move the search: a position is past another where its `block` is later, or,
  * at the same block, its `below` lower, or, at the same block and `below`, its `walk` further on, or, at the same
  * block, `below` and `walk`, its `proof` further on (`movedOn`).
@@ -331,6 +337,45 @@ export interface EvmCursor extends CarriesUndecoded {
   readonly below?: bigint;
   readonly walk?: EvmWalk;
   readonly proof?: EvmProof;
+  readonly acts?: readonly { readonly transaction: Hex; readonly block: bigint }[];
+}
+
+/**
+ * The acts a search position carries on (`EvmCursor.acts`), from what the call read, and whether one the position
+ * given carries is lost: an act once named is never forgotten. Each act asked about (`act`) among `seen` above the
+ * final head `final` is carried, at its block. Each act carried into the call (`carried`) that is not among `seen`,
+ * its lookup by hash having found nothing or what it found having been set aside, is lost, and is carried on until the
+ * final head has passed the block it was seen in, and the block its lookup placed it in (`placed`, by its hash in
+ * lowercase), which alone shows that another block replaced that one; so is one whose lookup did not complete
+ * (`unread`). While one is lost the read proves no absence.
+ */
+export function carriedActs(
+  seen: readonly Seen<bigint, EvmMark>[],
+  act: Act,
+  final: bigint,
+  carried: NonNullable<EvmCursor["acts"]> = [],
+  placed: ReadonlyMap<string, EvmReceipt> = new Map(),
+  unread: (key: string) => boolean = () => false,
+): { readonly acts: NonNullable<EvmCursor["acts"]>; readonly lost: boolean } {
+  const acts = new Map<string, NonNullable<EvmCursor["acts"]>[number]>();
+  const shown = new Set<string>();
+  for (const s of seen) {
+    const key = s.transaction.toLowerCase();
+    shown.add(key);
+    const asked = s.result === "succeeded" && s.carries && s.party === "payer" && s.kind === "same" && s.given !== true && (act === "agreement" || s.account === "payee");
+    if (asked && s.position! > final) acts.set(key, { transaction: s.transaction as Hex, block: s.position! });
+  }
+  let lost = false;
+  for (const a of carried) {
+    const key = a.transaction.toLowerCase();
+    if (shown.has(key)) continue;
+    const at = placed.get(key)?.blockNumber ?? a.block;
+    const block = at > a.block ? at : a.block;
+    if (block <= final && !unread(key)) continue;
+    lost = true;
+    acts.set(key, { transaction: a.transaction, block });
+  }
+  return { acts: [...acts.values()], lost };
 }
 
 /**
@@ -396,13 +441,12 @@ export function proofMovedOn(answered: EvmProof | undefined, began: EvmProof | u
 
 /**
  * A walk position of the form `EvmProof` states: its `from` a block at or below `next`, its `end` at or above the block
- * before `next`, its `unconsumed` true where present, its `filters` 32 bytes, a `parent` where it has read a block (`next` past `from`) and only there, and
+ * before `next`, its `filters` 32 bytes, a `parent` where it has read a block (`next` past `from`) and only there, and
  * its `settled` block one it read, from `from` to `next − 1`.
  */
 export function isEvmProof(p: unknown): p is EvmProof {
   if (!isObject(p) || typeof p["next"] !== "bigint" || typeof p["from"] !== "bigint" || p["from"] < 0n || p["next"] < p["from"]) return false;
   if (typeof p["end"] !== "bigint" || p["end"] < p["next"] - 1n) return false;
-  if (p["unconsumed"] !== undefined && p["unconsumed"] !== true) return false;
   if (!isTxHash(p["filters"])) return false;
   if (p["next"] === p["from"] ? p["parent"] !== undefined : !isTxHash(p["parent"])) return false;
   const s = p["settled"];
@@ -427,7 +471,8 @@ export type EvmDecideQuery = DecideQuery<unknown, bigint, EvmMark, EvmCursor>;
 /**
  * A search position of the form `EvmCursor` states: a block; where it names one, a transaction's hash; where it gives
  * them, a span of at least one block, a block below the position at issue, a list of transactions' hashes the search
- * could not decode, a Tempo walk of the form `EvmWalk` states, and a block walk of the form `EvmProof` states.
+ * could not decode, a Tempo walk of the form `EvmWalk` states, a block walk of the form `EvmProof` states, and a list
+ * of acts, each a transaction's hash and a block.
  */
 export function isEvmCursor(c: unknown): c is EvmCursor {
   if (!isObject(c) || typeof c["block"] !== "bigint" || c["block"] < 0n) return false;
@@ -437,6 +482,8 @@ export function isEvmCursor(c: unknown): c is EvmCursor {
   if (u !== undefined && !(Array.isArray(u) && u.every(isTxHash))) return false;
   if (c["walk"] !== undefined && !isEvmWalk(c["walk"])) return false;
   if (c["proof"] !== undefined && !isEvmProof(c["proof"])) return false;
+  const acts = c["acts"];
+  if (acts !== undefined && !(Array.isArray(acts) && acts.every((a) => isObject(a) && isTxHash(a["transaction"]) && typeof a["block"] === "bigint"))) return false;
   return c["found"] === undefined || isTxHash(c["found"]);
 }
 
@@ -446,8 +493,8 @@ export function isEvmCursor(c: unknown): c is EvmCursor {
  * read nothing below the position at issue (`began.below` absent), or, at the same block and `below`, its `walk`
  * further on (`walkMovedOn`), or, at the same block, `below` and `walk`, its `proof` further on (`proofMovedOn`). A
  * position that answers no `below` read nothing below the position at issue, and its `below` is the one it began from:
- * a read gives `began.below` the block after the position at issue where it gives no `below`. `span`, `found` and
- * `undecoded` move the search nowhere. No position answered is past none.
+ * a read gives `began.below` the block after the position at issue where it gives no `below`. `span`, `found`,
+ * `undecoded` and `acts` move the search nowhere. No position answered is past none.
  */
 export function movedOn(
   answered: EvmCursor | undefined,

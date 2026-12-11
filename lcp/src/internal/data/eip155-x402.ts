@@ -19,8 +19,9 @@ const POSITION =
   "the search reads from block 0 to " +
   "the latest head, makes no walk, and proves absence only by reads of the value's own state where the value is H's own " +
   "carrier; otherwise, read whole, it answers `pending`, `absence-unproven`, where it would state an absence. A " +
-  "`failed` answer states as `through` the head its absence is proven to: the walk's end where the read walks, and " +
-  "the latest head the read reached otherwise.";
+  "`failed` answer states as `through` the head its absence is proven to, a final block: the lower of the walk's end " +
+  "and the final head where the read walks, and the final head otherwise. A search position never resumes above the " +
+  "block after the final head, and carries each act found above the final head, read first by the next call.";
 
 /**
  * How a read that holds its single-use value finds, below the position the option states, the transaction that consumed
@@ -36,18 +37,19 @@ const belowPosition = (logs: string): string =>
   POSITION;
 
 /**
- * The block walk of the profile `eip155-block-walk`, which the searches that reach every act carrying H make where their
- * listing, read whole, would answer `absence-unproven`.
+ * The block walk of the profile `eip155-block-walk`, which the searches that reach every act carrying H make from the
+ * first call that reads, at the final mark, that the instrument presented can land no more.
  */
 const BLOCK_WALK =
-  " On a network the profile `eip155-block-walk` lists, through a reader with `headers`, `blockReceipts` and `raw`, where the " +
-  "search read whole from the position the option states, as issued, would answer `absence-unproven`, the read walks " +
-  "the blocks from the block after the position to the latest head of the call that begins the walk, its end: every " +
-  "header, linked, the first to the position's block, whose hash is held to the one the position states, and the " +
-  "receipts of each block whose bloom may hold a log of the search, held whole to its receipts root; read whole, the " +
-  "walk proves absence as of its end, which a `failed` answer states as `through`. A position whose block the chain " +
-  "holds under another hash proves nothing: where no act is found, `unreadable`, `position-mismatch`. Where the option " +
-  "states no position, no walk.";
+  " On a network the profile `eip155-block-walk` lists, through a reader with `headers`, `blockReceipts` and `raw`, from " +
+  "the first call that reads, at the final mark, that the instrument presented can land no more, whatever its listing " +
+  "did, the read walks the blocks from the block after the position the option states, as issued, to the latest head of " +
+  "that call, its end: every header, linked, the first to the position's block, whose hash is held to the one the " +
+  "position states, and the receipts of each block whose bloom may hold a log of the search, held whole to its receipts " +
+  "root; read whole, the walk proves absence as of its end, and a `failed` answer states as `through` the lower of the " +
+  "end and the final head. Beside the walk each call reads the listing to the latest head, which finds an act above the " +
+  "end and is no condition of `failed`. A position whose block the chain holds under another hash proves nothing: where " +
+  "no act is found, `unreadable`, `position-mismatch`. Where the option states no position, no walk.";
 
 const ESCROW_LAPSE =
   "`preApprovalExpiry`: the value unconsumed at a final block past it; answered `pending`, `absence-unproven`, never `failed`, " +
@@ -182,9 +184,7 @@ export const EIP155_X402 = /* @__PURE__ */ freeze({
         "hit counted " +
         "only where its transaction's input carries H in the proxy call whose owner is the payer, the bit set at the hit's " +
         "block and unset at the block before; read to a `finalized` block past `deadline`, and whole to the latest head " +
-        "before any `failed`. A cancellation is Permit2's `UnorderedNonceInvalidation` with the payer as owner. Before " +
-        "any `failed`, the block at the position is held to the hash the position states: under another, where no act is " +
-        "found, `unreadable`, `position-mismatch`." +
+        "before any `failed`. A cancellation is Permit2's `UnorderedNonceInvalidation` with the payer as owner." +
         belowPosition("every contract's `Transfer` from the payer, counted so, and Permit2's `UnorderedNonceInvalidation` of the payer"),
       history:
         "an archive JSON-RPC endpoint where the node no longer holds the Permit2 bitmap state the read needs at a hit's " +

@@ -1010,21 +1010,24 @@ describe.each(TEMPO_READS.map((r) => [r.id, r] as const))("%s: the position at i
   });
 });
 
-describe("a position at issue past the instrument's lapse, its block answered under another hash by the read of its time", () => {
-  it("split-memo pull: position-mismatch, never failed, before-position", async () => {
-    const pay = await pulled();
+// The lapse reading takes the position's block as the read's first read of the chain showed it in the call, held to the
+// position by its hash, and reads it nowhere again. Before lcp 0.9.0's fix round it read the block again once the answer
+// was failed: a load-balanced endpoint could answer that read under another hash, and a node that no longer held the
+// block answered unreadable, history-gap, a read that rested nothing on it.
+describe("a position at issue past the instrument's lapse, its block read once", () => {
+  it("subscription: failed, before-position, the position's block read once", async () => {
+    const a = await authorization(ACCESS_KEY, T0 + 30n);
     const { walking } = readers(ledger([]));
-    // A load-balanced endpoint: the history read of block 60 reaches a backend of the chain, and the read of its time,
-    // made once the answer is failed, one of another.
     let reads = 0;
-    const balanced = {
-      ...walking,
-      block: async (at: Parameters<typeof walking.block>[0]) => {
-        const b = await walking.block(at);
-        return at === 60n && reads++ > 0 ? { ...b, hash: atIssueElsewhere(60n).hash } : b;
-      },
-    };
-    expect(await tempoSplitMemo.status(issuedAt(pay.ref, 60n), balanced, split())).toEqual({ state: "unreadable", reason: "position-mismatch", foreign: [] });
+    const counted = { ...walking, block: async (at: Parameters<typeof walking.block>[0]) => (at === 60n && reads++, walking.block(at)) };
+    expect(await subscriptionTempo.status(issuedAt(a.ref as never, 60n), counted as never, session())).toEqual({ state: "failed", reason: "before-position", through: 100n, finality: "finalized", foreign: [] });
+    expect(reads).toBe(1);
+  });
+  it("subscription, through a node that no longer serves the position's block by its number: failed, instrument-unused, never unreadable", async () => {
+    const a = await authorization(ACCESS_KEY, T0 + 30n);
+    const { walking } = readers(ledger([]));
+    const pruned = { ...walking, block: async (at: Parameters<typeof walking.block>[0]) => (at === 60n ? Promise.reject(new ReaderError("history")) : walking.block(at)) };
+    expect(await subscriptionTempo.status(issuedAt(a.ref as never, 60n), pruned as never, session())).toEqual({ state: "failed", reason: "instrument-unused", through: 100n, finality: "finalized", foreign: [] });
   });
 });
 
@@ -1035,5 +1038,89 @@ describe("mpp/subscription/tempo, through an endpoint that does not serve the po
     const unserved = { ...walking, block: async (at: Parameters<typeof walking.block>[0]) => (at === 10n ? Promise.reject(new ReaderError("history")) : walking.block(at)) };
     expect(await subscriptionTempo.status(ref as never, unserved as never, session())).toEqual({ state: "unreadable", reason: "position-mismatch", foreign: [] });
     expect(walking.members.asked.filter((a) => a.startsWith("headers"))).toEqual(["headers 10-100"]);
+  });
+});
+
+// ── lcp 0.9.0's fix round on the Tempo reads: the search's end (rule 13), the acts a position carries, the pages beside
+// the walk, and the walk to the consumer.
+
+describe.each(TEMPO_READS.map((r) => [r.id, r] as const))("%s: the walk's position and the position at issue", (_, r) => {
+  it("the walk's position is bound to the hash: carried to a reference stating the same block under another, unparseable", async () => {
+    const { walking } = readers(ledger([], heads(200n)), [], 1);
+    const first = await r.status(issuedAt(await r.ref(), 10n), walking);
+    expect(first).toMatchObject({ state: "pending", search: { proof: { next: 74n } } });
+    expect(await r.status({ ...(await r.ref()), position: atIssueElsewhere(10n) }, walking, searchOf(first))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+  });
+
+  it("through an endpoint whose first read of the position's block by its number fails, under another hash: the walk holds it, position-mismatch, never failed", async () => {
+    const { walking } = readers(ledger([]));
+    let first = true;
+    const unserved = {
+      ...walking,
+      block: async (at: Parameters<typeof walking.block>[0]) => (at === 10n && first ? ((first = false), Promise.reject(new ReaderError("history"))) : walking.block(at)),
+    };
+    expect(await r.status({ ...(await r.ref()), position: atIssueElsewhere(10n) }, unserved)).toEqual({ state: "unreadable", reason: "position-mismatch", foreign: [] });
+  });
+
+  // Before lcp 0.9.0's fix round a refused first page ended the read, and the walk, which needs no logs, never began.
+  it("an endpoint that refuses every page of logs: the walk begins all the same, failed, through the final head", async () => {
+    const { walking } = readers(ledger([], heads(90n, 100n)));
+    const refused = { ...walking, logs: () => Promise.reject(new ReaderError("transport", "an address is required")) };
+    expect(await r.status(issuedAt(await r.ref(), 10n), refused)).toMatchObject({ state: "failed", reason: "instrument-unused", through: 90n });
+  });
+});
+
+// An act named above the final head is carried by the position and read first by the next call (rule 4). Before lcp
+// 0.9.0's fix round the next call, its backend one block behind the act, answered failed, instrument-unused, through 99.
+describe("mpp/charge/tempo/split-memo: an act named above the final head, the next call's backend behind it", () => {
+  it("never failed, and a later call settles on it", async () => {
+    const pay = await pulled();
+    const retry = await pulled(NOW + 60);
+    const t = landed("retry", 100n, retry.raw, paidLogs(retry.raw));
+    const at = (final: bigint, latest: bigint) => readers(ledger([t], heads(final, latest))).walking;
+    const ref = issuedAt(pay.ref, 10n);
+    const one = await tempoSplitMemo.status(ref, at(99n, 100n), split());
+    expect(one).toMatchObject({ state: "pending", reason: "below-mark", transaction: t.hash, search: { acts: [{ transaction: t.hash, block: 100n }] } });
+    const two = await tempoSplitMemo.status(ref, at(99n, 99n), split({ search: searchOf(one) }));
+    expect(two).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(await tempoSplitMemo.status(ref, at(200n, 200n), split({ search: searchOf(two) }))).toMatchObject({ state: "settled", transaction: t.hash });
+  });
+});
+
+// A walk read whole to its end that cannot answer failed keeps looking above it by the pages beside it (rule 3). Before
+// lcp 0.9.0's fix round the walk replaced the pages and stopped at its end: the payer's new activation was never found.
+describe("mpp/subscription/tempo: a reverted activation that proves no absence, then the payer's activation of another key above the walk's end", () => {
+  it("the pages beside the walk find it: settled", async () => {
+    const a = await authorization(ACCESS_KEY, T0 + 500n);
+    const raw = await activationTx(DEV_KEY, a.ka.item, 300_000n);
+    const t: LedgerTx = { hash: keccak256(raw) as Hex, block: 20n, status: 0, from: PAYER, to: null, input: "0x", logs: revertedActivationLogs(PAYER, ACCESS_KEY, T0 + 500n), raw };
+    const other = await signedKeyAuthorization(DEV_KEY, keyAuthorizationItems(CURRENCY, OTHER_KEY, [PAYEE], T0 + 900n, H));
+    const raw2 = await activationTx(DEV_KEY, other.item, 300_000n);
+    const t2: LedgerTx = { hash: keccak256(raw2) as Hex, block: 150n, status: 1, from: PAYER, to: null, input: "0x", logs: [witnessLog(PAYER)], raw: raw2 };
+    const keys = [{ account: PAYER, keyId: ACCESS_KEY, from: 20n, revoked: 20n }];
+    const at = (n: bigint) => tempoWalking(ledger([t, t2], heads(n), { keys } as never));
+    const one = await subscriptionTempo.status(issuedAt(a.ref as never, 10n), at(100n) as never, session());
+    expect(one).toMatchObject({ state: "pending", search: { proof: { next: 101n, end: 100n } } });
+    expect(await subscriptionTempo.status(issuedAt(a.ref as never, 10n), at(200n) as never, session({ search: searchOf(one) }))).toMatchObject({ state: "settled", transaction: t2.hash });
+  });
+});
+
+// The walk to the consumer begins only from a block at or below the final head (rule 6). Before lcp 0.9.0's fix round it
+// closed on block 20, above the final head 15, and was answered as given after a reorganisation moved the payment to 21:
+// pending, search-incomplete, at every later call.
+describe("mpp/charge/tempo/split-memo: the value read consumed above the final head alone, its transaction left out of the listing", () => {
+  it("no walk to the consumer from there; once final, the block walk finds the payment where a reorganisation moved it: settled", async () => {
+    const pay = await pulled();
+    const ref = issuedAt(pay.ref, 10n);
+    const at = (block: bigint, final: bigint, latest: bigint) => {
+      const t = landed("paid", block, pay.raw, paidLogs(pay.raw));
+      return readers(ledger([t], heads(final, latest)), [t.hash]).walking;
+    };
+    const one = await tempoSplitMemo.status(ref, { ...at(20n, 15n, 20n), blockTransactions: async () => [] }, split());
+    expect(one).toMatchObject({ state: "pending", reason: "search-incomplete" });
+    expect(searchOf(one).walk).toBeUndefined();
+    let a = one;
+    for (let call = 0; call < 3 && a.state === "pending"; call++) a = await tempoSplitMemo.status(ref, at(21n, 50n, 50n), split({ search: searchOf(a) }));
+    expect(a).toMatchObject({ state: "settled", position: 21n });
   });
 });

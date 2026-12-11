@@ -141,8 +141,10 @@ class Mapping {
     const named = "transaction" in a && a.transaction !== undefined ? a.transaction : undefined;
     if (named !== undefined) out["transaction"] = this.name(named);
     if ("position" in a && a.position !== undefined) out["position"] = this.blocks.get(a.position as unknown as bigint) ?? a.position;
-    // The head a `failed` answer's absence is proven to: the ledger's latest head is the case's `through`.
-    if ("through" in a && a.through !== undefined && this.c.facts.through !== undefined && (a.through as unknown as bigint) === this.latest) {
+    // The head a `failed` answer's absence is proven to, a final block: the lower of the walk's end, the ledger's latest
+    // head, and its final head, is the case's `through`.
+    const through = this.latest !== undefined && this.latest < FINAL ? this.latest : FINAL;
+    if ("through" in a && a.through !== undefined && this.c.facts.through !== undefined && (a.through as unknown as bigint) === through) {
       out["through"] = this.c.facts.through;
     }
     if ("finality" in a && a.finality !== undefined) {
@@ -313,10 +315,12 @@ async function splitLedger(c: ReadCase, act: Act, push: boolean) {
   const listing = {
     ...base,
     async logs(filter: Parameters<typeof base.logs>[0]) {
-      if (f.unreadable === "transport") throw new ReaderError("transport");
       return base.logs(filter);
     },
     async block(at: "latest" | "safe" | "finalized" | bigint) {
+      // A call the endpoint fails, made at the read of the final head, which every read makes first: through the block
+      // walk's members a failed page of logs alone establishes nothing that stops the walk (eip155-block-walk rule 14).
+      if (f.unreadable === "transport" && at === "finalized") throw new ReaderError("transport");
       if (f.unreadable === "too-large" && at === "finalized") throw new ReaderError("too-large", "answer past the reader's bound");
       if (f.unreadable === "unparseable" && at === "finalized") return { number: "x" } as never;
       if (typeof at === "bigint" && !f.history && at < latest) throw new ReaderError("transport", "no such block on this node");
@@ -556,12 +560,14 @@ async function sessionTempoLedger(c: ReadCase, act: Act) {
   const listing = {
     ...base,
     async logs(filter: Parameters<typeof base.logs>[0]) {
-      if (f.unreadable === "transport") throw new ReaderError("transport");
       return base.logs(filter);
     },
     // A read that established nothing fails before the search reads anything: the final head, read first, is refused
     // as past the reader's bound or answered out of its form (read-status rule 19).
     async block(at: "latest" | "safe" | "finalized" | bigint) {
+      // A call the endpoint fails, made at the read of the final head, which every read makes first: through the block
+      // walk's members a failed page of logs alone establishes nothing that stops the walk (eip155-block-walk rule 14).
+      if (f.unreadable === "transport" && at === "finalized") throw new ReaderError("transport");
       if (f.unreadable === "too-large" && at === "finalized") throw new ReaderError("too-large", "answer past the reader's bound");
       if (f.unreadable === "unparseable" && at === "finalized") return { number: "x" } as never;
       if (typeof at === "bigint") old(at);
@@ -782,12 +788,14 @@ async function activationLedger(c: ReadCase, act: Act) {
   const listing = {
     ...base,
     async logs(filter: Parameters<typeof base.logs>[0]) {
-      if (f.unreadable === "transport") throw new ReaderError("transport");
       return base.logs(filter);
     },
     // A read that established nothing fails before the search reads anything: the final head, read first, is refused
     // as past the reader's bound or answered out of its form (read-status rule 19).
     async block(at: "latest" | "safe" | "finalized" | bigint) {
+      // A call the endpoint fails, made at the read of the final head, which every read makes first: through the block
+      // walk's members a failed page of logs alone establishes nothing that stops the walk (eip155-block-walk rule 14).
+      if (f.unreadable === "transport" && at === "finalized") throw new ReaderError("transport");
       if (f.unreadable === "too-large" && at === "finalized") throw new ReaderError("too-large", "answer past the reader's bound");
       if (f.unreadable === "unparseable" && at === "finalized") return { number: "x" } as never;
       if (typeof at === "bigint") old(at);
