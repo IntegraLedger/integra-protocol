@@ -91,6 +91,20 @@ describe("the settler's Solana reader of a block", () => {
     expect(getBase58Decoder().decode(b.transactions[13]!.wire.subarray(1, 65)).startsWith(PAYMENT)).toBe(true);
   });
 
+  // Solana's `getBlock` with `transactionDetails` `none` answers the block's hashes and slots and no `transactions`
+  // member (agave `rpc/src/rpc.rs`, `get_block`; `UiConfirmedBlock`, whose `transactions` is skipped when none): lcp asks
+  // so for a block whose hash alone it reads, as the agreement's slot.
+  it("asks a block with no transactions where lcp asks for details none, and reads the node's answer, which has no transactions member, as the block with none", async () => {
+    const { transactions: _none, ...bare } = BLOCK;
+    const url = await answering((id) => ({ jsonrpc: "2.0", id, result: bare }));
+    const b = await svmReader(DEVNET, url, performance.now() + 10_000).block(BigInt(SLOT), "none");
+    expect(b).toEqual({ slot: BigInt(SLOT), parent: BigInt(BLOCK.parentSlot), previousBlockhash: BLOCK.previousBlockhash, blockhash: BLOCK.blockhash, transactions: [] });
+    expect(node!.calls[0]!.body).toMatchObject({
+      method: "getBlock",
+      params: [SLOT, { commitment: "finalized", transactionDetails: "none", encoding: "base64", rewards: false, maxSupportedTransactionVersion: 255 }],
+    });
+  });
+
   it("reads a transaction the node answers with no meta with its result undefined, and a null result as no block", async () => {
     const noMeta = { ...BLOCK, transactions: BLOCK.transactions.map((t, i) => (i === 0 ? { ...t, meta: null } : t)) };
     const url = await answering((id) => ({ jsonrpc: "2.0", id, result: noMeta }));
