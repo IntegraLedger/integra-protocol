@@ -283,6 +283,15 @@ read it, with the same bound and code, except the Stripe subscription's, which r
 
 ## The server's order
 
+**Check a challenge lcp places with these steps, never with a stock MPP server's handler.** The challenge's id is made
+from H, and a stock server refuses every id it did not compute itself, an HMAC under its own secret: `mppx`'s `Mppx`
+handler (0.22.10, `dist/server/Mppx.js:865`) and the servers of the Python, Rust, Go and Ruby SDKs (`pympp` 0.31.0,
+`mpp` 0.24.2, `mpp-go` 0.13.0 and `mpp-rb` 0.1.12) answer that they did not issue it. The steps below take the place
+of that check. A seller on `mppx` calls its method's own `validate` and `verify` after them, which hold the id to no
+secret: `Method.validateCredential` calls `validate`, the validation below that moves nothing, and
+`Method.broadcastCredential` settles the payment, by `verify` where the method has no `broadcast`
+(`dist/Method.js:42-71`).
+
 A resource server makes two checks a stock MPP server does not make, and makes them before anything can move money
 ([`mpp/charge`](../../lcp/profiles/mpp-charge.md), rule 10):
 
