@@ -3,7 +3,7 @@
  * (`mpp/charge/tempo/split-memo`, `mpp/session/tempo`, `mpp/subscription/tempo`): whether a read walks, through what,
  * from where, and the walk position it takes. Tempo and Moderato are networks that profile lists from their first block
  * (`BLOCK_WALK_NETWORKS`). A read walks only from the position at issue its reference states, which the pairing's
- * `reference` takes from the challenge the payment answers, through a reader with `headers`, `blockReceipts` and `raw`,
+ * `reference` takes from the challenge the payment answers, through the reader's `headers`, `blockReceipts` and `raw`,
  * which `TempoSearchReader` takes from `EvmReader`, from the block after that position, whose hash the walk holds to the
  * one the position states; a walk position given is this search's only where it began there and carries the digest of
  * the network, of the search's filters, of H, of the instrument presented with its signed bound and of that hash
@@ -64,14 +64,11 @@ export function tempoWalk(
     issued !== undefined &&
     floor !== undefined &&
     start >= floor &&
-    filters.length > 0 &&
-    typeof reader.headers === "function" &&
-    typeof reader.blockReceipts === "function" &&
-    typeof reader.raw === "function";
+    filters.length > 0;
   if (!walks) return { start };
   const members: EvmBlockReader = {
-    headers: (a, b) => reader.headers!(a, b),
-    blockReceipts: (h) => reader.blockReceipts!(h),
+    headers: (a, b) => reader.headers(a, b),
+    blockReceipts: (h) => reader.blockReceipts(h),
     receipt: (t) => reader.receipt(t),
     raw: (t) => reader.raw(t),
   };

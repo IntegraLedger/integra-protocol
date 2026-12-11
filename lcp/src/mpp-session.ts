@@ -79,6 +79,7 @@ import {
   isReceipt,
   carriedActs,
   movedOn,
+  pagesMovedOn,
   proofMovedOn,
   namesAsked,
   ReaderError,
@@ -748,6 +749,11 @@ async function readSession(ref: SessionRef & { transaction: Hex }, reader: EvmRe
     blockNumber: (tag) => reader.blockNumber(tag),
     transaction: (tx) => reader.transaction(tx),
     call: (to, data, block) => reader.call(to, data, block),
+    logs: (filter) => reader.logs(filter),
+    block: (at) => reader.block(at),
+    headers: (from, to) => reader.headers(from, to),
+    blockReceipts: (header) => reader.blockReceipts(header),
+    raw: (tx) => reader.raw(tx),
   };
   const s = await readEvm(ref, watching);
   if (s.state === "settled" && ref.closes !== undefined) return closeRead(s, ref.transaction, ref.closes, reader);
@@ -953,8 +959,9 @@ async function tempoTxOf(
  * (read-status rule 25): from the first call that reads, at the final mark, that the opening can land no more, where the
  * reference states a position at issue, it walks the blocks from the block after it to the latest head of that call,
  * its end, the pages read beside it, as the split-memo charge's read does (`tempoWalk`), and the walk, read whole, proves
- * absence (`proven`); through a reader without `headers`, `blockReceipts` and `raw`, no walk, and where the read would
- * answer `failed`, `before-position` among them, it answers `pending`, `absence-unproven`. Where the reference states
+ * absence (`proven`). A node that refuses the walk's reads cannot finish it: a call whose walk moves nowhere answers
+ * `unreadable` by the refused read's reason where the pages beside it moved nowhere either, and otherwise `pending`,
+ * `search-incomplete`, with range left only while the pages have it. Where the reference states
  * no position the read has none (`start` `none`, read-status rule 18): it makes no walk, its pages reading from block 0
  * to the latest head, every block of the chain in pages of at most 10,000 blocks, at most 8 a call, read across calls,
  * and where it would answer `failed`, `not-found` or `history-gap` it answers `pending`, `absence-unproven`. Every
@@ -1041,7 +1048,6 @@ async function tempoOpeningFacts(
   if (ref.validBefore !== undefined && !decimal(ref.validBefore, 20)) return { unreadable: "unparseable" };
   // An expiring nonce is bounded by its `validBefore`, which `bound` requires (`tempoOpened`).
   if (nonce !== undefined && ref.validBefore === undefined && BigInt(ref.nonce!.key) === EXPIRING_NONCE_KEY) return { unreadable: "unparseable" };
-  if (typeof reader.logs !== "function" || typeof reader.block !== "function" || typeof reader.raw !== "function") return { unreadable: "transport" };
   const o = ref.opened!;
   const v2 = o.version === "v2";
   const topic0 = v2 ? CHANNEL_OPENED_V2_TOPIC : CHANNEL_OPENED_V1_TOPIC;
@@ -1464,14 +1470,18 @@ async function tempoOpeningFacts(
     // `failed`, which rests on the walk and not on them.
     const began = { block: start, ...(beganWalk === undefined ? {} : { walk: beganWalk }), ...(plan.carried === undefined ? {} : { proof: plan.carried }) };
     const moved = movedOn(position, began);
-    const ended =
-      byHash ??
-      (walkFault !== undefined && !walkMovedOn(walkTo, beganWalk) ? walkFault : undefined) ??
-      (walked !== undefined && !walked.restarted && !proofMovedOn(proof, plan.carried)
+    // A block walk that moved nowhere in this call, refused at the block it held, ends the search only where the pages
+    // moved nowhere either; and the answer has range left only while the pages have it.
+    const walkRefused =
+      walked !== undefined && !walked.restarted && !proofMovedOn(proof, plan.carried)
         ? heldWalk !== undefined && heldWalk.block === proof!.next
           ? heldWalk.why
           : (walked.failed ?? heldWalk?.why)
-        : undefined);
+        : undefined;
+    const ended =
+      byHash ??
+      (walkFault !== undefined && !walkMovedOn(walkTo, beganWalk) ? walkFault : undefined) ??
+      (pagesMovedOn(position, began) ? undefined : walkRefused);
     const pageStop = moved ? undefined : (listStop ?? held?.why);
     // Whether the pages have range left that a call made at once reads: not where they read the most a call reads from
     // the block after the final head, which the next call reads again (read-status rule 13).
@@ -1488,7 +1498,7 @@ async function tempoOpeningFacts(
           whole,
           at: position,
           ...(proven ? { proven } : {}),
-          ...(walked !== undefined ? { rangeLeft: !whole || pagesLeft } : capped && at === start ? { rangeLeft: false } : {}),
+          ...(walked !== undefined ? { rangeLeft: (!whole && walkRefused === undefined) || pagesLeft } : capped && at === start ? { rangeLeft: false } : {}),
         },
         ...(items.length === 0 ? {} : { undecoded: items.map((u) => ({ transaction: u.transaction })) }),
         ...(end === undefined ? {} : { ended: end }),
@@ -1606,8 +1616,9 @@ async function tempoOpeningFacts(
  * first call that reads, at the final mark, that the key authorization can land no more, where the reference states a
  * position at issue, it walks the blocks from the block after it to the latest head of that call, its end, the pages
  * read beside it, over the same two filters, as the split-memo charge's read does (`tempoWalk`), and the walk, read whole, proves absence
- * (`proven`); through a reader without `headers`, `blockReceipts` and `raw`, no walk, and where the read would answer
- * `failed`, `before-position` among them, it answers `pending`, `absence-unproven`. Where the reference states no
+ * (`proven`). A node that refuses the walk's reads cannot finish it: a call whose walk moves nowhere answers
+ * `unreadable` by the refused read's reason where the pages beside it moved nowhere either, and otherwise `pending`,
+ * `search-incomplete`, with range left only while the pages have it. Where the reference states no
  * position the read has none (`start` `none`, read-status rule 18): it makes no walk, its pages reading from block 0 to
  * the latest head, every block of the chain in pages of at most 10,000 blocks, at most 8 a call, read across calls, and
  * where it would answer `failed`, `not-found` or `history-gap` it answers `pending`, `absence-unproven`. Every `failed`
@@ -1681,7 +1692,7 @@ async function activationFacts(
     return { unreadable: "unparseable" };
   }
   const signed = ref.signed!;
-  if (typeof reader.logs !== "function" || typeof reader.block !== "function" || typeof reader.raw !== "function" || !readsState(reader)) {
+  if (!readsState(reader)) {
     return { unreadable: "transport" };
   }
   const slot: KeySlot = { account: ref.payer!, keyId, expiry: expiry === undefined ? null : BigInt(expiry), witness: h };
@@ -2183,14 +2194,18 @@ async function activationFacts(
     // `failed`, which rests on the walk and not on them.
     const began = { block: start, ...(beganWalk === undefined ? {} : { walk: beganWalk }), ...(plan.carried === undefined ? {} : { proof: plan.carried }) };
     const moved = movedOn(position, began);
-    const ended =
-      byHash ??
-      (walkFault !== undefined && !walkMovedOn(walkTo, beganWalk) ? walkFault : undefined) ??
-      (walked !== undefined && !walked.restarted && !proofMovedOn(proof, plan.carried)
+    // A block walk that moved nowhere in this call, refused at the block it held, ends the search only where the pages
+    // moved nowhere either; and the answer has range left only while the pages have it.
+    const walkRefused =
+      walked !== undefined && !walked.restarted && !proofMovedOn(proof, plan.carried)
         ? heldWalk !== undefined && heldWalk.block === proof!.next
           ? heldWalk.why
           : (walked.failed ?? heldWalk?.why)
-        : undefined);
+        : undefined;
+    const ended =
+      byHash ??
+      (walkFault !== undefined && !walkMovedOn(walkTo, beganWalk) ? walkFault : undefined) ??
+      (pagesMovedOn(position, began) ? undefined : walkRefused);
     const pageStop = moved ? undefined : (listStop ?? held?.why);
     // Whether the pages have range left that a call made at once reads: not where they read the most a call reads from
     // the block after the final head, which the next call reads again (read-status rule 13).
@@ -2209,7 +2224,7 @@ async function activationFacts(
           whole,
           at: position,
           ...(proven ? { proven } : {}),
-          ...(walked !== undefined ? { rangeLeft: !whole || pagesLeft } : capped && at === start ? { rangeLeft: false } : {}),
+          ...(walked !== undefined ? { rangeLeft: (!whole && walkRefused === undefined) || pagesLeft } : capped && at === start ? { rangeLeft: false } : {}),
         },
         ...(items.length === 0 ? {} : { undecoded: items.map((u) => ({ transaction: u.transaction })) }),
         ...(end === undefined ? {} : { ended: end }),

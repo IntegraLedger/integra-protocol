@@ -41,7 +41,7 @@ const belowPosition = (logs: string): string =>
  * first call that reads, at the final mark, that the instrument presented can land no more.
  */
 const BLOCK_WALK =
-  " On a network the profile `eip155-block-walk` lists, through a reader with `headers`, `blockReceipts` and `raw`, from " +
+  " On a network the profile `eip155-block-walk` lists, from " +
   "the first call that reads, at the final mark, that the instrument presented can land no more, whatever its listing " +
   "did, the read walks the blocks from the block after the position the option states, as issued, to the latest head of " +
   "that call, its end: every header, linked, the first to the position's block, whose hash is held to the one the " +

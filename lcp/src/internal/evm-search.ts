@@ -1,7 +1,6 @@
 /**
- * The reads an EVM search needs beyond `EvmReader`: a log query over a block range, a block's number and time by mark
- * or number, and a transaction's signed bytes. The MPP pairings on EVM chains and on Tempo read through it; `../mpp.ts`
- * exports the types.
+ * The reader an EVM search reads through, `EvmReader` by the name the MPP pairings on EVM chains and on Tempo take it
+ * under, with the log entry its log query answers; `../mpp.ts` exports the types.
  */
 import type { Hex } from "../evm-abi.js";
 import type { EvmLog, EvmReader } from "../evm.js";
@@ -14,7 +13,7 @@ export interface EvmLogEntry extends EvmLog {
 }
 
 /**
- * An `EvmReader` that also answers a log query, a block by mark or number, and a transaction's signed bytes. Every
+ * An `EvmReader`, whose log query, block by mark or number and transaction's signed bytes the search reads. Every
  * failure rejects, as `EvmReader`'s do: a range the endpoint refuses rejects, and is never read as an empty answer.
  */
 export interface EvmSearchReader extends EvmReader {

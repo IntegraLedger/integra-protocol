@@ -197,11 +197,11 @@ export function receiptIndex(receipt: EvmReceipt): number | undefined {
 export type HederaNetwork = "hedera:mainnet" | "hedera:testnet" | "hedera:previewnet" | "hedera:devnet";
 
 /**
- * Bounded, read-only calls against one network's endpoint. Every failure rejects, for example with `ReaderError`; a
- * rejected `receipt`, `transaction` or `call` reads as unreadable. A rejected `blockNumber` counts as a mark not
- * reached where a read places a receipt it has read against the marks; where a read takes the marks before anything
- * else, as the x402 reads on eip155 do with a reader that has no `block`, a rejected `finalized` mark is unreadable and
- * a rejected `safe` mark reads as the final one.
+ * Bounded, read-only calls against one network's endpoint. Every member is required: each read calls those it needs.
+ * Every failure rejects, for example with `ReaderError`; a rejected `receipt`, `transaction` or `call` reads as
+ * unreadable. A rejected `blockNumber` counts as a mark not reached where a read places a receipt it has read against
+ * the marks; where a read takes the marks before anything else, as the x402 reads on eip155 do through `block`, a
+ * rejected `finalized` mark is unreadable and a rejected `safe` mark reads as the final one.
  */
 export interface EvmReader {
   readonly network: Eip155 | HederaNetwork;
@@ -223,12 +223,9 @@ export interface EvmReader {
   /**
    * `eth_getLogs` over `fromBlock` to `toBlock`: `address` absent, every contract's; a topic `null`, any value there.
    * Rejects with a `ReaderError` of kind `too-large` for a range the endpoint refuses, and of kind `history` where the
-   * endpoint does not hold the history of the range. Absent where the reader makes no log query: a read that needs a
-   * search then holds its search open and answers no `failed` that rests on one. The x402 reads on eip155 then make no
-   * search other than the block walk a search position given carries, so no call through the reader moves one on, and
-   * their `pending` answers state no range left (`rangeLeft` false), but at a position at issue above the final head.
+   * endpoint does not hold the history of the range.
    */
-  logs?(filter: {
+  logs(filter: {
     address?: Hex;
     topics: readonly (Hex | null)[];
     fromBlock: bigint;
@@ -237,34 +234,31 @@ export interface EvmReader {
   /**
    * `eth_getBlockByNumber(at, false)`: its `number`, its `timestamp` and its `hash`, by which a read holds the position
    * at issue to the chain (`positionHeld`), and a read of a payment at coverage `none` a stated agreement's position.
-   * Rejects with a `ReaderError` of kind `history` where the endpoint does not hold that block. Absent where the reader
-   * reads no block; a read that needs a block's time then reads no lapse, and the x402 reads on eip155, which read no
-   * latest head through it, make no search, as through a reader with no log query.
+   * Rejects with a `ReaderError` of kind `history` where the endpoint does not hold that block.
    */
-  block?(at: "latest" | "safe" | "finalized" | bigint): Promise<{ number: bigint; timestamp: bigint; hash: Hex }>;
+  block(at: "latest" | "safe" | "finalized" | bigint): Promise<{ number: bigint; timestamp: bigint; hash: Hex }>;
   /**
    * The headers of blocks `from` to `to`, in order from `from`: as many as the reader serves in one call and at least
    * one, `null` in place of a block the endpoint does not hold (`eth_getHeaderByNumber`, or `eth_getBlockByNumber(n,
    * false)`). With `blockReceipts` and `raw`, it lets a read make the block walk of the profile `eip155-block-walk` on a
-   * network that profile lists, whose search proves absence. Absent where the reader reads no headers: the read makes no
-   * walk, and its log search proves no absence.
+   * network that profile lists, whose search proves absence.
    */
-  headers?(from: bigint, to: bigint): Promise<readonly (EvmHeader | null)[]>;
+  headers(from: bigint, to: bigint): Promise<readonly (EvmHeader | null)[]>;
   /**
    * `eth_getBlockReceipts(header.hash)`: the receipts of the block `header` names, in order; `null` where the endpoint
    * holds none. The walk holds the answer whole to the header's `receiptsRoot`, so lcp sets no bound on it and derives
    * none: a bound derived from the header's `gasUsed` would not admit what a chain adds outside its gas, as Polygon's
    * state-sync receipt (`0x7f`) holds logs and uses none (block 98,792,256: 18 logs, `gasUsed` 0). A reader that bounds
    * the answer, or the time it takes, ends the walk at a block whose answer is over its bound, `too-large` or `timeout`,
-   * at every later call. Absent where the reader reads no block's receipts: the read makes no walk.
+   * at every later call.
    */
-  blockReceipts?(header: EvmHeader): Promise<readonly EvmBlockReceipt[] | null>;
+  blockReceipts(header: EvmHeader): Promise<readonly EvmBlockReceipt[] | null>;
   /**
    * `eth_getRawTransactionByHash`: the signed transaction's bytes, whose keccak-256 is its hash; `null`, or `0x`, where
    * the endpoint holds none. The block walk reads it for each receipt it keeps, to hold the hash the endpoint names the
-   * receipt by to the transaction's own bytes. Absent where the reader reads no signed bytes: the read makes no walk.
+   * receipt by to the transaction's own bytes.
    */
-  raw?(tx: Hex): Promise<Hex | null>;
+  raw(tx: Hex): Promise<Hex | null>;
 }
 
 /** A log as `eth_getLogs` gives it: the log, the transaction that emitted it, its block and its index in the block. */
@@ -432,13 +426,14 @@ export function walkMovedOn(answered: EvmWalk | undefined, began: EvmWalk | unde
 }
 
 /**
- * Whether a walk position is past another (read-status rule 19): it has begun where the other had not; its `settled`
+ * Whether a walk position is past another (read-status rule 19): it has begun where the other had not and read a block;
+ * its `settled`
  * is later; or, at the same `settled`, its `next` is later. A restart after a reorganisation keeps `settled` and moves
  * `next` back, and moves the walk on only once it passes the `next` it began from.
  */
 export function proofMovedOn(answered: EvmProof | undefined, began: EvmProof | undefined): boolean {
   if (answered === undefined) return false;
-  if (began === undefined) return true;
+  if (began === undefined) return answered.next > answered.from;
   const a = answered.settled?.block ?? -1n;
   const b = began.settled?.block ?? -1n;
   if (a !== b) return a > b;
@@ -511,6 +506,21 @@ export function movedOn(
   if (answered.below !== undefined && answered.below !== began.below) return began.below === undefined || answered.below < began.below;
   if (walkMovedOn(answered.walk, began.walk) || walkMovedOn(began.walk, answered.walk)) return walkMovedOn(answered.walk, began.walk);
   return proofMovedOn(answered.proof, began.proof);
+}
+
+/**
+ * Whether the pages beside a block walk moved on in a call (`movedOn`, the walk's position left out): a walk that moved
+ * nowhere where they did ends no search, and the answer is `pending`, `search-incomplete`, with range left only while
+ * the pages have it (read-status rule 19).
+ */
+export function pagesMovedOn(
+  answered: EvmCursor | undefined,
+  began: { readonly block: bigint; readonly below?: bigint; readonly walk?: EvmWalk; readonly proof?: EvmProof },
+): boolean {
+  if (answered === undefined) return false;
+  const { proof: _answered, ...pages } = answered;
+  const { proof: _began, ...from } = began;
+  return movedOn(pages, from);
 }
 
 /** A transaction's hash: 32 bytes in hex. */

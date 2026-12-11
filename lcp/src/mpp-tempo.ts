@@ -43,6 +43,7 @@ import {
   evmPosition,
   isEvmCursor,
   movedOn,
+  pagesMovedOn,
   namesAsked,
   proofMovedOn,
   ReaderError,
@@ -581,8 +582,9 @@ const isBlock = (v: unknown): v is bigint => typeof v === "bigint" && v >= 0n;
  * head: a walk position that did not begin at the block after the position at issue, or walks other filters, another H,
  * another payment presented or bound, or from a block of another hash, or whose end was edited, is `unreadable`,
  * `unparseable`, before anything is read, and the walk is held at the block of a transaction it met and
- * could not read, or met above the final head. Through a reader without those members, no walk: where the read would
- * answer `failed`, `before-position` among them, it answers `pending`, `absence-unproven`. Where the reference states
+ * could not read, or met above the final head. A node that refuses the walk's reads cannot finish it: a call whose walk
+ * moves nowhere answers `unreadable` by the refused read's reason where the pages beside it moved nowhere either, and
+ * otherwise `pending`, `search-incomplete`, with range left only while the pages have it. Where the reference states
  * no position the read has none (`start` `none`, read-status rule 18): it makes no walk, and its pages read from block
  * 0 to the latest head, every block of the chain in pages of at most 10,000 blocks, at most 8 a call, read across
  * calls; where it would answer `failed`, `not-found` or `history-gap` it answers `pending`, `absence-unproven`. Every
@@ -1008,16 +1010,22 @@ async function splitFacts(
     // began ends no `failed`, which rests on the walk and not on them.
     const began = { block: start, ...(beganWalk === undefined ? {} : { walk: beganWalk }), ...(plan.carried === undefined ? {} : { proof: plan.carried }) };
     const moved = movedOn(position, began);
+    // A block walk that moved nowhere in this call, refused at the block it held, ends the search only where the pages
+    // moved nowhere either; and the answer has range left only while the pages have it.
+    const walkRefused =
+      walked !== undefined && !walked.restarted && !proofMovedOn(proof, plan.carried)
+        ? heldWalk !== undefined && heldWalk.block === proof!.next
+          ? heldWalk.why
+          : (walked.failed ?? heldWalk?.why)
+        : undefined;
     const ended =
       stale !== undefined
         ? stale
         : walk !== undefined && !walkMovedOn(walkTo, beganWalk)
           ? walk
-          : walked !== undefined && !walked.restarted && !proofMovedOn(proof, plan.carried)
-            ? heldWalk !== undefined && heldWalk.block === proof!.next
-              ? heldWalk.why
-              : (walked.failed ?? heldWalk?.why)
-            : undefined;
+          : pagesMovedOn(position, began)
+            ? undefined
+            : walkRefused;
     const pageStop = moved ? undefined : (listStop ?? held?.why);
     // Whether the pages have range left that a call made at once reads: not where they read the most a call reads from
     // the block after the final head, which the next call reads again (read-status rule 13).
@@ -1035,7 +1043,7 @@ async function splitFacts(
         whole,
         at: position,
         ...(proven ? { proven } : {}),
-        ...(walked !== undefined ? { rangeLeft: !whole || pagesLeft } : capped && at === start ? { rangeLeft: false } : {}),
+        ...(walked !== undefined ? { rangeLeft: (!whole && walkRefused === undefined) || pagesLeft } : capped && at === start ? { rangeLeft: false } : {}),
       },
       ...(items.length === 0 ? {} : { undecoded: items.map((u) => ({ transaction: u.transaction })) }),
       ...(end === undefined ? {} : { ended: end }),

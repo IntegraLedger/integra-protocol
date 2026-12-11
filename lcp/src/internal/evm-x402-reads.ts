@@ -123,8 +123,8 @@ export const eip3009Read = statusOf(EIP3009_READ);
  * pairing has H. Every act it counts is a use of that nonce, on whatever token, so the read answers as one at coverage
  * `full`, the nonce standing where H stands: a `failed`, `before-position` included, comes only once its search for the nonce's
  * uses is read whole and proves absence (read-status rules 24 and 25). A listing of logs proves none; the block walk of
- * the profile `eip155-block-walk` does, on a network it lists, through a reader with `headers`, `blockReceipts` and `raw`. With
- * range left the answer is `pending`, `search-incomplete`.
+ * the profile `eip155-block-walk` does, on a network it lists. With range left the answer is `pending`,
+ * `search-incomplete`.
  */
 export const CARRIED_EIP3009_READ: ReadSpec<Eip3009Ref> = { ...EIP3009_READ, agreementValue: false };
 

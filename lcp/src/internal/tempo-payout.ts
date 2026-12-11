@@ -114,7 +114,6 @@ function isPayoutQuery(q: unknown): q is TempoPayoutQuery & { readonly token: He
 
 /** A block's time through a reader, or the reason its read did not complete. */
 async function timeOf(reader: EvmReader, at: bigint): Promise<bigint | { readonly unreadable: UnreadableReason }> {
-  if (reader.block === undefined) return { unreadable: "transport" };
   try {
     const b: unknown = await reader.block(at);
     return isObject(b) && b["number"] === at && typeof b["timestamp"] === "bigint" ? b["timestamp"] : { unreadable: "unparseable" };
@@ -155,7 +154,7 @@ export async function tempoPayout(paid: { readonly to: Hex; readonly transaction
   if (reader.network !== q.network) return unread("chain-mismatch");
   const heads = await headsOf(reader);
   if ("unreadable" in heads) return unread(heads.unreadable);
-  const latest = heads.latest!.number;
+  const latest = heads.latest.number;
 
   const amount = uint256Of(q.amount)!;
   const filter: Filter = { address: q.token, topics: [TRANSFER_WITH_MEMO_TOPIC, null, hexOf(addressWord(paid.to)), memo] };
@@ -201,7 +200,7 @@ export async function tempoPayout(paid: { readonly to: Hex; readonly transaction
       if (logs) {
         at = (from + until) / 2n;
         try {
-          await reader.logs!({ address: filter.address!, topics: filter.topics, fromBlock: at, toBlock: at });
+          await reader.logs({ address: filter.address!, topics: filter.topics, fromBlock: at, toBlock: at });
           below = false;
         } catch (e) {
           const why = rejected(e);

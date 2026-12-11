@@ -33,7 +33,7 @@ export interface EvmFollows {
  * (read-status rule 18); otherwise not shown.
  */
 async function lacks(reader: EvmReader, issued: bigint | undefined, final: bigint): Promise<Agreed<bigint>> {
-  if (issued === undefined || issued > final || reader.block === undefined) return UNSHOWN;
+  if (issued === undefined || issued > final) return UNSHOWN;
   try {
     await reader.block(issued);
   } catch (e) {
@@ -48,7 +48,7 @@ const NO_TOKEN: Hex = "0x0000000000000000000000000000000000000000";
 /**
  * The place of the agreement `ref` states, read against the final block `final`. A transaction the endpoint holds no
  * receipt for, one above `final`, one that reverted, or one that carries H as no agreement this read knows, signed by
- * the payer, is not shown; nor is a position above `final`, nor one through a reader that serves no blocks. A block
+ * the payer, is not shown; nor is a position above `final`. A block
  * under another hash than the position states is `position-mismatch`; a call that fails is unreadable by its reason,
  * `history-gap` among them where the endpoint holds no receipt and refuses the block at the position at issue too.
  * `nonces` are the EIP-3009 nonces an agreement under H spends besides the agreement's value (`agreementValue`), and
@@ -65,7 +65,7 @@ export async function evmAgreed(
   const a = ref.agreement;
   if (a === undefined) return UNSHOWN;
   if ("position" in a) {
-    if (a.position.number > final || reader.block === undefined) return UNSHOWN;
+    if (a.position.number > final) return UNSHOWN;
     let block: { readonly number: bigint; readonly hash: Hex };
     try {
       block = await reader.block(a.position.number);

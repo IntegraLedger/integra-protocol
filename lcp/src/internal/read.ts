@@ -183,8 +183,8 @@ export type StatusAnswer<Position, Mark, Cursor = Position> =
        * proved as of that block and nothing above it, that the instrument presented can never pay and that no act asked
        * about landed up to it (read-status rules 13 and 25). At coverage `full` it is a final block, the lower of the
        * search's end and the final head of the call that answers, or a lower final block the search read, where the
-       * pairing's profile states one; at coverage `none`, the head the read reached. An act that lands above it is a
-       * later event, which a later read answers.
+       * pairing's profile states one; at coverage `none` too, a final block, the final head the call reached
+       * (read-status rule 17). An act that lands above it is a later event, which a later read answers.
        */
       readonly through: Position;
       readonly foreign: readonly ForeignItem<Position>[];
@@ -364,8 +364,8 @@ export interface Facts<Position, Mark, Cursor = Position> {
    * search's end, which the first call that reads at the final mark that the instrument presented can land no more
    * fixes, and the final head of the call that answers, every block at or below it one the search read; or a lower
    * final block the search read, where the pairing's profile states one. At coverage `none`, where the read makes no
-   * search, the head it reached. A read that states none proves no absence to any head, and where it would answer
-   * `failed` answers `pending`, `absence-unproven`.
+   * search, a final block too: the final head the call reached (read-status rule 17). A read that states none proves no
+   * absence to any head, and where it would answer `failed` answers `pending`, `absence-unproven`.
    */
   readonly through?: Position;
   /**

@@ -302,10 +302,10 @@ const PAYMENT_WITNESS = [
  * its result, the payer's account nonce consumed by its inclusion. So a reverted one whose call pays the `recipient` is
  * `failed`, `transaction-failed`, any other reverted one `failed`, `instrument-consumed`, and one that succeeded with
  * no transfer to the `recipient` `failed`, `instrument-consumed`, `other-account`, each at the final mark, and
- * `pending`, `below-mark`, under it, each `failed` answer stating as `through` the latest block at the read. Not found,
- * it is `pending`, `not-found`, where the reader shows it holds the history the transaction would be in: an endpoint
- * the seller declares archival (`archival`), or one that answers a read at the block of the position at issue the
- * reference states (`position`, which `reference` takes from the challenge the payment answers); otherwise
+ * `pending`, `below-mark`, under it, each `failed` answer stating as `through` the final head the call reached. Not
+ * found, it is `pending`, `not-found`, where the reader shows it holds the history the transaction would be in: an
+ * endpoint the seller declares archival (`archival`), or one that answers a read at the block of the position at issue
+ * the reference states (`position`, which `reference` takes from the challenge the payment answers); otherwise
  * `unreadable`, `history-gap`. Where the reference states no position, a transaction not found is `pending`,
  * `absence-unproven`, never `not-found` or `history-gap`; and a position at issue above the reader's `finalized` block,
  * one the reader has not reached, places nothing: `pending`, `search-incomplete`, with range left. `settled` states
