@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { ReaderError } from "../src/evm.js";
 import { chargeUsdcStacks, network, pairingsOf, type MppChallenge, type MppCredential } from "../src/mpp.js";
 import { stacksRecover, stacksStatus, stacksTxid, type StacksCursor, type StacksQuery, type StacksReader, type StacksRef } from "../src/stacks.js";
-import { ledgerReader, type Ledger, type LedgerTx } from "./stacks-ledger.js";
+import { ledgerReader, positionOf, written, type Ledger, type LedgerTx } from "./stacks-ledger.js";
 import { b64u, load } from "./mpp-fixtures.js";
 import { rowsOf } from "./rows.js";
 
@@ -848,7 +848,7 @@ type Row = {
   query?: {
     act?: "payment" | "agreement";
     finality?: "block" | "bitcoin";
-    search?: { for: string; from: string; nonce: string; low?: string; high?: string; page?: number; found?: string; again?: string; acts?: string[]; end?: string };
+    search?: { from: string; nonce: string; low?: string; high?: string; page?: number; found?: string };
     others?: unknown[];
   };
   finalThrough?: string;
@@ -950,27 +950,23 @@ const R = { network: ref.network, tx: ref.transaction!, option: challenge() };
 const UNPARSEABLE = { state: "unreadable", reason: "unparseable", foreign: [] };
 
 /** A search position as the vector file writes it, its heights and nonce decimal strings. */
-function cursorOf(c: NonNullable<NonNullable<Row["query"]>["search"]>): StacksCursor {
-  return {
-    for: c.for as `0x${string}`,
+function cursorOf(keys: StacksRef & { h: string }, c: NonNullable<NonNullable<Row["query"]>["search"]>): StacksCursor {
+  return positionOf(keys, {
     from: BigInt(c.from),
     nonce: BigInt(c.nonce),
     ...(c.low === undefined ? {} : { low: BigInt(c.low) }),
     ...(c.high === undefined ? {} : { high: BigInt(c.high) }),
     ...(c.page === undefined ? {} : { page: c.page }),
     ...(c.found === undefined ? {} : { found: c.found as `0x${string}` }),
-    ...(c.again === undefined ? {} : { again: BigInt(c.again) }),
-    ...(c.acts === undefined ? {} : { acts: c.acts as `0x${string}`[] }),
-    ...(c.end === undefined ? {} : { end: BigInt(c.end) }),
-  };
+  });
 }
 
-function queryOf(row: Partial<Row>): StacksQuery {
+function queryOf(row: Partial<Row>, keys: StacksRef & { h: string }): StacksQuery {
   const q = row.query ?? {};
   return {
     act: q.act ?? "payment",
     finality: q.finality ?? "bitcoin",
-    ...(q.search === undefined ? {} : { search: cursorOf(q.search) }),
+    ...(q.search === undefined ? {} : { search: cursorOf(keys, q.search) }),
     ...(q.others === undefined ? {} : { others: q.others as never }),
   };
 }
@@ -982,7 +978,7 @@ describe("usdc/stacks status and recover (M4b, a constructed API ledger)", () =>
     const p = row.position;
     const r = p === undefined ? keys : { ...keys, position: { number: BigInt(p.number), hash: p.hash as `0x${string}` } };
     const reader = rowReader(row);
-    expect(withBigints(await stacksStatus(r, reader, queryOf(row)))).toEqual(row.expect);
+    expect(written(await stacksStatus(r, reader, queryOf(row, r)))).toEqual(row.expect);
     // A row the scan for nonce 0 fails is read through the fallback: its nonce at a height, and where it settles, the
     // block's transactions.
     if (row.faults?.byOrigin !== undefined) {
@@ -1002,11 +998,11 @@ describe("usdc/stacks status and recover (M4b, a constructed API ledger)", () =>
   it("a reference that states no position is read with none, whatever the query's after", async () => {
     const row = (V.M4b.rows as Row[]).find((r) => r.case.startsWith("L unmined and a position"))!;
     const answer = await stacksStatus(ref, rowReader(row), { ...Q, after: 9021901n } as never);
-    expect(withBigints(answer)).toEqual({ state: "pending", reason: "instrument-live", rangeLeft: false, foreign: [] });
+    expect(written(answer)).toEqual({ state: "pending", reason: "instrument-live", rangeLeft: false, foreign: [] });
   });
 
   it("plant: a post-condition abort is never settled, and recover refuses it", async () => {
-    expect(withBigints(await stacksStatus(ref, rowReader(V.plant), Q))).toEqual(V.plant.expectStatus);
+    expect(written(await stacksStatus(ref, rowReader(V.plant), Q))).toEqual(V.plant.expectStatus);
     expect(await stacksRecover(R, rowReader(V.plant))).toEqual(V.plant.expectRecover);
   });
 
@@ -1035,9 +1031,9 @@ describe("usdc/stacks status and recover (M4b, a constructed API ledger)", () =>
   it("the search resumes from the position an answer returned", async () => {
     const row = (V.M4b.rows as Row[]).find((r) => r.case.startsWith("one read searches at most 32"))!;
     const first = await stacksStatus(ref, rowReader(row), Q);
-    expect(withBigints(first)).toEqual(row.expect);
-    const second = await stacksStatus(ref, rowReader(row), { ...Q, search: { for: ref.signed, from: 0n, nonce: 33n } });
-    expect(withBigints(second)).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: `0x${"f0".repeat(32)}` });
+    expect(written(first)).toEqual(row.expect);
+    const second = await stacksStatus(ref, rowReader(row), { ...Q, search: positionOf(ref, { from: 0n, nonce: 33n }) });
+    expect(written(second)).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: `0x${"f0".repeat(32)}` });
   });
 
   // The lookup's fallback at a nonce of the search read a block's pages, and bisected the origin's nonce by height, all
@@ -1052,7 +1048,7 @@ describe("usdc/stacks status and recover (M4b, a constructed API ledger)", () =>
     let query: StacksQuery = Q;
     for (let call = 0; call < 6; call++) {
       const a = await stacksStatus(ref, rowReader(row), query);
-      answers.push(withBigints(a));
+      answers.push(written(a));
       if (a.state !== "pending" || a.search === undefined) break;
       query = { ...Q, search: a.search };
     }
@@ -1087,9 +1083,9 @@ describe("usdc/stacks status and recover (M4b, a constructed API ledger)", () =>
       return byNonce(p, n);
     };
     const a = await stacksStatus(ref, first, Q);
-    expect(withBigints(a)).toEqual({ state: "pending", reason: "search-incomplete", search: { for: ref.signed, from: "0", nonce: "2", end: "9021900" }, rangeLeft: true, foreign: [] });
+    expect(written(a)).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "0", nonce: "2", end: { nonce: "3", height: "9021900" } }, rangeLeft: true, foreign: [] });
     if (a.state !== "pending" || a.search === undefined) throw new Error("no search position");
-    expect(withBigints(await stacksStatus(ref, rowReader(row), { ...Q, search: a.search }))).toMatchObject({ state: "settled", transaction: act, finality: "bitcoin" });
+    expect(written(await stacksStatus(ref, rowReader(row), { ...Q, search: a.search }))).toMatchObject({ state: "settled", transaction: act, finality: "bitcoin" });
   });
 
   it("recover with an option that names no contract is stacks/wrong-reader, with nothing read", async () => {
@@ -1103,9 +1099,6 @@ describe("usdc/stacks status and recover (M4b, a constructed API ledger)", () =>
   });
 });
 
-function withBigints(v: unknown): unknown {
-  return JSON.parse(JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x)));
-}
 
 // The agreedRefusals rows: M4's signed transaction with one part replaced, each answer what stacks-core 4.0.5's
 // deserializer reads (StacksTransaction::consensus_deserialize, stacks-codec/src/transaction.rs:3065-3067), the sources

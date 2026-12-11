@@ -319,7 +319,7 @@
      "finality": "bitcoin",
      "moved": [],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
-     "through": "9021900",
+     "through": "9021832",
      "foreign": []
     }
    },
@@ -493,7 +493,7 @@
       }
      ],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
-     "through": "9021900",
+     "through": "9021832",
      "foreign": [],
      "carries": "other-account"
     }
@@ -552,7 +552,7 @@
       }
      ],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
-     "through": "9021900",
+     "through": "9021832",
      "foreign": []
     }
    },
@@ -668,7 +668,7 @@
      "finality": "bitcoin",
      "moved": [],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
-     "through": "9021900",
+     "through": "9021830",
      "foreign": [
       {
        "transaction": "0x4621fc1b170fb322aa8572f6ee51c44981596188c2b0f2f31753d96fffad6baa",
@@ -758,7 +758,7 @@
      "finality": "bitcoin",
      "moved": [],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
-     "through": "9021900",
+     "through": "9021840",
      "foreign": [
       {
        "transaction": "0xa2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
@@ -771,7 +771,7 @@
     }
    },
    {
-    "case": "a search from the position at issue starts at the next nonce the node reads for the origin in the state of the block its hash names, and, read to its end, proves absence: L aborted after it answers transaction-failed, through the tip",
+    "case": "a search from the position at issue starts at the next nonce the node reads for the origin in the state of the block its hash names, and, read to its end, proves absence: L aborted after it answers transaction-failed, through its block, the last the origin's account moved in",
     "txs": [
      {
       "like": "L",
@@ -791,7 +791,7 @@
      "finality": "bitcoin",
      "moved": [],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
-     "through": "9021900",
+     "through": "9021832",
      "foreign": []
     }
    },
@@ -848,7 +848,6 @@
     },
     "query": {
      "search": {
-      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
       "from": "0",
       "nonce": "1"
      }
@@ -880,10 +879,12 @@
      "rangeLeft": true,
      "foreign": [],
      "search": {
-      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
       "from": "0",
       "nonce": "33",
-      "end": "9021900"
+      "end": {
+       "nonce": "40",
+       "height": "9021900"
+      }
      }
     }
    },
@@ -911,10 +912,12 @@
      "rangeLeft": true,
      "foreign": [],
      "search": {
-      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
       "from": "0",
       "nonce": "3",
-      "end": "9021900"
+      "end": {
+       "nonce": "40",
+       "height": "9021900"
+      }
      }
     }
    },
@@ -1033,7 +1036,7 @@
       }
      ],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
-     "through": "9021900",
+     "through": "9021832",
      "foreign": [],
      "carries": "given"
     }
@@ -1063,10 +1066,12 @@
      "rangeLeft": true,
      "foreign": [],
      "search": {
-      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
       "from": "0",
       "nonce": "1",
-      "end": "9021900"
+      "end": {
+       "nonce": "1",
+       "height": "9021900"
+      }
      }
     }
    },
@@ -1174,7 +1179,7 @@
      "finality": "bitcoin",
      "moved": [],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
-     "through": "9021900",
+     "through": "9021832",
      "foreign": []
     }
    },
@@ -1206,7 +1211,7 @@
      "moved": [],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
      "carries": "other-account",
-     "through": "9021900",
+     "through": "9021832",
      "foreign": []
     }
    },
@@ -1424,10 +1429,12 @@
      "rangeLeft": true,
      "foreign": [],
      "search": {
-      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
       "from": "0",
       "nonce": "3",
-      "end": "9021900"
+      "end": {
+       "nonce": "40",
+       "height": "9021900"
+      }
      }
     }
    },
@@ -1469,15 +1476,17 @@
      "rangeLeft": true,
      "foreign": [],
      "search": {
-      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
       "from": "0",
       "nonce": "2",
-      "end": "9021900"
+      "end": {
+       "nonce": "2",
+       "height": "9021900"
+      }
      }
     }
    },
    {
-    "case": "a nonce the node names executed and holds no transaction at, at the nonce the search resumes from: the fallback reads the block where the nonce passes it whole, and the search is held at that block's last page, which the next call reads again",
+    "case": "a nonce the node names executed and holds no transaction at, at the nonce the search resumes from: the fallback reads the block where the nonce passes it whole, the search reads on past it, and with no act found there the answer is history-gap",
     "txs": [
      {
       "like": "filler",
@@ -1494,24 +1503,14 @@
     ],
     "query": {
      "search": {
-      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
       "from": "0",
       "nonce": "1"
      }
     },
     "expect": {
-     "state": "pending",
-     "reason": "search-incomplete",
-     "rangeLeft": true,
-     "foreign": [],
-     "search": {
-      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
-      "from": "0",
-      "nonce": "1",
-      "low": "9021845",
-      "high": "9021845",
-      "end": "9021900"
-     }
+     "state": "unreadable",
+     "reason": "history-gap",
+     "foreign": []
     }
    },
    {
@@ -1532,7 +1531,6 @@
     ],
     "query": {
      "search": {
-      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
       "from": "0",
       "nonce": "1",
       "low": "9021845",
@@ -1561,7 +1559,6 @@
     "finalThrough": "9021800",
     "query": {
      "search": {
-      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
       "from": "0",
       "nonce": "1"
      }
@@ -1588,7 +1585,6 @@
      "rangeLeft": true,
      "foreign": [],
      "search": {
-      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
       "from": "0",
       "nonce": "1"
      }
@@ -1630,7 +1626,6 @@
      "rangeLeft": true,
      "foreign": [],
      "search": {
-      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
       "from": "0",
       "nonce": "1"
      }
@@ -1714,7 +1709,6 @@
      ],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
      "search": {
-      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
       "from": "1",
       "nonce": "1"
      },
@@ -1765,13 +1759,15 @@
      "rangeLeft": true,
      "foreign": [],
      "search": {
-      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
       "from": "0",
       "nonce": "1",
       "low": "9021840",
       "high": "9021840",
       "page": 1,
-      "end": "9021900"
+      "end": {
+       "nonce": "1",
+       "height": "9021900"
+      }
      }
     }
    },
@@ -1813,12 +1809,14 @@
      "rangeLeft": true,
      "foreign": [],
      "search": {
-      "for": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
       "from": "0",
       "nonce": "1",
       "low": "8986660",
       "high": "9021900",
-      "end": "9021900"
+      "end": {
+       "nonce": "1",
+       "height": "9021900"
+      }
      }
     }
    },
@@ -2080,7 +2078,7 @@
    "finality": "bitcoin",
    "moved": [],
    "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
-   "through": "9021900",
+   "through": "9021832",
    "foreign": []
   },
   "expectRecover": {

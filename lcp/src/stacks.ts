@@ -28,6 +28,7 @@ import {
   type UnreadableReason,
 } from "./internal/read.js";
 import { bigintOrder, isQuery, ledgerOf, UNPARSEABLE } from "./internal/read-ledger.js";
+import { checkOf, sealed } from "./internal/search-position.js";
 import { STACKS } from "./internal/data/stacks.js";
 import { decodeObject, isChallengeShape, type MppChallenge } from "./mpp-challenge.js";
 import { refusal, type Refusal } from "./refusal.js";
@@ -223,20 +224,20 @@ export interface StacksRef {
  * transactions the search could not decode, by their ids, which `decide` writes (rule 19), so that each later call
  * names them again.
  *
- * A Stacks block below Bitcoin finality can be replaced, so a nonce the search passed whose transaction was not at
- * `bitcoin` when it was read is not passed for good: `again` is the lowest such nonce of the calls before, from which
- * the search reads on once it has read the rest of its range, and `acts` the transactions it found that carry H, the
- * payer's own, below that mark, by their ids, which the next call reads again first of all, so that a search never
- * loses an act it found. `end` is the height of the search's fixed end: the tip of the call that first read the
- * transaction at the signed nonce at `bitcoin`, by which the payment presented can no longer land, to which every later
- * call reads, however many nonces the origin takes after it.
+ * A Stacks block below Bitcoin finality can be replaced, so a nonce whose transaction was not at `bitcoin` when the
+ * search read it is not passed for good, and neither is one whose transaction no lookup found: `again` is the lowest
+ * such nonce, from which the search reads on once it has read to `to`, the last nonce of its pass; and `acts` the
+ * transactions it found that carry H, the payer's own, below that mark, each with the height of its block, which the
+ * next call reads again before anything else, so that a search never loses an act it found. `end` is the search's fixed
+ * end, which the first call that read the transaction at the signed nonce at `bitcoin`, by which the payment presented
+ * can no longer land, fixed: the last nonce the origin had taken at that call's tip, and that tip's height.
  *
- * `for` is the digest of what the presented payment's origin signed (`StacksRef.signed`), and `from` the first nonce of
- * the search, the one it starts at with no search position: a position of another payment's search, or of one that
- * started at another nonce, as one made under another position at issue, is `unparseable`.
+ * `from` is the first nonce of the search, the one it starts at with no search position, and `check` the digest of the
+ * payment's keys and of every member here but `undecoded` (`checkOf`): a position of another payment's search, one of a
+ * search that started at another nonce, or one a writer changed is `unparseable`.
  */
 export interface StacksCursor extends CarriesUndecoded {
-  readonly for: Hex;
+  readonly check: Hex;
   readonly from: bigint;
   readonly nonce: bigint;
   readonly low?: bigint;
@@ -244,8 +245,9 @@ export interface StacksCursor extends CarriesUndecoded {
   readonly page?: number;
   readonly found?: Hex;
   readonly again?: bigint;
-  readonly acts?: readonly Hex[];
-  readonly end?: bigint;
+  readonly to?: bigint;
+  readonly acts?: readonly { readonly transaction: Hex; readonly block: bigint }[];
+  readonly end?: { readonly nonce: bigint; readonly height: bigint };
 }
 
 /** The place in a search a read inside it is held at: the nonce, and the progress of that nonce's fallback. */
@@ -316,6 +318,9 @@ interface Keys {
   h: AtrHash;
   position: AtIssue<bigint, Hex> | undefined;
 }
+
+/** The keys of the payment a search is for, to which its positions are bound (`StacksCursor.check`). */
+const keysFor = (k: Keys): readonly unknown[] => [k.network, k.payee, k.origin, k.nonce, k.signed, k.h, k.position?.number, k.position?.hash];
 
 /** A Stacks block's `index_block_hash` as the position at issue spells it: `0x` and 64 hex digits in lower case. */
 const INDEX_BLOCK_HASH = /^0x[0-9a-f]{64}$/;
@@ -452,7 +457,7 @@ type Reach = Pick<StacksPlace, "page" | "found"> & { readonly low: bigint; reado
  * reading first the transaction an earlier call's page of that block held (`found`), before the block's pages: a read
  * of it that fails, or that the API answers it does not know or holds unmined (`history-gap`), an earlier page having
  * listed it in that block and its read having shown it included, ends it at the position `reach` gives, still carrying
- * it (the profile `read-status`, rule 19). One the API now answers that no longer decides at the nonce, as a
+ * it (the profile `read-status`, rule 19), until that block is at the final mark (`markAt`), which shows it gone. One the API now answers that no longer decides at the nonce, as a
  * reorganisation that moves it off the canonical chain makes it, shows that the block is no longer one the nonce is
  * known to pass at, and the nonce's transaction can land again, in another block or not yet: the read then finds it
  * as with no `reach`, by the lookup, then the fallback's bisection from `low` to the tip, never reading that
@@ -469,6 +474,7 @@ async function transactionAt(
   nonce: bigint,
   low: bigint,
   tip: bigint,
+  markAt: (height: bigint) => Promise<StacksMark | Unread>,
   reach?: Reach,
 ): Promise<Found | Undecodable | Held> {
   /** The transaction at the nonce this call read before the lookup, by its id: the position's `found`. */
@@ -484,9 +490,16 @@ async function transactionAt(
     const given: StacksPlace = { nonce, ...reach };
     const t = await landedTx(reader, carried);
     if (isUnread(t)) return { held: given, unreadable: t.unreadable, undecodable: [] };
-    if (t === null) return { held: given, unreadable: "history-gap", undecodable: [] };
-    read.set(carried, t);
-    if (decidesAt(t, origin, nonce)) return fallback(reader, origin, nonce, low, tip, reach, read);
+    if (t === null) {
+      // Nothing found shows the transaction gone only once the final mark has passed the block it was in: below it, an
+      // endpoint behind that block answers the same.
+      const mark = await markAt(reach.high);
+      if (isUnread(mark)) return { held: given, unreadable: mark.unreadable, undecodable: [] };
+      if (mark !== LEDGER.final) return { held: given, unreadable: "history-gap", undecodable: [] };
+    } else {
+      read.set(carried, t);
+      if (decidesAt(t, origin, nonce)) return fallback(reader, origin, nonce, low, tip, reach, read);
+    }
     // It no longer decides at the nonce, as one a reorganisation moved off the canonical chain: the block the range
     // narrowed to is no longer one the nonce is known to pass at, and the nonce's transaction can land again, in
     // another block or not yet. The lookup starts again, as with no position inside the nonce, and that transaction,
@@ -771,71 +784,75 @@ async function classify(
  * the challenge the payment answers; `StacksReader.accountNonce`), else 0; through the last the account took at the
  * tip, each found as the signed one is, at most `MAX_SEARCH_NONCES` in one read. Once the transaction at the signed
  * nonce is read at `bitcoin`, by which the payment presented can no longer land, and never before, the search's end is
- * fixed at that call's tip, which each position of the search carries (`StacksCursor.end`) and every later call reads
- * to; a node whose tip is below it ends the search, `history-gap`. A nonce the search passes whose transaction is below
- * `bitcoin`, which a reorganisation can replace, is not passed for good: a call that resumes past it carries the lowest
- * (`StacksCursor.again`), and once the rest of the range is read the search reads on from there, so that a search is
- * read whole only where one call reads every nonce that can still change; where they are more than one call reads, only
- * a later tip, which makes them final, lets it end, and the answer states no range left. The acts found below that
- * mark are carried too (`StacksCursor.acts`), and the next call reads each again before anything else: a read of one
- * that fails, or that the API answers it does not know (`history-gap`), ends the search at the position the call began
- * from. The search proves absence: the node's reads of the origin's nonce at the
- * block it starts from and at the tip, each of a state a node that does not hold it refuses, witness that no nonce of
- * the account's between them is left unread. The position at issue is none of this ledger's, and proves nothing, where
- * the node, though it answers for the tip's block, answers none of the position's hash, or answers a nonce the chain
- * does not bear out, as it answers of another block: one past the nonce at the tip, or one past a nonce whose
- * transaction lies above the position's height, the one before the start among them, which is read before a `failed`
- * rests on that start, and which, found by no lookup, leaves the search proving no absence. The read then looks for the
- * act from where the nonce route answers the origin stood at that height, at most `MAX_SEARCH_NONCES` in a read, and
- * with none found answers `unreadable`, `position-mismatch` (read-status rules 4 and 19). A search position of another
- * payment's search (`for`), one whose `from` is not the nonce the search starts at, or one whose `end` is below the
- * block of the transaction at the signed nonce, is `unparseable`. A transaction counts only on
- * the canonical chain and included; its mark is `bitcoin` once 6 Bitcoin blocks stand on the block that anchors it
- * (`nextTenureBurn` against the tip's Bitcoin height), else `block`. A Stacks transaction has no expiry, so the signed
- * nonce never lapses; read at the tip, a nonce unconsumed there is unconsumed at the final mark. Two transactions that
- * decide at one nonce of the search, an answer no chain gives, are named as items it could not decode, and the search
- * reads on past them, its position carrying them; at the signed nonce, which the read names by its number, they are
- * `unparseable`. The search's position, a `StacksCursor`, names the next nonce to read and, inside that nonce's
- * fallback, the range its bisection narrowed to, or the page of the block it reached and the transaction at the nonce a
- * page read held. A read inside the search that ends it keeps what was read: a read of a nonce's lookup or of its
- * fallback, the read of a transaction either names among them, or the mark read of the transaction it finds, that the
- * reader rejects, answers out of its form or answers for a height the route does not know, holds the search where the
- * next call reads that read again (at the nonce, or at the fallback's range or page), so that every call that reads
- * anything moves it on; a nonce the node names executed whose transaction none of those reads finds holds it at the
- * last page of the block the fallback read, which the next call reads again. Where that is the position the search
- * started from, the search moved nowhere, and the answer is `unreadable` by that read's reason, `history-gap` for a
- * nonce whose transaction is not found, unless what the read found settles or is below the mark asked for. The
- * transaction at the nonce an earlier call's page held, which the position carries as `found`, is read first, before
- * the block's pages: a read of it that the reader rejects
- * or answers out of its form, or that the API answers it does not know or holds unmined (`history-gap`), ends the
- * search at the position the call began from, which still carries it, however far the pages would move it on, and is
- * answered so. One the API answers that no longer decides at the nonce, as one a reorganisation moved off the
- * canonical chain, shows that the block is no longer one the nonce is known to pass at, and the nonce's transaction
- * can land again, in another block or not yet: the read finds it again as it would with no position inside that
- * nonce, by the lookup by origin and nonce, then the fallback's bisection from the height of the position at issue, or
- * 1, to the tip, never reading that transaction again in the call. It goes back no further: each read of that lookup
- * is kept in the position as before, so a node that serves few reads a call still moves the search on; a position
- * carries as `found` only a transaction a read in the same call showed deciding at the nonce, so the lookup starts
- * again once for each transaction that decided at one call and not at a later one, never in a cycle on a chain that
- * stands; and a search read whole gives no position, the next call reading its range again from its start. Every other read, made before the search, ends the search where it began where it fails, and so answers
- * likewise: a rejection `transport`, `too-large` or `unparseable` by its
- * kind, an answer of no documented shape `unparseable`, a height a route does not know `history-gap`, unless what was
- * read before it decides the answer so. A reader for another network than the reference's is `chain-mismatch`. A
- * reference whose payee or origin is not a principal as a Stacks node writes it, or whose position at issue is not a
- * height below 2^64 with an `index_block_hash` (`0x` and 64 hex digits in lower case), and a reference or query not
- * of its form (a search position among them that is not a `StacksCursor`: `for`, a 32-byte digest; a nonce below 2^64;
- * `from`, a nonce at most that, and `again`, one from `from` and below it; `acts`, transaction ids; `end`, a height;
- * `low` and `high` together,
- * heights from 1, `low` at most `high`; `page`, a whole number, and `found`, a 32-byte hash, only where they are one
- * block; `undecoded`, transaction ids), are `unparseable`, with nothing read. A `settled` answer states `presented`:
- * `yes` where the digest of what the landed transaction's origin signed is the reference's `signed`, `no` where it
- * differs, and `unshown` where the reader gives no bytes that are the transaction's. Every `failed` answer states as
- * `through` the search's fixed end. A position at issue above the tip is a range the node has not
+ * fixed at the last nonce the origin had taken at that call's tip, which each position of the search carries with that
+ * tip's height (`StacksCursor.end`); a node whose tip is below that height ends the search, `history-gap`. A `failed`
+ * comes once the search has read the transaction of every nonce up to the end at `bitcoin`, whatever the origin took
+ * after it. The end bounds nothing else: each call reads on to the tip's last nonce, and an act it finds above the end
+ * is answered as found. A nonce the search passes whose transaction is below `bitcoin`, which a reorganisation can
+ * replace, or is found by no lookup, is not passed for good: a position past it carries the lowest
+ * (`StacksCursor.again`) and the tip's last nonce when it was passed (`StacksCursor.to`), and once the search has read
+ * to that one it reads on from the lowest; where it has read to the tip's last nonce, only a later tip gives it more to
+ * read, and the answer states no range left. The acts found below that mark are carried too (`StacksCursor.acts`), by
+ * the position of a search read whole as well, and the next call reads each again before anything else: a read of one
+ * that fails, or that the API answers it does not know while the block it was seen in is below `bitcoin`
+ * (`history-gap`), ends the search at the position the call began from; once that block is at `bitcoin`, such an answer
+ * shows it gone, and it is dropped. The search proves absence: the node's reads of the origin's nonce at the block it
+ * starts from and at the tip, each of a state a node that does not hold it refuses, witness that no nonce of the
+ * account's between them is left unread. The position at issue is none of this ledger's, and proves nothing, where the
+ * node, though it answers for the tip's block, answers none of the position's hash, or answers a nonce the chain does
+ * not bear out, as it answers of another block: one past the nonce at the tip, or one past a nonce whose transaction
+ * lies above the position's height, the one before the start among them, which is read before a `failed` rests on that
+ * start, and which, found by no lookup, leaves the search proving no absence. The read then looks for the act from
+ * where the nonce route answers the origin stood at that height, at most `MAX_SEARCH_NONCES` in a read, and with none
+ * found answers `unreadable`, `position-mismatch` (read-status rules 4 and 19). A search position of another payment's
+ * search, or one a writer changed, which its `check` shows, or one whose `from` is not the nonce the search starts at,
+ * is `unparseable`. A transaction counts only on the canonical chain and included; its mark is `bitcoin` once 6 Bitcoin
+ * blocks stand on the block that anchors it (`nextTenureBurn` against the tip's Bitcoin height), else `block`. A Stacks
+ * transaction has no expiry, so the signed nonce never lapses; read at the tip, a nonce unconsumed there is unconsumed
+ * at the final mark. Two transactions that decide at one nonce of the search, an answer no chain gives, are named as
+ * items it could not decode, and the search reads on past them, its position carrying them; at the signed nonce, which
+ * the read names by its number, they are `unparseable`. The search's position, a `StacksCursor`, names the next nonce
+ * to read and, inside that nonce's fallback, the range its bisection narrowed to, or the page of the block it reached
+ * and the transaction at the nonce a page read held. A read inside the search that ends it keeps what was read: a read
+ * of a nonce's lookup or of its fallback, the read of a transaction either names among them, or the mark read of the
+ * transaction it finds, that the reader rejects, answers out of its form or answers for a height the route does not
+ * know, holds the search where the next call reads that read again (at the nonce, or at the fallback's range or page),
+ * so that every call that reads anything moves it on; a nonce the node names executed whose transaction none of those
+ * reads finds is read past, so that an act after it is found, and read again by a later call. Where that is the
+ * position the search started from, the search moved nowhere, and the answer is `unreadable` by that read's reason, and
+ * `history-gap` where the call began at a nonce whose transaction is not found, unless what the read found settles or
+ * is below the mark asked for. The transaction at the nonce an earlier call's page held, which the position carries as
+ * `found`, is read first, before the block's pages: a read of it that the reader rejects or answers out of its form, or
+ * that the API answers it does not know or holds unmined while the block it was read in is below `bitcoin`
+ * (`history-gap`), ends the search at the position the call began from, which still carries it, however far the pages
+ * would move it on, and is answered so. One the API answers so once that block is at `bitcoin`, or answers as no longer
+ * deciding at the nonce, as one a reorganisation moved off the canonical chain, shows that the block is no longer one
+ * the nonce is known to pass at, and the nonce's transaction can land again, in another block or not yet: the read
+ * finds it again as it would with no position inside that nonce, by the lookup by origin and nonce, then the fallback's
+ * bisection from the height of the position at issue, or 1, to the tip, never reading that transaction again in the
+ * call. It goes back no further: each read of that lookup is kept in the position as before, so a node that serves few
+ * reads a call still moves the search on; a position carries as `found` only a transaction a read in the same call
+ * showed deciding at the nonce, so the lookup starts again once for each transaction that decided at one call and not
+ * at a later one, never in a cycle on a chain that stands; and a search read whole gives no position but for the acts
+ * it carries, the next call reading its range again from its start. Every other read, made before the search, ends the
+ * search where it began where it fails, and so answers likewise: a rejection `transport`, `too-large` or `unparseable`
+ * by its kind, an answer of no documented shape `unparseable`, a height a route does not know `history-gap`, unless
+ * what was read before it decides the answer so. A reader for another network than the reference's is `chain-mismatch`.
+ * A reference whose payee or origin is not a principal as a Stacks node writes it, or whose position at issue is not a
+ * height below 2^64 with an `index_block_hash` (`0x` and 64 hex digits in lower case), and a reference or query not of
+ * its form (a search position among them that is not a `StacksCursor`: `check`, a 32-byte digest; a nonce below 2^64;
+ * `from`, a nonce at most that, and `again`, one from `from` and below it, with `to`, a nonce; `acts`, each a
+ * transaction id and a height; `end`, a nonce and a height; `low` and `high` together, heights from 1, `low` at most
+ * `high`; `page`, a whole number, and `found`, a 32-byte hash, only where they are one block; `undecoded`, transaction
+ * ids), are `unparseable`, with nothing read. A `settled` answer states `presented`: `yes` where the digest of what the
+ * landed transaction's origin signed is the reference's `signed`, `no` where it differs, and `unshown` where the reader
+ * gives no bytes that are the transaction's. Every `failed` answer states as `through` the highest block, at `bitcoin`,
+ * of the transactions up to the end that call read. A position at issue above the tip is a range the node has not
  * reached: the read makes no search for H; the reads before it, of the reference's transaction and of the signed
  * nonce's, whose fallback then bisects from height 1, stand where one is the act, and it answers otherwise `pending`,
- * `search-incomplete`, with range left, at the search position given (read-status rules 18 and 19). Where the
- * reference states no position at issue the read has none (read-status rule 18), and states an absence only by its
- * search from nonce 0, which proves it.
+ * `search-incomplete`, with range left, at the search position given (read-status rules 18 and 19). Where the reference
+ * states no position at issue the read has none (read-status rule 18), and states an absence only by its search from
+ * nonce 0, which proves it.
  */
 export async function stacksStatus(ref: StacksRef & { h: AtrHash }, reader: StacksReader, query: StacksQuery): Promise<StacksStatus> {
   if (!isQuery(query, MARKS)) return UNPARSEABLE;
@@ -844,6 +861,7 @@ export async function stacksStatus(ref: StacksRef & { h: AtrHash }, reader: Stac
   const k = keysOf(ref);
   if (k === undefined || !isObject(reader) || typeof reader.network !== "string") return UNPARSEABLE;
   if (reader.network !== k.network) return { state: "unreadable", reason: "chain-mismatch", foreign: [] };
+  if (search !== undefined && checkOf(keysFor(k), search) !== search.check) return UNPARSEABLE;
   const { search: _, ...rest } = query;
   const read = await readStacks(k, reader, search === undefined ? rest : { ...rest, search });
   if ("unreadable" in read) return { state: "unreadable", reason: read.unreadable, foreign: [] };
@@ -889,9 +907,9 @@ async function readStacks(
 
   // The position at issue the reference states, whose block the search starts from (read-status rule 4).
   const after = k.position?.number;
-  // What every answer states of the read beside what it found: the head it reached, the tip's height, or the search's
-  // fixed end below, through which a `failed` answer is proven; and, where the reference states no position at issue,
-  // that it has none (read-status rule 18).
+  // What every answer states of the read beside what it found: the head it reached, the tip's height, or the final block
+  // below through which a `failed` answer is proven; and, where the reference states no position at issue, that it has
+  // none (read-status rule 18).
   const reached = { history: true, through: tip.height, ...(after === undefined ? { start: "none" as const } : {}) };
   // A read before the search that fails ends the search at the position the call began from: what was read stands
   // where it decides the answer, the act found, and the answer is otherwise unreadable by that read's reason
@@ -900,17 +918,19 @@ async function readStacks(
     facts: { seen, ...(value === undefined ? {} : { value }), search: { whole: false }, ...reached, ended: u.unreadable },
   });
   const given = query.search;
-  // A position of another payment's search carries nothing of this one's.
-  if (given !== undefined && given.for !== k.signed) return unread("unparseable");
   // The acts an earlier call found below the final mark, read again before anything else decides: one that still stands
-  // is the act the answer names, and one a reorganisation returned to the mempool is none, its nonce read again by the
-  // search, which passed it below that mark.
-  for (const id of given?.acts ?? []) {
-    const t = await call(() => reader.transaction(id));
+  // is the act the answer names. One the API answers off the canonical chain is replaced, and is dropped; one it does
+  // not know, or holds unmined, is shown gone only once the final mark has passed the block it was seen in, since an
+  // endpoint behind that block answers the same, and until then ends the read here.
+  for (const { transaction, block } of given?.acts ?? []) {
+    const t = await landedTx(reader, transaction);
     if (isUnread(t)) return endedBefore(t);
-    if (isMempool(t)) continue;
-    if (isObject(t) && "notFound" in t) return endedBefore(unread("history-gap"));
-    if (!isLanded(t) || normalHash(t.txid) !== id) return endedBefore(unread("unparseable"));
+    if (t === null) {
+      const mark = await markAt(block);
+      if (isUnread(mark)) return endedBefore(mark);
+      if (mark !== LEDGER.final) return endedBefore(unread("history-gap"));
+      continue;
+    }
     const u = await add(t);
     if (u !== undefined) return endedBefore(u);
   }
@@ -940,7 +960,7 @@ async function readStacks(
   // above the tip.
   const low = above ? 1n : (after ?? 1n);
   if (consumed && atNonce === undefined) {
-    const t = await transactionAt(reader, k.origin, k.nonce, low, tip.height);
+    const t = await transactionAt(reader, k.origin, k.nonce, low, tip.height, markAt);
     // A read before the search: where it fails, it ends the search where it began; where every read was made and none
     // found the transaction, the nonce is read consumed with its transaction not found.
     if (isHeld(t) && t.missing !== true) return endedBefore(unread(t.unreadable), value);
@@ -996,7 +1016,7 @@ async function readStacks(
       // Before absence rests on that start, the transaction at the last nonce before it is read: it lies at or before
       // the position, so that every nonce the search does not read does. One no lookup finds shows nothing.
       if (final && first > 0n && first - 1n !== k.nonce) {
-        const t = await transactionAt(reader, k.origin, first - 1n, 1n, tip.height);
+        const t = await transactionAt(reader, k.origin, first - 1n, 1n, tip.height, markAt);
         if (isHeld(t) && t.missing !== true) return endedBefore(unread(t.unreadable), value);
         if (isHeld(t) || isUndecodable(t)) shown = false;
         else mismatch = past(t.landed);
@@ -1011,14 +1031,17 @@ async function readStacks(
     }
   }
   if (given !== undefined && !mismatch && given.from !== first) return endedBefore(unread("unparseable"), value);
-  // The search's end: the tip, or, once a call read the transaction at the signed nonce at the final mark, that call's
-  // tip, which the position given carries, so that the search ends however many nonces the origin takes after it. A
-  // node whose tip is below that call's does not hold the range it bounds; and no read fixed an end below the block
-  // that transaction lies in.
-  if (given?.end !== undefined && given.end > tip.height) return endedBefore(unread("history-gap"), value);
-  if (given?.end !== undefined && atNonce !== undefined && atNonce.blockHeight > given.end) return endedBefore(unread("unparseable"), value);
-  const end = consumed ? (given?.end ?? (final ? tip.height : undefined)) : undefined;
+  // The search's end: the tip's last nonce, or, once a call read the transaction at the signed nonce at the final mark,
+  // the last at that call's tip, which the position given carries, so that the search ends however many nonces the
+  // origin takes after it. A node whose tip is below that call's does not hold the range it bounds; one at which the
+  // origin has taken fewer, as a reorganisation leaves it, bounds it at the last of them.
+  if (given?.end !== undefined && given.end.height > tip.height) return endedBefore(unread("history-gap"), value);
   const top = last ?? -1n;
+  const end = consumed ? (given?.end ?? (final ? { nonce: top, height: tip.height } : undefined)) : undefined;
+  const bound = end === undefined || end.nonce > top ? top : end.nonce;
+  // The last nonce this call reads to: the tip's, or, where the position given is past a nonce to read again, the one
+  // that was when it passed it, so that the search reads that nonce again however many the origin takes.
+  const limit = given?.to !== undefined && given.to < top ? given.to : top;
   const start: StacksPlace = given === undefined ? { nonce: first } : placeOf(given);
   let next = start.nonce;
   const undecoded: Undecoded[] = [];
@@ -1034,9 +1057,13 @@ async function readStacks(
     held = at;
     if (samePlace(at, start)) ended = reason;
   };
-  // The lowest nonce this call passed whose transaction is below the final mark, which a reorganisation can replace.
+  // The lowest nonce up to the end this call passed that the search must read again: one whose transaction is below the
+  // final mark, which a reorganisation can replace, or one whose transaction no lookup found.
   let open: bigint | undefined;
-  for (let read = 0; next <= top; next++) {
+  let missing: bigint | undefined;
+  // The highest block the read found final, of the transactions up to the end: the head a `failed` is proven to.
+  let through = final && atNonce !== undefined ? atNonce.blockHeight : tip.height;
+  for (let read = 0; next <= limit; next++) {
     // The transaction at the signed nonce, which every call reads again before its search.
     if (next === k.nonce && consumed) continue;
     if (read === MAX_SEARCH_NONCES) {
@@ -1047,7 +1074,16 @@ async function readStacks(
     // The fallback's progress the position it started from carries, at that nonce.
     const { nonce: _, low: from, high: to, ...onPage } = start;
     const reach = next === start.nonce && from !== undefined && to !== undefined ? { low: from, high: to, ...onPage } : undefined;
-    const t = await transactionAt(reader, k.origin, next, low, tip.height, reach);
+    const t = await transactionAt(reader, k.origin, next, low, tip.height, markAt, reach);
+    if (isHeld(t) && t.missing === true) {
+      // A nonce the node names taken whose transaction no read finds holds every `failed`, and the search reads on past
+      // it, so that an act after it is found.
+      if (next <= bound) {
+        open ??= next;
+        missing ??= next;
+      }
+      continue;
+    }
     if (isHeld(t)) {
       for (const id of t.undecodable) undecoded.push({ transaction: id });
       stop(t.held, t.unreadable);
@@ -1062,32 +1098,46 @@ async function readStacks(
       stop(t.at, u.unreadable);
       break;
     }
-    // A transaction above the fixed end is past the range, as is every nonce after it; an act there, read, stands.
-    if (end !== undefined && !t.landed.unanchored && t.landed.blockHeight > end) break;
+    if (next > bound) continue;
     const mark = t.landed.unanchored ? "block" : await markAt(t.landed.blockHeight);
     if (isUnread(mark)) {
       stop(t.at, mark.unreadable);
       break;
     }
     if (mark !== LEDGER.final) open ??= next;
+    else if (end !== undefined && t.landed.blockHeight > through) through = t.landed.blockHeight;
   }
-  const passed = given?.again;
-  // What a position of this search carries: whose it is, the acts found that a reorganisation can still take off the
+  // What a position of this search carries: its start, the acts found that a reorganisation can still take off the
   // chain, and its fixed end.
-  const acts = seen.filter((s) => s.carries && s.party === "payer" && s.result === "succeeded" && s !== own && s.mark !== LEDGER.final).map((s) => s.transaction as Hex);
-  const carried = { for: k.signed, from: first, ...(acts.length === 0 ? {} : { acts }), ...(end === undefined ? {} : { end }) };
+  const acts = seen
+    .filter((s) => s.carries && s.party === "payer" && s.result === "succeeded" && s !== own && s.mark !== LEDGER.final)
+    .map((s) => ({ transaction: s.transaction as Hex, block: s.position ?? tip.height }));
+  const at = (place: StacksPlace & Pick<StacksCursor, "again" | "to">): StacksCursor =>
+    sealed(keysFor(k), { from: first, ...place, ...(acts.length === 0 ? {} : { acts }), ...(end === undefined ? {} : { end }) });
+  const again = given?.again ?? open;
+  const stands = undecoded.length > 0 || (given?.undecoded ?? []).length > 0;
   let search: Facts<bigint, StacksMark, StacksCursor>["search"];
-  if (held !== undefined) {
-    const again = passed ?? open;
-    search = { whole: false, at: { ...carried, ...held, ...(again === undefined ? {} : { again }) } };
-  } else if (passed !== undefined) {
-    // Read to its end, but for the nonces an earlier call passed below the final mark, which a reorganisation can have
-    // replaced since: the search reads them again from the lowest, and is whole where one call reads all that can still
-    // change. Where they are more than one call reads, only a later tip, which makes them final, lets it end.
-    search = { whole: false, at: { ...carried, nonce: passed }, rangeLeft: next - passed <= BigInt(MAX_SEARCH_NONCES) };
+  if (end !== undefined && next > bound && again === undefined && !stands && shown && !mismatch) {
+    // Every nonce up to the end is read at the final mark, and nothing holds the answer: what a read above the end did
+    // not reach decides nothing, and an act one found there stands.
+    // An act found there that a reorganisation can still take off the chain is carried, past what need not be read again.
+    search = { whole: true, proven: true, ...(acts.length === 0 ? {} : { at: at({ nonce: bound + 1n }) }) };
+    ended = undefined;
+  } else if (held !== undefined) {
+    search = {
+      whole: false,
+      at: at({ ...held, ...(again === undefined ? {} : { again, to: limit }) }),
+    };
+  } else if (again !== undefined && (end !== undefined || given?.again !== undefined || missing !== undefined)) {
+    // Read as far as this call reads, but for the nonces below that can still change, or that no lookup found: the next
+    // call reads on from the lowest, and once the tip's last nonce is read only a later tip gives it more to read. One
+    // no lookup found, at the nonce the call began at, is a gap in the endpoint's history the next call would meet again.
+    search = { whole: false, at: at({ nonce: again }), ...(limit < top ? {} : { rangeLeft: false }) };
+    if (missing === again && again === start.nonce) ended = "history-gap";
   } else {
-    // Read whole, it gives no position: the next call reads it again from its start.
-    search = { whole: true, proven: !mismatch && shown };
+    // Read whole, it gives no position but for the acts it found that a reorganisation can still take off the chain: the
+    // next call reads it again from its start, and on to its own tip.
+    search = { whole: true, proven: !mismatch && shown, ...(acts.length === 0 ? {} : { at: at({ nonce: first }) }) };
   }
   const facts = {
     seen,
@@ -1095,7 +1145,7 @@ async function readStacks(
     search,
     undecoded,
     ...reached,
-    ...(end === undefined ? {} : { through: end }),
+    through,
     ...(mismatch ? { start: "mismatch" as const } : {}),
     ...(ended === undefined ? {} : { ended }),
   };
@@ -1119,39 +1169,39 @@ function samePlace(a: StacksPlace, b: StacksPlace): boolean {
 }
 
 /**
- * A search position as `stacksStatus` takes it, or undefined where it is not a `StacksCursor`: `for`, a 32-byte digest;
- * `nonce` a nonce; `from`, a nonce at most `nonce`; `again`, where given, a nonce from `from` and below `nonce`; `acts`,
- * where given, transaction ids; `end`, where given, a height; `low` and `high` given together, heights from 1 with
- * `low` at most `high`; `page`, a whole number, and `found`, a 32-byte hash, only where they are one block; and
- * `undecoded`, where given, transaction ids. The position the read resumes from is rebuilt without `undecoded`, which
- * `decide` reads from the query's own.
+ * A search position as `stacksStatus` takes it, or undefined where it is not a `StacksCursor`: `check`, a 32-byte digest;
+ * `nonce` a nonce; `from`, a nonce at most `nonce`; `again` and `to` given together, a nonce from `from` and below `nonce`, and
+ * a nonce; `acts`, where given, each a transaction id and a height; `end`, where given, a nonce and a
+ * height; `low` and `high` given together, heights from 1 with `low` at most `high`; `page`, a whole number, and
+ * `found`, a 32-byte hash, only where they are one block; and `undecoded`, where given, transaction ids.
  */
 function cursorOf(v: unknown): StacksCursor | undefined {
-  if (!isObject(v) || typeof v["nonce"] !== "bigint" || v["nonce"] < 0n || v["nonce"] >= NONCE_LIMIT) return undefined;
-  const u = v["undecoded"];
-  if (u !== undefined && !(Array.isArray(u) && u.every((t) => typeof t === "string" && t !== ""))) return undefined;
-  const { for: whose, nonce, from, low, high, page, found, again, acts, end } = v as Record<string, unknown> & { nonce: bigint };
-  const signed = normalHash(whose);
-  if (signed === null || typeof from !== "bigint" || from < 0n || from > nonce) return undefined;
-  if (again !== undefined && !(typeof again === "bigint" && again >= from && again < nonce)) return undefined;
-  if (end !== undefined && !(typeof end === "bigint" && end >= 0n)) return undefined;
-  let ids: Hex[] | undefined;
-  if (acts !== undefined) {
-    if (!Array.isArray(acts)) return undefined;
-    ids = [];
-    for (const a of acts) {
-      const id = normalHash(a);
-      if (id === null) return undefined;
-      ids.push(id as Hex);
-    }
+  const u64 = (n: unknown): n is bigint => typeof n === "bigint" && n >= 0n && n < NONCE_LIMIT;
+  if (!isObject(v) || !u64(v["nonce"])) return undefined;
+  const { check, nonce, from, low, high, page, found, again, to, acts, end, undecoded } = v as Record<string, unknown> & { nonce: bigint };
+  if (undecoded !== undefined && !(Array.isArray(undecoded) && undecoded.every((t) => typeof t === "string" && t !== ""))) return undefined;
+  const digest = normalHash(check);
+  if (digest === null || !u64(from) || from > nonce) return undefined;
+  if (again !== undefined && !(u64(again) && again >= from && again < nonce)) return undefined;
+  if ((again === undefined) !== (to === undefined) || !(to === undefined || u64(to))) return undefined;
+  if (end !== undefined && !(isObject(end) && u64(end["nonce"]) && u64(end["height"]))) return undefined;
+  const carried: { transaction: Hex; block: bigint }[] = [];
+  if (acts !== undefined && !Array.isArray(acts)) return undefined;
+  for (const a of (acts ?? []) as unknown[]) {
+    const id = isObject(a) ? normalHash(a["transaction"]) : null;
+    const block = isObject(a) ? a["block"] : undefined;
+    if (id === null || !u64(block)) return undefined;
+    carried.push({ transaction: id as Hex, block });
   }
   const base = {
-    for: signed as Hex,
+    check: digest as Hex,
     from,
     nonce,
     ...(again === undefined ? {} : { again }),
-    ...(ids === undefined ? {} : { acts: ids }),
-    ...(end === undefined ? {} : { end }),
+    ...(to === undefined ? {} : { to }),
+    ...(acts === undefined ? {} : { acts: carried }),
+    ...(end === undefined ? {} : { end: { nonce: end["nonce"] as bigint, height: end["height"] as bigint } }),
+    ...(undecoded === undefined ? {} : { undecoded: undecoded as string[] }),
   };
   if (low === undefined && high === undefined) return page === undefined && found === undefined ? base : undefined;
   if (typeof low !== "bigint" || typeof high !== "bigint" || low < 1n || low > high) return undefined;
