@@ -16,7 +16,7 @@ import {
   type CardanoReader,
   type CardanoRef,
 } from "../src/cardano.js";
-import { CRED, REF_INPUT, addressOf, bech, credOf, inputN, masumiDatum, readerOf, refFor, txOf, type World } from "./cardano-world.js";
+import { CRED, REF_INPUT, addressOf, bech, blockHashAt, credOf, inputN, masumiDatum, readerOf, refFor, txOf, type World } from "./cardano-world.js";
 import { pairingOf } from "../src/index.js";
 import type { PaymentRequired, PaymentRequirements } from "../src/x402.js";
 import { rowsOf } from "./rows.js";
@@ -32,8 +32,6 @@ const H: `0x${string}` = V.fixed.H;
 const O = V.fixed.O;
 const LINK: string = V.fixed.link;
 const TX: Record<string, string> = { V2: V.V2.transactionBase64, V3: V.V3.transactionBase64 };
-/** A block's hash in Cardano's spelling, 64 hex digits in lower case, for a position at issue; no read checks it yet. */
-const POSITION_HASH = "010a72de1932eadc6019318de078277ebb9f0ffd681d5dd8900dd636116b462b";
 function payment(transaction: string, accepted = O) {
   return { x402Version: 2, accepted, payload: { transaction, nonce: V.fixed.nonce } };
 }
@@ -46,16 +44,15 @@ type Tip = { blockHeight: string; slot: string };
 type OnChain = { blockHeight: string; slot: string; valid: boolean } | { notFound: true; slot: string } | null;
 
 /**
- * A scripted reader. `slotAt` answers `deep`'s slot at `deep`'s height, and null (no block held) at any other. A `tx`
- * of null is a lookup that finds nothing from an indexer at the tip's slot.
+ * A scripted reader of the one transaction `recover` reads. A `tx` of null is a lookup that finds nothing from an indexer
+ * at the tip's slot.
  */
 function reader(
   tip: Tip,
   tx: OnChain | "error",
   cbor?: string,
   network = "cardano:preprod",
-  deep?: Tip,
-): CardanoReader & { calls: number; heights: bigint[] } {
+): CardanoReader & { calls: number } {
   const unread = async (): Promise<never> => {
     throw new Error("recover reads the transaction alone");
   };
@@ -66,17 +63,12 @@ function reader(
     inputAddresses: unread,
     credentialTransactions: unread,
     calls: 0,
-    heights: [] as bigint[],
     async tip() {
       r.calls++;
       if (tx === "error") throw new ReaderError("timeout");
       return { blockHeight: BigInt(tip.blockHeight), slot: BigInt(tip.slot) };
     },
-    async slotAt(blockHeight: bigint) {
-      r.calls++;
-      r.heights.push(blockHeight);
-      return deep !== undefined && BigInt(deep.blockHeight) === blockHeight ? BigInt(deep.slot) : null;
-    },
+    blockAt: unread,
     async transaction(_id: `0x${string}`, withCbor: boolean) {
       r.calls++;
       if (tx === "error") throw new ReaderError("timeout");
@@ -220,7 +212,7 @@ describe("status over a constructed ledger", () => {
   });
   const q = (act: "payment" | "agreement" = "payment", more: object = {}) => ({ act, finality: 10n, ...more });
   // The position at issue every reference here carries, as the option states it: height 1000 and its block's hash.
-  const refAt = (...a: Parameters<typeof refFor>): CardanoRef => ({ ...refFor(...a), position: { number: 1000n, hash: POSITION_HASH } });
+  const refAt = (...a: Parameters<typeof refFor>): CardanoRef => ({ ...refFor(...a), position: { number: 1000n, hash: blockHashAt(1000n) } });
   const read = async (w: World, ref: CardanoRef = refAt(P.id, H, "default", TTL), query: object = q()) =>
     plain(await (ref.method === "default" ? exactCardano : exactCardanoLock).status(ref, readerOf(w), query as never));
 
@@ -567,10 +559,10 @@ describe("status over a constructed ledger", () => {
       // (its slot below the tip's), which still reads it unspent.
       const lagging = (txs: World["txs"]) => {
         const reader = readerOf(world({ txs, output: { address: bech(addressOf("payer")), slot: 1090n * 20n } }));
-        const slotAt = reader.slotAt.bind(reader);
-        reader.slotAt = async (height) => {
+        const blockAt = reader.blockAt.bind(reader);
+        reader.blockAt = async (height) => {
           if (height === 1090n) throw new ReaderError("transport", "rate limited");
-          return slotAt(height);
+          return blockAt(height);
         };
         return reader;
       };
@@ -592,7 +584,7 @@ describe("status over a constructed ledger", () => {
     const limited = (w: World) => {
       const reader = readerOf(w);
       let calls = 0;
-      for (const name of ["securityParam", "tip", "slotAt", "output", "transaction", "inputAddresses", "credentialTransactions"] as const) {
+      for (const name of ["securityParam", "tip", "blockAt", "output", "transaction", "inputAddresses", "credentialTransactions"] as const) {
         const f = (reader[name] as (...a: unknown[]) => Promise<unknown>).bind(reader);
         (reader as unknown as Record<string, unknown>)[name] = async (...a: unknown[]) => {
           if (++calls > 10) throw new ReaderError("transport", "rate limited");
@@ -1182,10 +1174,10 @@ describe("the read kit's lock form runs the script lock's read", () => {
         if (outcome === "ran" && runsOnScript(c)) ran.push(`${c.case} (act ${act})`);
       }
     }
-    // The 46 cases the lock runs whose acts are each of their kind: those its data takes, less those its profile states
+    // The 48 cases the lock runs whose acts are each of their kind: those its data takes, less those its profile states
     // cannot arise, the four `instrument-live` cases among them (rule 17: the input is counted unconsumed only from the
     // indexer and the search).
-    rowsOf(ran, "the lock's cases on the script lock", { exact: 46 });
+    rowsOf(ran, "the lock's cases on the script lock", { exact: 48 });
     expect([...SCRIPT_RAN].sort()).toEqual(ran.sort());
   });
 });

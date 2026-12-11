@@ -116,6 +116,9 @@ export interface LedgerTx {
   holders: Who[];
 }
 
+/** The hash of the constructed ledger's block at `height`, 64 hex digits in lower case: the height, in 32 bytes. */
+export const blockHashAt = (height: bigint): string => height.toString(16).padStart(64, "0");
+
 /** A constructed ledger, and the reader over it. Slots are 20 per block; heights below `held` are not held. */
 export interface World {
   network?: CardanoReader["network"];
@@ -154,10 +157,10 @@ export function readerOf(w: World): CardanoReader & { calls: string[] } {
       check("tip");
       return { blockHeight: w.tip, slot: w.tip * 20n };
     },
-    async slotAt(height: bigint) {
-      check("slotAt");
-      if (height === 0n) return w.genesis ? 0n : null;
-      return height >= w.held && height <= w.tip ? height * 20n : null;
+    async blockAt(height: bigint) {
+      check("blockAt");
+      const held = height === 0n ? w.genesis : height >= w.held && height <= w.tip;
+      return held ? { slot: height * 20n, hash: blockHashAt(height) } : null;
     },
     async transaction(id: `0x${string}`, withCbor: boolean) {
       check("transaction");
