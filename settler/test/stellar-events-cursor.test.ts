@@ -227,6 +227,7 @@ describe("Stellar: a page ends the range only by a cursor that shows the scan re
       passphrase: async () => NETWORK["passphrase"] as string,
       latestLedger: async () => ({ sequence: head }),
       transaction: async () => ({ status: "NOT_FOUND" as const, ...RANGE }),
+      ledgerHash: async () => null,
       // Every page empty, its cursor 50,000 ledgers on: past the head the search read.
       events: async (f: { cursor?: string }) => ({
         events: [],

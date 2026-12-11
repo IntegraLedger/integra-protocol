@@ -109,10 +109,10 @@ describe("x402/exact/stellar/precondition: a read that ends the search where the
 describe("x402/exact/stellar/precondition: a search read through answers its position at the latest closed ledger", () => {
   it("the next call resumes there, past an RPC's retention above the search's start, and a node behind it is history-gap", async () => {
     const first = await read(readerOf([], { latest: LATEST - 10 }));
-    expect(first).toStrictEqual({ state: "pending", reason: "instrument-live", search: { position: lastPositionOf(LATEST - 10) }, rangeLeft: false, foreign: [] });
+    expect(first).toStrictEqual({ state: "pending", reason: "absence-unproven", search: { position: lastPositionOf(LATEST - 10) }, rangeLeft: false, foreign: [] });
     // Its retention now starts above the ledger the sale was issued at: read from there, the search reads no history.
     const resumed = await read(readerOf([], { latest: LATEST, oldest: LATEST - 10 }), first["search"]);
-    expect(resumed).toStrictEqual({ state: "pending", reason: "instrument-live", search: { position: lastPositionOf(LATEST) }, rangeLeft: false, foreign: [] });
+    expect(resumed).toStrictEqual({ state: "pending", reason: "absence-unproven", search: { position: lastPositionOf(LATEST) }, rangeLeft: false, foreign: [] });
     // A node of the RPC's pool that has not closed the ledger the search resumes from reads nothing past it.
     // It does not hold what the read asks: history-gap at the position the call began from (read-status rule 19).
     const behind = await read(readerOf([], { latest: LATEST - 11, oldest: LATEST - 20 }), first["search"]);

@@ -71,6 +71,11 @@ const scannedThrough = (c: string): number | undefined => {
 };
 /** The RPC's refusal of a `startLedger` outside what it holds, which names that range. */
 const OUT_OF_RANGE = /^startLedger must be within the ledger range: ([0-9]+) - ([0-9]+)$/;
+/** Stellar RPC's refusal of a `getLedgers` from a ledger it does not hold, naming the range it holds. */
+const LEDGERS_OUT_OF_RANGE = /^start ledger \([0-9]+\) must be between the oldest ledger: [0-9]+ and the latest ledger: [0-9]+ for this rpc instance$/;
+
+/** A fault's message as the RPC gave it. */
+const messageOf = (e: RpcFault): string => e.message.slice(e.message.indexOf(": ") + 2);
 
 export interface StellarNode {
   passphrase(deadline: number): Promise<string>;
@@ -163,6 +168,19 @@ export function stellarNode(url: string, options: { eventsTimeoutMs?: number } =
       return {
         passphrase: () => node.passphrase(deadline),
         latestLedger: () => node.latestLedger(deadline),
+        // Stellar RPC names a ledger's hash in `getLedgers` alone, which answers the ledger's whole metadata with it.
+        async ledgerHash(sequence) {
+          let r: Record<string, unknown>;
+          try {
+            r = await call("getLedgers", { startLedger: sequence, pagination: { limit: 1 } }, deadline);
+          } catch (e) {
+            if (e instanceof RpcFault && e.code === -32600 && LEDGERS_OUT_OF_RANGE.test(messageOf(e))) return null;
+            throw e;
+          }
+          const ledger: unknown = Array.isArray(r["ledgers"]) ? r["ledgers"][0] : undefined;
+          if (!isObject(ledger) || ledger["sequence"] !== sequence || typeof ledger["hash"] !== "string") return malformed("getLedgers");
+          return ledger["hash"];
+        },
         async transaction(hash) {
           const t = await node.transaction(hash, deadline);
           return {
@@ -189,7 +207,7 @@ export function stellarNode(url: string, options: { eventsTimeoutMs?: number } =
           try {
             r = await call("getEvents", params, deadline, eventsCap);
           } catch (e) {
-            const range = e instanceof RpcFault && e.code === -32600 && f.cursor === undefined ? OUT_OF_RANGE.exec(e.message.slice(e.message.indexOf(": ") + 2)) : null;
+            const range = e instanceof RpcFault && e.code === -32600 && f.cursor === undefined ? OUT_OF_RANGE.exec(messageOf(e)) : null;
             const oldest = range === null ? NaN : Number(range[1]);
             const latest = range === null ? NaN : Number(range[2]);
             if (isLedger(oldest) && isLedger(latest) && oldest > f.fromLedger) return { events: [], oldestLedger: oldest, latestLedger: latest };
