@@ -53,14 +53,14 @@ describe("mpp/charge/xrpl: rippled answers the payment by its hash over a range 
   it("a payment validated before the issue ledger is not this sale's: pending, never settled", async () => {
     const { reader, ranges } = serverOf(1000);
     const answer = await xrplChargeStatus(ref(960), reader, { act: "payment", finality: "validated" });
-    expect(answer).toStrictEqual({ state: "pending", reason: "not-found", rangeLeft: false, foreign: [] });
+    expect(answer).toStrictEqual({ state: "pending", reason: "not-found", search: { ledger: 1001, lookup: true }, rangeLeft: false, foreign: [] });
     expect(ranges).toStrictEqual([{ min: 960, max: 1000 }]);
   });
 
   it("a payment validated past the validated ledger the read holds: pending, never settled", async () => {
     const { reader, ranges } = serverOf(940);
     const answer = await xrplChargeStatus(ref(900), reader, { act: "payment", finality: "validated" });
-    expect(answer).toStrictEqual({ state: "pending", reason: "not-found", rangeLeft: false, foreign: [] });
+    expect(answer).toStrictEqual({ state: "pending", reason: "not-found", search: { ledger: 941, lookup: true }, rangeLeft: false, foreign: [] });
     expect(ranges).toStrictEqual([{ min: 900, max: 940 }]);
   });
 });

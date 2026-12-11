@@ -45,7 +45,8 @@ export type CaseAnswer = StatusAnswer<number, CaseMark, number>;
 /**
  * A case made on a pairing's ledger for one act: the call of its `status`, with the answer put back in the cases' terms;
  * and `searched`, false where the pairing's read makes no search in this case, as a read that searches only before a
- * `failed` makes none where the value reads live, so that its answer carries no position its search reached.
+ * `failed` makes none where the value reads live, or makes one its profile states gives no position, so that its answer
+ * carries no position its search reached.
  */
 export interface Arranged {
   readonly run: () => Promise<CaseAnswer>;

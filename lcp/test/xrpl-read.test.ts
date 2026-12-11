@@ -211,7 +211,7 @@ describe("x402/exact/xrpl read: a search resumed across calls", () => {
     const txs = [landed(row.landed!, { delivered: "1000000" }), filler(row, 1, 995), filler(row, 2, 998)];
     const [control] = await resumed(row, () => serverOf(row, txs, 2, false));
     expect(control).toStrictEqual(row.expect);
-    expectResumed(await resumed(row, () => serverOf(row, txs, 2, true)), { ledger: 998, seq: 0, found: txs[0]!.hash, counted: { sequence: 2, tickets: 0 } }, control);
+    expectResumed(await resumed(row, () => serverOf(row, txs, 2, true)), { ledger: 998, seq: 0, found: txs[0]!.hash, counted: { sequence: 2, tickets: 0 }, end: 1000 }, control);
   });
 
   it("carries the payment's own copy validated with a tec result that only the search met: the resumed search answers transaction-failed", async () => {
@@ -219,7 +219,7 @@ describe("x402/exact/xrpl read: a search resumed across calls", () => {
     const txs = [landed(row.landed!, { result: "tecPATH_DRY" }), filler(row, 1, 995), filler(row, 2, 998)];
     const [control] = await resumed(row, () => serverOf(row, txs, 2, false));
     expect(control).toMatchObject({ state: "failed", reason: "transaction-failed", transaction: txs[0]!.hash });
-    expectResumed(await resumed(row, () => serverOf(row, txs, 2, true)), { ledger: 998, seq: 0, found: txs[0]!.hash, counted: { sequence: 2, tickets: 0 } }, control);
+    expectResumed(await resumed(row, () => serverOf(row, txs, 2, true)), { ledger: 998, seq: 0, found: txs[0]!.hash, counted: { sequence: 2, tickets: 0 }, end: 1000 }, control);
   });
 
   it(`carries it at the bound of ${XRPL_MAX_PAGES} pages a call, every page served`, async () => {
@@ -229,7 +229,7 @@ describe("x402/exact/xrpl read: a search resumed across calls", () => {
     expect(control).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: txs[0]!.hash });
     // The position is the first transaction the bound left unread, every one before it counted.
     const next = txs[XRPL_MAX_PAGES]!.ledgerIndex!;
-    const position = { ledger: next, seq: 0, found: txs[0]!.hash, counted: { sequence: XRPL_MAX_PAGES, tickets: 0 } };
+    const position = { ledger: next, seq: 0, found: txs[0]!.hash, counted: { sequence: XRPL_MAX_PAGES, tickets: 0 }, end: 1000 };
     expectResumed(await resumed(row, () => serverOf(row, txs, 1, false)), position, control);
   });
 
@@ -240,7 +240,7 @@ describe("x402/exact/xrpl read: a search resumed across calls", () => {
     const txs = [filler(row, 1, 960), filler(row, 2, 970), landed(row.landed!, { ledgerIndex: 995, delivered: "1000000" })];
     const [control] = await resumed(row, () => serverOf(row, txs, 2, false));
     expect(control).toMatchObject({ state: "settled", transaction: txs[2]!.hash, position: 995 });
-    expectResumed(await resumed(row, () => serverOf(row, txs, 2, true)), { ledger: 995, seq: 0, counted: { sequence: 2, tickets: 0 } }, control);
+    expectResumed(await resumed(row, () => serverOf(row, txs, 2, true)), { ledger: 995, seq: 0, counted: { sequence: 2, tickets: 0 }, end: 1000 }, control);
   });
 
   // A page out of the reader's form after a page was read ends the search as a page the server fails does
@@ -257,7 +257,7 @@ describe("x402/exact/xrpl read: a search resumed across calls", () => {
     const row = rowOf("a re-signed copy");
     const txs = [filler(row, 1, 960), filler(row, 2, 970), landed(row.landed!, { ledgerIndex: 995, delivered: "1000000" })];
     const [control] = await resumed(row, () => serverOf(row, txs, 2, false));
-    expectResumed(await resumed(row, () => serverOf(row, txs, 2, "out-of-form")), { ledger: 995, seq: 0, counted: { sequence: 2, tickets: 0 } }, control);
+    expectResumed(await resumed(row, () => serverOf(row, txs, 2, "out-of-form")), { ledger: 995, seq: 0, counted: { sequence: 2, tickets: 0 }, end: 1000 }, control);
   });
 
   // A transaction a page answered out of the reader's form, its `validated` not a boolean, was an item the search could
@@ -282,7 +282,7 @@ describe("x402/exact/xrpl read: a search resumed across calls", () => {
     const query = { act: "payment", finality: "validated" } as const;
     const answer = await exactXrpl.status(ref, flaky, query);
     // Held at the page out of form, the act's own place, the filler before it counted.
-    expect(answer).toStrictEqual({ state: "pending", reason: "search-incomplete", search: { ledger: 970, seq: 0, counted: { sequence: 1, tickets: 0 } }, rangeLeft: true, foreign: [] });
+    expect(answer).toStrictEqual({ state: "pending", reason: "search-incomplete", search: { ledger: 970, seq: 0, counted: { sequence: 1, tickets: 0 }, end: 1000 }, rangeLeft: true, foreign: [] });
     const search = (answer as { search: XrplCursor }).search;
     expect(await exactXrpl.status(ref, serverOf(row, txs, 1, false), { ...query, search })).toMatchObject({
       state: "settled",
@@ -307,7 +307,7 @@ describe("x402/exact/xrpl read: a search resumed across calls", () => {
     };
     const answers = await resumed(row, () => faulty);
     expect(answers).toStrictEqual([
-      { state: "pending", reason: "search-incomplete", search: { ledger: 970, seq: 1, counted: { sequence: 2, tickets: 0 } }, rangeLeft: true, foreign: [] },
+      { state: "pending", reason: "search-incomplete", search: { ledger: 970, seq: 1, counted: { sequence: 2, tickets: 0 }, end: 1000 }, rangeLeft: true, foreign: [] },
       { state: "unreadable", reason: "too-large", foreign: [] },
     ]);
   });
@@ -326,7 +326,7 @@ describe("x402/exact/xrpl read: a search resumed across calls", () => {
       return { ...limited, tx: async (h, r) => (h === took.hash ? answer(h, r) : limited.tx(h, r)) };
     };
     const states = (answers: readonly XrplStatus[]) => answers.map((a) => (a.state === "pending" ? [a.state, a.reason, a.search] : [a.state, "reason" in a ? a.reason : undefined]));
-    const moving = [["pending", "search-incomplete", { ledger: 995, seq: 0, found: took.hash, counted: { sequence: 2, tickets: 0 } }]];
+    const moving = [["pending", "search-incomplete", { ledger: 995, seq: 0, found: took.hash, counted: { sequence: 2, tickets: 0 }, end: 1000 }]];
     const failing = withTook(async () => {
       throw new ReaderError("transport", "rate limited");
     });
@@ -369,13 +369,13 @@ describe("mpp/charge/xrpl read: a payment presented by its hash alone, issued mo
     do {
       const a = await xrplChargeStatus(ref, serverOf(served), { act: "payment", finality: "validated", ...(search === undefined ? {} : { search }) });
       answers.push(a);
-      search = a.state === "pending" ? a.search : undefined;
+      search = a.state === "pending" && a.rangeLeft ? a.search : undefined;
     } while (search !== undefined && answers.length < 8);
     return answers;
   };
 
   it("shows it absent in ranges rippled serves, in one call or across calls through a server that serves two a read", async () => {
-    const notFound = { state: "pending", reason: "not-found", rangeLeft: false, foreign: [] };
+    const notFound = { state: "pending", reason: "not-found", search: { ledger: VALIDATED + 1, lookup: true }, rangeLeft: false, foreign: [] };
     expect(await read(Infinity)).toStrictEqual([notFound]);
     expect(await read(2)).toStrictEqual([
       { state: "pending", reason: "search-incomplete", search: { ledger: FROM + 2 * 1001, lookup: true }, rangeLeft: true, foreign: [] },
@@ -449,6 +449,9 @@ describe("x402/exact/xrpl read: a server that refuses account_tx below the ledge
     async accountInfo(account, ledger) {
       const r = await rpc("account_info", { account, ledger_index: ledger });
       return { sequence: (r["account_data"] as { Sequence: number }).Sequence, ledgerIndex: r["ledger_index"] as number };
+    },
+    ledger: async () => {
+      throw new Error("not recorded");
     },
     ticket: async () => {
       throw new Error("not recorded");

@@ -1113,10 +1113,10 @@
   ]
  },
  "position": {
-  "about": "The position at issue an option of the pairing states (read-status rule 4; the profile x402-upto-xrpl.md, rule 7), in extra.legalContextPosition: a validated ledger's index as a decimal string and its ledger_hash, 64 hex digits in upper case as rippled writes it, the ledger the channel's create must come after. reference of fixed.P with its accepted fixed.O stating it, beside fixed.O stating it, gives reference.expect with position, the index as a number and the hash as stated. Each refused row presents fixed.P with its accepted fixed.O stating the member accepted gives, none where accepted is null, beside fixed.O with the member option gives, stated where the row gives no option and none where option is null; and is refused with the row's code: a presented accepted that is not the option, compared as RFC 8785 JSON, x402/accepted-not-option; a member that is not a position in the XRP Ledger's spelling, x402/issue-position-malformed (position-at-issue.json).",
+  "about": "The position at issue an option of the pairing states (read-status rule 4; the profile x402-upto-xrpl.md, rule 7), in extra.legalContextPosition: a validated ledger's index as a decimal string and its ledger_hash, 64 hex digits in upper case as rippled writes it, the ledger the channel's create must come after. Here Testnet ledger 387000 and its hash, as rippled answered them at s.altnet.rippletest.net on 2026-12-11 (test/fixtures/xrpl-ledger-testnet.json). reference of fixed.P with its accepted fixed.O stating it, beside fixed.O stating it, gives reference.expect with position, the index as a number and the hash as stated. Each refused row presents fixed.P with its accepted fixed.O stating the member accepted gives, none where accepted is null, beside fixed.O with the member option gives, stated where the row gives no option and none where option is null; and is refused with the row's code: a presented accepted that is not the option, compared as RFC 8785 JSON, x402/accepted-not-option; a member that is not a position in the XRP Ledger's spelling, x402/issue-position-malformed (position-at-issue.json).",
   "stated": {
-   "number": "950",
-   "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
+   "number": "387000",
+   "hash": "42B348D1B07549D0ACEC76347791EAF8B2D25916F49EB1A98DE95B2B83A26E63"
   },
   "expectReference": {
    "network": "xrpl:1",
@@ -1124,16 +1124,16 @@
    "payer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
    "payee": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
    "position": {
-    "number": 950,
-    "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
+    "number": 387000,
+    "hash": "42B348D1B07549D0ACEC76347791EAF8B2D25916F49EB1A98DE95B2B83A26E63"
    }
   },
   "refused": [
    {
     "case": "the presented accepted states another ledger than the option",
     "accepted": {
-     "number": "951",
-     "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
+     "number": "387001",
+     "hash": "42B348D1B07549D0ACEC76347791EAF8B2D25916F49EB1A98DE95B2B83A26E63"
     },
     "expect": "x402/accepted-not-option"
    },
@@ -1145,8 +1145,8 @@
    {
     "case": "the presented accepted states a position where the option states none",
     "accepted": {
-     "number": "950",
-     "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
+     "number": "387000",
+     "hash": "42B348D1B07549D0ACEC76347791EAF8B2D25916F49EB1A98DE95B2B83A26E63"
     },
     "option": null,
     "expect": "x402/accepted-not-option"
@@ -1154,12 +1154,12 @@
    {
     "case": "the option and the presented accepted state a ledger_hash in lower case",
     "accepted": {
-     "number": "950",
-     "hash": "08ec35c2b63029e0bc3bf485ebe62d96d2dfdf3de917eecae95906e7f8dc3e97"
+     "number": "387000",
+     "hash": "42b348d1b07549d0acec76347791eaf8b2d25916f49eb1a98de95b2b83a26e63"
     },
     "option": {
-     "number": "950",
-     "hash": "08ec35c2b63029e0bc3bf485ebe62d96d2dfdf3de917eecae95906e7f8dc3e97"
+     "number": "387000",
+     "hash": "42b348d1b07549d0acec76347791eaf8b2d25916f49eb1a98de95b2b83a26e63"
     },
     "expect": "x402/issue-position-malformed"
    }

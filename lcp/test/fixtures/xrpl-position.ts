@@ -8,7 +8,7 @@ import { withPosition, type IssuePosition, type PaymentRequirements } from "../.
 
 /**
  * The `ledger_hash` the tests' options state for their issue ledger: 64 hex digits in upper case, as rippled writes a
- * ledger's hash. No XRPL read holds it to the ledger.
+ * ledger's hash. The tests' servers answer it for every ledger (`xrplReader`).
  */
 export const ISSUE_HASH = "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97";
 

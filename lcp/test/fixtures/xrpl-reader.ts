@@ -3,6 +3,7 @@
 // SHA-512Half over `TXN\0` and its blob (node:crypto), as the ledger computes it.
 import { createHash } from "node:crypto";
 import type { XrplLanded, XrplReader } from "../../src/xrpl.js";
+import { ISSUE_HASH } from "./xrpl-position.js";
 
 export const txHash = (blob: string): string =>
   createHash("sha512").update(Buffer.from(`54584E00${blob}`, "hex")).digest().subarray(0, 32).toString("hex").toUpperCase();
@@ -16,6 +17,8 @@ export function xrplReader(over: Partial<XrplReader> = {}): XrplReader {
   return {
     network: "xrpl:1",
     server: async () => ({ validated: 1000, completeLedgers: "1-1000" }),
+    // Every ledger has the hash the tests' options state for their issue ledger.
+    ledger: async (index) => ({ ledgerIndex: index, hash: ISSUE_HASH }),
     tx: async () => ({ notFound: true, searchedAll: true }),
     accountTx: async (_account, range) => ({ transactions: [], min: range.min, max: range.max }),
     accountInfo: async (_account, ledger) => ({ notFound: true, ledgerIndex: ledger === "validated" ? 1000 : 1001 }),

@@ -122,6 +122,15 @@ export function xrplReader(network: XrplNetwork, url: string, deadline: number):
       // only.
       return { validated, completeLedgers: info["complete_ledgers"], ...(id === undefined ? {} : { networkId: id }) };
     },
+    async ledger(index) {
+      const r = await call("ledger", { ledger_index: index });
+      // A ledger the server does not hold is `lgrNotFound`, on rippled and on Clio; one it has not validated is none of
+      // the ledgers lcp asks for.
+      if (r["error"] === "lgrNotFound") return { notFound: true };
+      const ledgerIndex = int(r["ledger_index"]);
+      if (r["error"] !== undefined || ledgerIndex === undefined || typeof r["ledger_hash"] !== "string") return failedOf("ledger", r);
+      return r["validated"] === true ? { ledgerIndex, hash: r["ledger_hash"] } : { notFound: true };
+    },
     async tx(hash, range) {
       const r = await call("tx", { transaction: hash, binary: true, ...(range ? { min_ledger: range.min, max_ledger: range.max } : {}) });
       if (r["error"] === "txnNotFound") return { notFound: true, searchedAll: r["searched_all"] === true };

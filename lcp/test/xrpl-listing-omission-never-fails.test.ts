@@ -15,7 +15,7 @@ import { decode, encode } from "ripple-binary-codec";
 import { describe, expect, it } from "vitest";
 import { exactXrpl } from "../src/x402-exact-xrpl.js";
 import type { XrplCursor, XrplLanded, XrplReader, XrplStatus } from "../src/xrpl.js";
-import { stating } from "./fixtures/xrpl-position.js";
+import { ISSUE_HASH, stating } from "./fixtures/xrpl-position.js";
 import { landed } from "./fixtures/xrpl-reader.js";
 import { resigned } from "./fixtures/xrpl-resign.js";
 
@@ -83,6 +83,7 @@ function serverOf(l: Ledger): { reader: XrplReader; asked: { accountTx: [number,
   const reader: XrplReader = {
     network: "xrpl:1",
     server: async () => ({ validated: l.serverValidated, completeLedgers: `1-${l.serverValidated}` }),
+    ledger: async (index) => ({ ledgerIndex: index, hash: ISSUE_HASH }),
     tx: async (h) => l.txs.find((t) => t.hash === h) ?? { notFound: true, searchedAll: true },
     accountTx: async (account, range) => {
       asked.accountTx.push([range.min, range.max]);
@@ -249,6 +250,6 @@ describe("V2 never lands, and no transaction of the payer's carries H", () => {
 
   it("an account the ledger before the search does not show: absence-unproven, the count having no start", async () => {
     const { answer } = await read({ txs: [], start: { sequence: 7, tickets: 0 }, serverValidated: 1010, valueLedger: 1010, createdAt: FROM });
-    expect(answer).toStrictEqual(unproven);
+    expect(answer).toStrictEqual({ ...unproven, search: { ledger: 1011, counted: { sequence: 0, tickets: 0 } } });
   });
 });

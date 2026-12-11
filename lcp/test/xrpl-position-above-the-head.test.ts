@@ -86,7 +86,7 @@ describe("an XRPL read whose caller writes a position of its own", () => {
       fromLedger: 900,
     };
     const answer = await xrplChargeStatus(ref, reader, { act: "payment", finality: "validated", after: VALIDATED + 5 } as never);
-    expect(answer).toStrictEqual({ state: "pending", reason: "not-found", rangeLeft: false, foreign: [] });
+    expect(answer).toStrictEqual({ state: "pending", reason: "not-found", search: { ledger: VALIDATED + 1, lookup: true }, rangeLeft: false, foreign: [] });
     expect(asked).toStrictEqual([`tx ${"AB".repeat(32)} 900-${VALIDATED}`]);
   });
 

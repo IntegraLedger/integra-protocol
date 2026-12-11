@@ -1,0 +1,13 @@
+{
+ "description": "rippled's JSON-RPC answers to `ledger` by index on the XRPL Testnet (xrpl:1), recorded from the public server s.altnet.rippletest.net:51234 (build 3.5.0-rc6, API version 2) on 2026-12-11: ledger 387000, and an index no ledger has. `result.ledger_hash` and `result.ledger_index` name the ledger and `result.validated` says it is validated, as rippled 3.4.1 writes them (src/xrpld/rpc/detail/RPCLedgerHelpers.cpp L371-381, lookupLedger); `ledger.parent_hash` is the hash of ledger 386999. A ledger the server does not hold is `lgrNotFound` (the same file, L249-250).",
+ "calls": [
+  {
+   "request": { "method": "ledger", "params": [{ "ledger_index": 387000, "api_version": 2 }] },
+   "answer": { "result": { "ledger": { "account_hash": "5A04CD03ED50224027068E5E27E4F6EDE37365E568C788A87787B61F11634B21", "close_flags": 0, "close_time": 850263360, "close_time_human": "2026-Dec-11 00:16:00.000000000 UTC", "close_time_iso": "2026-12-11T00:16:00Z", "close_time_resolution": 10, "closed": true, "ledger_hash": "42B348D1B07549D0ACEC76347791EAF8B2D25916F49EB1A98DE95B2B83A26E63", "ledger_index": 387000, "parent_close_time": 850263352, "parent_hash": "44C56446283CA700507EAF9E5F6363E4236558D43171CCABB29D9CA0E8FE8C76", "total_coins": "99999995956260159", "transaction_hash": "E4664EB4C723D10662B3A7AECA31964171CD473384D394AF17D7DB290604CD8B" }, "ledger_hash": "42B348D1B07549D0ACEC76347791EAF8B2D25916F49EB1A98DE95B2B83A26E63", "ledger_index": 387000, "status": "success", "validated": true } }
+  },
+  {
+   "request": { "method": "ledger", "params": [{ "ledger_index": 999999999, "api_version": 2 }] },
+   "answer": { "result": { "error": "lgrNotFound", "error_code": 21, "error_message": "ledgerNotFound", "request": { "api_version": 2, "command": "ledger", "ledger_index": 999999999 }, "status": "error" } }
+  }
+ ]
+}

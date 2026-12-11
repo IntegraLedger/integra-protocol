@@ -14,6 +14,7 @@ import {
   isXrplPosition,
   isXrplQuery,
   networkId,
+  positionHeld,
   rejectedAs,
   xrplLedger,
   type XrplCursor,
@@ -161,7 +162,11 @@ export function cancelAfterOf(blobHex: string): number | undefined {
  * issue, the read then reads `server_info`, whatever the lookup found: a close at a ledger index at or before that
  * position's is `failed`, `before-position`, stating as `through` the latest validated ledger `server_info` states; a
  * position above that ledger is a range the server has not reached, which places no close: `pending`,
- * `search-incomplete`, with range left, a close found or not (read-status rules 16, 18 and 19). A `server_info` the
+ * `search-incomplete`, with range left, a close found or not (read-status rules 16, 18 and 19). A close at or before the
+ * position answers so only once the read has held the position to the ledger by its hash, by one more call, the ledger at
+ * the position's index (`XrplReader.ledger`): under another hash the position places no close, `unreadable`,
+ * `position-mismatch`, and where the server does not hold that ledger, or the call fails, the answer is `unreadable` by
+ * that reason (read-status rule 4). A `server_info` the
  * reader rejects is unreadable by `rejectedAs`, one whose
  * `validated` or `networkId` is not a ledger index `unparseable`, and one for another network `chain-mismatch`. A ref
  * whose channel or transaction is not 64 hex digits, whose network is not an XRPL network, or whose position at issue is
@@ -170,7 +175,7 @@ export function cancelAfterOf(blobHex: string): number | undefined {
  * `chain-mismatch`, each with nothing read; the transaction is looked up in upper case. A rejected read is unreadable
  * by `rejectedAs`; an answer of another shape, and a transaction answered that is not the one asked, by the hash the
  * server names it by or the one its blob gives, or whose blob does not decode (`decodedAs`), is `unparseable`. One
- * call, or two where `server_info` is read.
+ * call, two where `server_info` is read, or three where the position's ledger is.
  */
 export async function xrplCloseStatus(
   ref: XrplCloseRef,
@@ -248,5 +253,13 @@ export async function xrplCloseStatus(
   if (n !== undefined && !(Number.isSafeInteger(n) && (n as number) >= 0)) return unreadable("unparseable");
   if (n !== undefined && n !== networkId(ref.network)) return unreadable("chain-mismatch");
   const head = s["validated"] as number;
-  return read({ ...found, through: head, ...(after > head ? { start: "above-head" as const } : {}) });
+  const placed = { ...found, through: head, ...(after > head ? { start: "above-head" as const } : {}) };
+  const answer = read(placed);
+  // A close at or before the position is `failed` by the position alone, which the read holds to the ledger by its hash
+  // first (read-status rule 4): one under another hash places no close, and one the server does not show held proves
+  // nothing.
+  if (answer.state !== "failed") return answer;
+  const held = await positionHeld(reader, ref.position!);
+  if (held === "held") return answer;
+  return held === "mismatch" ? read({ ...placed, start: "mismatch" }) : unreadable(held);
 }

@@ -78,7 +78,7 @@ it("finds the payment, then reads the search on from each position, the lookup n
   // proves absence (read-status rule 25): the payment's own failed result consumed its sequence number.
   expect(answers.map((a) => (a.state === "pending" ? [a.state, a.reason, a.search] : [a.state, "reason" in a ? a.reason : undefined, "transaction" in a ? a.transaction : undefined]))).toStrictEqual([
     ["pending", "search-incomplete", { ledger: FROM + 16 * 1001, lookup: true }],
-    ["pending", "search-incomplete", { ledger: FROM + 16 * 1000, seq: 0, found: PAYMENT.hash, counted: { sequence: 0, tickets: 0 }, looked: lookedAt }],
+    ["pending", "search-incomplete", { ledger: FROM + 16 * 1000, seq: 0, found: PAYMENT.hash, counted: { sequence: 0, tickets: 0 }, looked: lookedAt, end: 21025 }],
     ["failed", "transaction-failed", PAYMENT.hash],
   ]);
   // The lookup read its ranges once, from the issue ledger, and each call after it asked only the range that found the
