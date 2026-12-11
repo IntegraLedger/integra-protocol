@@ -1,8 +1,9 @@
 /**
  * `mpp/session/hedera/stock`: MPP's `session` intent with the stock method `hedera`, at coverage `none`. The stock
  * client sends `approve` and the escrow's `open` itself, with a random salt, so nothing the payer signs carries H; the
- * session is served after the agreement, and the opening is the sale's only where it comes after the agreement was
- * recorded and the account that opened it signed the agreement, which the caller compares (the profile
+ * session is served after the agreement, and the opening is the sale's only where it comes after the agreement the
+ * challenge states and the account that opened it signed that agreement, which the read compares where the challenge
+ * names the agreement's transaction, and the caller where it states a position (the profile
  * `mpp/session/hedera-solana-xrpl`). lcp builds nothing here: there is no `build`, no `buildWithin` and no `recover`.
  * The read takes the opening by the transaction hash its credential names, through the network's JSON-RPC relay, and
  * resolves the escrow's `ChannelOpened` payer and payee to account ids through the mirror.
@@ -13,6 +14,9 @@ import { checksumRefusal, isAddress, normalHash } from "./fields.js";
 import { HEDERA } from "./internal/data/hedera.js";
 import { isLog, isReceipt, namesAsked, type EvmLog, type EvmReceipt } from "./internal/evm.js";
 import { CHANNEL_OPENED_TOPIC, hederaChannelId } from "./internal/hedera-session.js";
+import { bigintAgreedAt, isAgreedAt, sameBlockHash, UNSHOWN, type Agreed, type AgreedAt } from "./internal/agreed.js";
+import { hederaAgreement } from "./internal/hedera-agreed.js";
+import type { MirrorEntry } from "./hedera.js";
 import { bigintAtIssue, isAtIssue, type AtIssue } from "./internal/position.js";
 import {
   decide,
@@ -28,6 +32,8 @@ import {
 import type { ChannelKind, Entry } from "./internal/registry.js";
 import {
   credentialOf,
+  agreementOf,
+  challengeIdH,
   decodeObject,
   deepFreeze,
   echoedFor,
@@ -41,6 +47,7 @@ import {
   read,
   sessionBroadcaster,
   tie,
+  withoutAgreement,
   type MppChallenge,
   type MppCredential,
   type MppForms,
@@ -75,10 +82,19 @@ export interface HederaStockRef {
   /**
    * The position at issue the challenge the payment answers states in its `opaque`, as the seller issued it (read-status
    * rule 4): a block number of the relay and that block's hash, `0x` and the hex of 32 bytes, as the relay writes it, or
-   * of 48. It is the bound the opening must come after (the profile `mpp/session/hedera-solana-xrpl`).
-   * `reference` takes it from that challenge alone (`positionOf`); absent where it states none.
+   * of 48. The read takes it only where it finds no receipt, for the history that shows (the profile
+   * `mpp/session/hedera-solana-xrpl`). `reference` takes it from that challenge alone (`positionOf`); absent where it
+   * states none.
    */
   readonly position?: AtIssue<bigint, Hex>;
+  /**
+   * The agreement the opening must come after, as the challenge the payment answers states it in its `opaque`, the
+   * seller's: its transaction's id on this network, as a receipt or the Mirror Node spells it, or the relay's block it
+   * settled by and that block's hash. Without one, `status` answers an opening found `pending`, `agreement-unshown`.
+   */
+  readonly agreement?: AgreedAt<bigint, Hex>;
+  /** Where `agreement` names a transaction, H, which that transaction's memo must carry. */
+  readonly h?: AtrHash;
 }
 
 /**
@@ -116,9 +132,25 @@ export interface HederaStockReader {
   /**
    * The number of the oldest block the mirror holds, from which the relay answers, `number` of
    * `GET /api/v1/blocks?order=asc&limit=1`, or `archival` where the endpoint is declared archival. Read only by a read
-   * whose reference states a position that finds no receipt.
+   * whose reference states a position that finds no receipt, or no record of the agreement's transaction.
    */
   oldestBlock(): Promise<bigint | "archival">;
+  /**
+   * `GET /api/v1/transactions/{id}` of the mirror: the answer's `transactions`; null on the mirror's 404 for the id.
+   * With `blockOf`, read only where the reference states its agreement's transaction.
+   */
+  transactions(mirrorId: string): Promise<readonly MirrorEntry[] | null>;
+  /**
+   * The number of the block that holds the consensus timestamp `t`, the mirror's: `number` of `blocks[0]` of
+   * `GET /api/v1/blocks?timestamp=gte:{t}&order=asc&limit=1`, whose `timestamp` filter is on the block's end; null where
+   * the answer lists no block.
+   */
+  blockOf(t: string): Promise<bigint | null>;
+  /**
+   * `eth_getBlockByNumber(number, false)` through the relay: the block's `hash`; null where the relay holds no block of
+   * that number. Read only where the reference states the position its agreement settled by.
+   */
+  blockHash(number: bigint): Promise<Hex | null>;
 }
 
 /** What `status` answers: positions are the relay's block numbers, and its one mark `finalized`, which is final. */
@@ -233,12 +265,14 @@ async function stockBound(input: unknown, _given?: { act: Act; h: AtrHash }): Pr
  * The read keys of an opening (`HederaStockRef`): the network; the payload's `txHash` and `channelId`, each a 32-byte
  * hash, else `mpp/credential-malformed`; the challenge's `methodDetails.escrowContract`; the `recipient` of `option`,
  * the challenge the payment answers, an address, else `mpp/request-malformed`, or `eip155/address-checksum` where its
- * checksum fails, as the escrow is refused; and the position at issue `option` states in its `opaque`, where it states
- * one (`positionOf`; malformed, `mpp/issue-position-malformed`): a block number of the relay and that block's hash.
- * Another action is `mpp/session-action`. `option` is held to the challenge the credential echoes by its `id` and each
- * member MPP binds the id to (`echoesOption`), its `opaque` among them: one that is not it is
- * `mpp/challenge-not-option`, a position the buyer changed among it, since the payee the read tests and the position it
- * starts from are those of the challenge the payment answers; one that is no challenge is `mpp/challenge-malformed`.
+ * checksum fails, as the escrow is refused; the position at issue `option` states in its `opaque`, where it states one
+ * (`positionOf`; malformed, `mpp/issue-position-malformed`): a block number of the relay and that block's hash; and the
+ * agreement it states the session follows (`agreementOf`; malformed, `mpp/agreement-malformed`), with, where that names
+ * a transaction, H, which `option`'s id carries. Another action is `mpp/session-action`. `option` is held to the
+ * challenge the credential echoes by its `id` and each member MPP binds the id to (`echoesOption`), its `opaque` among
+ * them: one that is not it is `mpp/challenge-not-option`, a position the buyer changed among it, since the payee the
+ * read tests and the position it starts from are those of the challenge the payment answers; one that is no challenge
+ * is `mpp/challenge-malformed`.
  */
 async function stockReference(
   input: unknown,
@@ -264,6 +298,11 @@ async function stockReference(
   const request = isObject(option) && typeof option.request === "string" ? decodeObject(option.request) : undefined;
   const payee = request === undefined ? undefined : request["recipient"];
   if (!isAddress(payee)) return checksumRefusal(payee) ?? refusal("mpp/request-malformed");
+  const stated = agreementOf(option);
+  if (isRefusal(stated)) return stated;
+  const agreement = bigintAgreedAt<Hex>(stated);
+  const h = agreement !== undefined && "transaction" in agreement ? challengeIdH(option) : undefined;
+  if (isRefusal(h)) return h;
   return {
     network,
     transaction: transaction as Hex,
@@ -271,6 +310,8 @@ async function stockReference(
     channel: channel as Hex,
     payee: payee.toLowerCase() as Hex,
     ...(position === undefined ? {} : { position: bigintAtIssue(position) as AtIssue<bigint, Hex> }),
+    ...(agreement === undefined ? {} : { agreement }),
+    ...(h === undefined ? {} : { h }),
   };
 }
 
@@ -285,8 +326,53 @@ function isStockRef(ref: unknown): ref is HederaStockRef {
     normalHash(ref["channel"]) !== null &&
     isAddress(ref["escrow"]) &&
     isAddress(ref["payee"]) &&
-    (p === undefined || isAtIssue(p, ref["network"]))
+    (p === undefined || isAtIssue(p, ref["network"])) &&
+    (ref["agreement"] === undefined || isAgreedAt(ref["agreement"], ref["network"])) &&
+    (ref["h"] === undefined || normalHash(ref["h"]) !== null)
   );
+}
+
+/**
+ * The place of the agreement a stock session's reference states, read against the head the read reached (read-status
+ * rule 7): the block that holds its transaction, where the mirror's record of it carries H and its payer is `signer`,
+ * the account that opened the channel (`hederaAgreement`), an opening in that same block being one the read does not
+ * order; or the block it settled by, at or below the head, where the relay serves it under the hash stated; under
+ * another, `position-mismatch`. History the relay or the mirror shows it lacks is `history-gap`.
+ */
+async function agreedOf(ref: HederaStockRef, reader: HederaStockReader, head: bigint, signer: string | undefined): Promise<Agreed<bigint>> {
+  const a = ref.agreement;
+  if (a === undefined) return UNSHOWN;
+  try {
+    if ("position" in a) {
+      const { number, hash } = a.position;
+      if (number > head) return UNSHOWN;
+      const held = await reader.blockHash(number);
+      // A block at or below the head that the relay does not serve is history it lacks.
+      if (held === null) return { unreadable: "history-gap" };
+      const named = sameBlockHash(held, hash);
+      if (named === null) return { unreadable: "unparseable" };
+      return named ? { bound: { position: number } } : { unreadable: "position-mismatch" };
+    }
+    const h = normalHash(ref.h);
+    if (h === null || signer === undefined) return UNSHOWN;
+    const at = await hederaAgreement(ref.network, a.transaction, h, "", (p) => p === signer, (id) => reader.transactions(id));
+    if (at === null) {
+      // The mirror holds no record under the id: it lacks the history where it holds no block back to the position at
+      // issue, which the agreement comes after (read-status rule 18).
+      if (ref.position === undefined) return UNSHOWN;
+      const oldest = await reader.oldestBlock();
+      if (oldest !== "archival" && typeof oldest !== "bigint") return { unreadable: "unparseable" };
+      return oldest === "archival" || oldest <= ref.position.number + 1n ? UNSHOWN : { unreadable: "history-gap" };
+    }
+    if (at === undefined) return UNSHOWN;
+    if (typeof at !== "string") return at;
+    const block = await reader.blockOf(at);
+    if (block === null) return UNSHOWN;
+    if (typeof block !== "bigint") return { unreadable: "unparseable" };
+    return block > head ? UNSHOWN : { bound: { position: block, index: null } };
+  } catch {
+    return { unreadable: "transport" };
+  }
 }
 
 /** A query asking about an act at the one mark; an `after` the caller writes into it is not read. */
@@ -368,12 +454,14 @@ async function namesPayee(address: Hex, recipient: Hex, reader: HederaStockReade
  * states, which `reference` takes from the challenge the payment answers (read-status rule 4), and never an `after` a
  * caller writes into its query. After the receipt, a read that finds one or whose reference states a position reads
  * the relay's newest block (`eth_blockNumber`); the head the read reached is that block, or the receipt's where the
- * receipt's is higher. A position above that head is a range the relay has not reached, which places no opening:
- * `pending`, `search-incomplete`, with range left, the read reading nothing more (read-status rules 16, 18 and 19).
- * Otherwise the position is the bound the opening must come after, decided first. A `failed` answer states as `through` the head the
+ * receipt's is higher. With no receipt, a position above that head is a range the relay has not reached: `pending`,
+ * `search-incomplete`, with range left, the read reading nothing more (read-status rules 18 and 19). An opening found
+ * is placed against the agreement the reference states (`agreedOf`): after it, as above; at or before it, `failed`,
+ * `before-position`; with none stated, or one not shown, not the opening's payer's, or in the opening's own block,
+ * `pending`, `agreement-unshown`. A `failed` answer states as `through` the head the
  * read reached. The read reads no nonce state and makes no search, the named transaction's receipt, and for a revert
- * its contract result, being all it reads of the opening's sender nonce; it reads the payer against no account: the
- * caller compares the signer with the account that signed the agreement.
+ * its contract result, being all it reads of the opening's sender nonce; an agreement stated as a position names no
+ * account, and the caller then compares the signer with the account that signed it.
  */
 export async function hederaStockStatus(
   ref: HederaStockRef,
@@ -383,8 +471,7 @@ export async function hederaStockStatus(
   const unreadable = (reason: UnreadableReason): HederaStockStatus => ({ state: "unreadable", reason, foreign: [] });
   if (!isStockRef(ref) || !isStockQuery(query)) return unreadable("unparseable");
   if (!isObject(reader) || reader.network !== ref.network) return unreadable("chain-mismatch");
-  // The bound: the position at issue the reference states, never an `after` the caller writes (read-status
-  // rule 4).
+  // The position at issue the reference states, never an `after` the caller writes (read-status rule 4).
   const after = ref.position?.number;
   const asked = fromReference(query, after);
   const tx = ref.transaction.toLowerCase() as Hex;
@@ -406,9 +493,8 @@ export async function hederaStockStatus(
     if (typeof n !== "bigint" || n < 0n) return "unparseable";
     return at !== undefined && at > n ? at : n;
   };
-  // A position the reference states above the head the read reached is a range the relay has not reached, not history
-  // it lacks: it places no opening, and the answer is `pending`, `search-incomplete`, with range left (read-status rules
-  // 16, 18 and 19).
+  // With no receipt, a position the reference states above the head the read reached is a range the relay has not
+  // reached, not history it lacks: `pending`, `search-incomplete`, with range left (read-status rules 18 and 19).
   const above: Facts<bigint, "finalized", bigint> = { seen: [], search: { whole: false }, history: false, start: "above-head" };
   if (receipt === null) {
     // Where the reference states no position the read states no absence it does not prove: `pending`,
@@ -431,7 +517,6 @@ export async function hederaStockStatus(
   if (receipt.logs.length > MAX_LOGS) return unreadable("too-large");
   const head = await headOf(receipt.blockNumber);
   if (typeof head === "string") return unreadable(head);
-  if (after !== undefined && after > head) return decide(above, asked, LEDGER);
   // What was presented is the transaction the credential names, and every row read here is that transaction.
   const row = { transaction: tx, position: receipt.blockNumber, mark: "finalized" as const, consumed: true, carries: false, presented: "yes" as const };
   let seen: Seen<bigint, "finalized">;
@@ -503,9 +588,10 @@ export async function hederaStockStatus(
   // since the same signed bytes can still land under the same hash: `decide` answers it `pending`, `search-incomplete`
   // (read-status rule 23). The lookup is read whole either way: the read makes no search, and only a later block gives
   // it more to read (`rangeLeft` false). A `failed` answer states as `through` the head the read reached, the relay's
-  // newest block or the receipt's where that is higher (read-status rule 25). Where the reference states no position,
-  // the read has none at issue (read-status rule 18).
-  const read = { search: { whole: true }, history: true, through: head, ...(after === undefined ? { start: "none" as const } : {}) };
+  // newest block or the receipt's where that is higher (read-status rule 25).
+  const agreed = executed ? await agreedOf(ref, reader, head, seen.signer) : UNSHOWN;
+  if ("unreadable" in agreed) return unreadable(agreed.unreadable);
+  const read = { search: { whole: true }, history: true, through: head, ...("bound" in agreed ? { bound: agreed.bound } : {}) };
   const facts: Facts<bigint, "finalized", bigint> = executed
     ? { seen: [seen], value: { consumed: true, lapsed: false, mark: "finalized", head: { consumed: true } }, ...read }
     : { seen: [seen], ...read };
@@ -514,10 +600,14 @@ export async function hederaStockStatus(
 
 // ── the record ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** The challenge as issued: no request member carries H. A challenge that carries a `refused` member is refused. */
+/**
+ * The challenge as the ATR's binding slot holds it: no request member carries H, and the agreement the session follows,
+ * which the seller writes after H, is left out (`withoutAgreement`). A challenge that carries a `refused` member is
+ * refused.
+ */
 function unplaced(option: MppChallenge): MppChallenge | Refusal {
   if (isObject(option) && carriesRefused(option)) return refusal("mpp/challenge-malformed");
-  return option;
+  return withoutAgreement(option);
 }
 
 /**

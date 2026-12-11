@@ -2,12 +2,15 @@
 // transactions with their receipts and inputs, `eth_getLogs` over them by address and topics, `eth_call` by a handler,
 // a widest range the endpoint takes, and a lowest block it holds. Every answer is built from these, so a read sees one
 // consistent ledger; nothing here is a recorded endpoint's answer.
+import { atIssue } from "./evm-blocks.js";
 import { ReaderError, type EvmLog, type EvmLogEntry, type EvmReader, type EvmTransaction, type Hex } from "../src/evm.js";
 
 /** A transaction of the constructed ledger: its hash, block, result, logs, and the body `eth_getTransactionByHash` gives. */
 export interface ChainTx {
   readonly hash: Hex;
   readonly block: bigint;
+  /** Its index in its block, which its receipt states where given. */
+  readonly index?: number;
   readonly status: 0 | 1;
   readonly logs: readonly EvmLog[];
   readonly from?: Hex;
@@ -50,7 +53,7 @@ export function readerOf(c: Chain): EvmReader & { readonly asked: string[] } {
       asked.push(`receipt ${tx}`);
       const t = byHash.get(lower(tx));
       if (t === undefined || t.block > c.heads.latest) return null;
-      return { transactionHash: t.hash, status: t.status, blockNumber: t.block, logs: t.logs.map((l) => ({ ...l, topics: [...l.topics] })) };
+      return { transactionHash: t.hash, status: t.status, blockNumber: t.block, ...(t.index === undefined ? {} : { transactionIndex: t.index }), logs: t.logs.map((l) => ({ ...l, topics: [...l.topics] })) };
     },
     blockNumber: async (tag) => mark(tag),
     transaction: async (tx): Promise<EvmTransaction | null> => {
@@ -89,13 +92,13 @@ export function readerOf(c: Chain): EvmReader & { readonly asked: string[] } {
       asked.push(`block ${at}`);
       if (at === "finalized" && c.headFault !== undefined) {
         const f = c.headFault();
-        if (f === "malformed") return { number: -1n, timestamp: 0n };
+        if (f === "malformed") return { number: -1n, timestamp: 0n, hash: atIssue(0n).hash };
         throw f;
       }
       const n = typeof at === "bigint" ? at : mark(at);
       if (c.lowest !== undefined && n < c.lowest) throw new ReaderError("history");
       if (n > c.heads.latest) throw new ReaderError("transport", "no such block");
-      return { number: n, timestamp: c.time(n) };
+      return { number: n, timestamp: c.time(n), hash: atIssue(n).hash };
     };
   }
   return reader;

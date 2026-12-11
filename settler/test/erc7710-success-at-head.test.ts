@@ -7,7 +7,7 @@ import type { PaymentPayload } from "@x402/core/types";
 import { createPublicClient, decodeFunctionData, getAddress, http, type Hex } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chainOf, evmNode, transferLog, type EvmChain, type EvmLog } from "./evm-node.js";
-import { gasKey, lcpVector, pointer, settlerOf, type Settler } from "./evm-support.js";
+import { agreedPayment, gasKey, lcpVector, settlerOf, type Settler } from "./evm-support.js";
 import type { Stub } from "./support.js";
 
 const ANVIL_2 = "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a";
@@ -140,7 +140,7 @@ function forkReceiptThenDropped(): void {
 }
 
 describe("x402/exact/eip155/erc7710: a success on one receipt at the head, whose block the chain then drops", () => {
-  const payment = pointer<PaymentPayload>(UNSALTED, "/buyer/rows/1/input/presented");
+  const payment = agreedPayment(UNSALTED);
   const other = ofDelegator(payment, getAddress("0x90F79bf6EB2c4f870365E785982E1f101E93b906"));
   const lookups = () => chain.methods.filter((m) => m === "eth_getTransactionByHash").length;
 
@@ -214,7 +214,7 @@ describe("x402/exact/eip155/erc7710: a success on one receipt at the head, whose
 // nonce and moved nothing), the core withdraws the success given on it, and the next repeat redeems the sale by a
 // transaction of its own, whose success names the one it supersedes, as for a redemption the chain dropped.
 describe("x402/exact/eip155/erc7710: a success on one receipt at the head, whose redemption a reorganisation then reverts", () => {
-  const payment = pointer<PaymentPayload>(UNSALTED, "/buyer/rows/1/input/presented");
+  const payment = agreedPayment(UNSALTED);
 
   it("withdraws the success once the finalized chain shows the redemption reverted, and redeems the sale once by its own transaction, whose success names the one it supersedes", async () => {
     const entries: { event: string; [field: string]: unknown }[] = [];
@@ -250,7 +250,7 @@ describe("x402/exact/eip155/erc7710: a success on one receipt at the head, whose
 });
 
 describe("x402/exact/eip155/erc7710: what the module signed is kept until the finalized chain shows it", () => {
-  const payment = pointer<PaymentPayload>(UNSALTED, "/buyer/rows/1/input/presented");
+  const payment = agreedPayment(UNSALTED);
   /** The payment of another sale through the same delegation: the echoed H is another. */
   const sale = (i: number): PaymentPayload => {
     const extensions = structuredClone(payment.extensions) as { legalContext: { info: { value: string } } };

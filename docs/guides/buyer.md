@@ -179,6 +179,12 @@ the agreement's `200` receipt names the same H. Where the agreement URL answers 
 payment for this ATR is settling: sign nothing, and call again later without approval. See
 [the agreement URL](../concepts/buyer-gate.md#the-agreement-url).
 
+Before you pay the full payment, read the agreement its option or challenge states (`agreementOf`). Where it states a
+`transaction`, that must be your own agreement, the one the receipt names. Where it states a `position`, that must not
+be above the newest block of the payment's network. If either is wrong, sign nothing: every reader would answer your
+good payment `failed`, `before-position`, and nothing in the ATR shows that the statement is wrong. An offer that states
+none leaves your payment `pending`, and no read settles it.
+
 Pay the agreement through a pairing whose `data.agreement` is present, one whose payment can itself be an agreement,
 and build it as one: `build(choice, h, "agreement")`. On a pairing whose single-use value is H itself, such as
 `x402/exact/eip155/eip3009`, the agreement then carries the agreement's own value, `agreementValue(h)`, where a payment

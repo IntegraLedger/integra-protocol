@@ -90,13 +90,26 @@ const reader: SvmReader = {
 
 const READS = { svmChannelStatus, svmOpeningStatus };
 
+/**
+ * The keys a read's reference holds beside its transaction's, and `on` answering for them: the position at issue, and on
+ * the stock session, read at coverage `none`, the same slot as the one its agreement settled by, which the read holds to
+ * that slot's block.
+ */
+function from(r: { read: string; after: string }, on: SvmReader): { ref: object; reader: SvmReader } {
+  const position = issuedAt(BigInt(r.after));
+  if (r.read !== "svmOpeningStatus") return { ref: { position }, reader: on };
+  const block = { slot: position.number, parent: position.number - 1n, previousBlockhash: position.hash, blockhash: position.hash, transactions: [] };
+  return { ref: { position, agreement: { position } }, reader: { ...on, block: async (slot) => (slot === position.number ? block : on.block(slot)) } };
+}
+
 it.each(F.reads)("an open naming the payee as its payee account, with no distribution, is the sale: $name", async (r) => {
   const landed = answer<RpcTransaction>("getTransaction", [r.transaction, { encoding: "base64", maxSupportedTransactionVersion: 1, commitment: "finalized" }]);
   const tx = decodeSvmTx(bytes(landed.transaction[0]));
   if ("code" in tx) throw new Error(tx.code);
   const keys = await svmReference(F.network, tx);
   if ("code" in keys) throw new Error(keys.code);
-  const status = await READS[r.read]({ ...keys, h: r.h, payee: F.payee, position: issuedAt(BigInt(r.after)) }, reader, { act: "payment", finality: "finalized" });
+  const at = from(r, reader);
+  const status = await READS[r.read]({ ...keys, h: r.h, payee: F.payee, ...at.ref }, at.reader, { act: "payment", finality: "finalized" });
   expect(status).toMatchObject({
     state: "settled",
     transaction: r.transaction,
@@ -211,7 +224,8 @@ async function readAs(r: (typeof F.reads)[number], v: Variant) {
   if ("code" in tx) throw new Error(tx.code);
   const keys = await svmReference(F.network, tx);
   if ("code" in keys) throw new Error(keys.code);
-  const status = await READS[r.read]({ ...keys, h: r.h, payee: F.payee, position: issuedAt(BigInt(r.after)) }, rewritten, { act: "payment", finality: "finalized" });
+  const at = from(r, rewritten);
+  const status = await READS[r.read]({ ...keys, h: r.h, payee: F.payee, ...at.ref }, at.reader, { act: "payment", finality: "finalized" });
   const buyer = keyString(tx.keys[tx.instructions.find((ix) => ix.data[0] === 1)!.accounts[0]!]!);
   return { status, buyer, keys };
 }

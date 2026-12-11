@@ -39,10 +39,10 @@ const AUTHORIZATION_SEARCH =
   EVM_THROUGH;
 
 const NAMED_TRANSACTION =
-  "No search: the transaction the seller names, read after the position the challenge states, as issued, and never " +
-  "the agreement's own transaction. Where the challenge states no position, a transaction the lookup does not find is " +
-  "`pending`, `absence-unproven`; a position above the reader's `finalized` block places nothing, `pending`, " +
-  "`search-incomplete`, with range left." +
+  "No search: the transaction the seller names, read after the agreement the challenge states, its transaction's receipt " +
+  "or its block's hash read beside it; with none stated or shown, `pending`, `agreement-unshown`. Where the challenge " +
+  "states no position at issue, a transaction the lookup does not find is `pending`, `absence-unproven`; where it " +
+  "states one above the reader's `finalized` block, `pending`, `search-incomplete`, with range left." +
   EVM_THROUGH;
 
 const NARROWED =
@@ -203,12 +203,15 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
     agreementOn: "any",
     confirmed: "yes",
     proves:
-      "Before this payment, an account signed an agreement carrying this ATR's hash on <network>, recorded in " +
-      "<transaction>; that shows neither that the account is the payer nor when this charge was taken. The payment " +
-      "is an ERC-20 transfer signed as a whole transaction (`transaction`), or broadcast by its signer and named by " +
-      "its hash (`hash`), answering a challenge whose id and opaque carry this ATR's hash. The payment transaction " +
-      "does not carry the hash; the read found that the named transaction succeeded and moved a token to the " +
-      "challenge's recipient. This does not show that amount, payee, asset or timing match the ATR's content.",
+      "An account signed an agreement carrying this ATR's hash on <network>, recorded in <transaction>. Where the " +
+      "challenge names that transaction, on this payment's network, the read found it carrying the hash and signed by " +
+      "the payer, and this payment no earlier than it. Where the challenge states a block, this payment came after it " +
+      "and is not shown to come after the agreement: that the agreement had settled when the seller read that block, " +
+      "and who signed the agreement, are the seller's statements. The payment is an ERC-20 transfer signed as a whole " +
+      "transaction (`transaction`), or broadcast by its signer and named by its hash (`hash`), answering a challenge " +
+      "whose id and opaque carry this ATR's hash. The payment transaction does not carry the hash; the read found that " +
+      "the named transaction succeeded and moved a token to the challenge's recipient. This does not show that amount, " +
+      "payee, asset or timing match the ATR's content.",
   },
   "mpp/charge/evm/hash": {
     coverage: "none",
@@ -234,12 +237,15 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
     agreementOn: "any",
     confirmed: "yes",
     proves:
-      "Before this payment, an account signed an agreement carrying this ATR's hash on <network>, recorded in " +
-      "<transaction>; that shows neither that the account is the payer nor when this charge was taken. The payment " +
-      "is an ERC-20 transfer signed as a whole transaction (`transaction`), or broadcast by its signer and named by " +
-      "its hash (`hash`), answering a challenge whose id and opaque carry this ATR's hash. The payment transaction " +
-      "does not carry the hash; the read found that the named transaction succeeded and moved a token to the " +
-      "challenge's recipient. This does not show that amount, payee, asset or timing match the ATR's content.",
+      "An account signed an agreement carrying this ATR's hash on <network>, recorded in <transaction>. Where the " +
+      "challenge names that transaction, on this payment's network, the read found it carrying the hash and signed by " +
+      "the payer, and this payment no earlier than it. Where the challenge states a block, this payment came after it " +
+      "and is not shown to come after the agreement: that the agreement had settled when the seller read that block, " +
+      "and who signed the agreement, are the seller's statements. The payment is an ERC-20 transfer signed as a whole " +
+      "transaction (`transaction`), or broadcast by its signer and named by its hash (`hash`), answering a challenge " +
+      "whose id and opaque carry this ATR's hash. The payment transaction does not carry the hash; the read found that " +
+      "the named transaction succeeded and moved a token to the challenge's recipient. This does not show that amount, " +
+      "payee, asset or timing match the ATR's content.",
   },
   "mpp/session/evm": {
     coverage: "full",

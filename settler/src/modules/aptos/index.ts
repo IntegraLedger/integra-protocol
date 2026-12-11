@@ -53,8 +53,8 @@ async function checked(p: X402Payment): Promise<AptosRef | Refusal> {
   return exactAptos.reference(p.payload, p.requirements as LcpOption);
 }
 
-/** One bounded GET of the REST endpoint: the status, the JSON answer and the headers. */
-async function rest(url: string, deadline: number): Promise<{ status: number; json: unknown; headers: Headers }> {
+/** One bounded GET of the REST endpoint: the status, 200 to 299 or one of `missing`, the JSON answer and the headers. */
+async function rest(url: string, deadline: number, missing: readonly number[] = [404]): Promise<{ status: number; json: unknown; headers: Headers }> {
   const ms = Math.min(NODE_TIMEOUT_MS, deadline - performance.now());
   if (ms <= 0) throw new NodeError("spent", false, site(url));
   let res: Response;
@@ -65,7 +65,7 @@ async function rest(url: string, deadline: number): Promise<{ status: number; js
   }
   const text = await res.text();
   if (text.length > NODE_MAX_BYTES) throw new NodeError("too-large", true, site(url));
-  if (res.status !== 404 && (res.status < 200 || res.status > 299)) throw new NodeError("http-status", true, `status ${res.status}`);
+  if (!missing.includes(res.status) && (res.status < 200 || res.status > 299)) throw new NodeError("http-status", true, `status ${res.status}`);
   try {
     return { status: res.status, json: JSON.parse(text), headers: res.headers };
   } catch (e) {
@@ -115,6 +115,15 @@ export function aptosReader(network: AptosNetwork, base: string, deadline: numbe
       const digits = (x: unknown): x is string => typeof x === "string" && /^\d+$/.test(x);
       if (typeof chainId !== "number" || !digits(t) || !digits(v)) throw new NodeError("malformed", true, "the ledger");
       return { chainId, timestampUsecs: BigInt(t), ledgerVersion: BigInt(v) };
+    },
+    async block(version) {
+      // 404 `version_not_found`, or 410 `version_pruned`: the node holds no block for the version.
+      const a = await rest(`${root}/blocks/by_version/${version}`, deadline, [404, 410]);
+      if (a.status === 404 || a.status === 410) return null;
+      const hash = isObject(a.json) ? a.json["block_hash"] : undefined;
+      const last = isObject(a.json) ? a.json["last_version"] : undefined;
+      if (typeof hash !== "string" || typeof last !== "string" || !/^\d+$/.test(last)) throw new NodeError("malformed", true, "a block");
+      return { hash: hash as AptosRef["sender"], lastVersion: BigInt(last) };
     },
   };
 }

@@ -8,7 +8,8 @@ import { isRefusal } from "../src/index.js";
 import { ReaderError } from "../src/evm.js";
 import { exactXrpl } from "../src/x402-exact-xrpl.js";
 import { uptoXrpl } from "../src/x402-upto-xrpl.js";
-import { xrplChargeStatus, type XrplReader, type XrplRef } from "../src/xrpl.js";
+import { xrplChargeStatus, type XrplLanded, type XrplReader, type XrplRef } from "../src/xrpl.js";
+import { following } from "./fixtures/xrpl-position.js";
 import { landed, txHash, xrplReader } from "./fixtures/xrpl-reader.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/x402-exact-xrpl.json", import.meta.url), "utf8"));
@@ -124,13 +125,50 @@ describe("mpp/charge/xrpl: a payment presented by its hash alone, its challenge 
   });
 });
 
-// At coverage `none` a channel's create counts only after the position the option states: with none stated the read has
-// no bound to place it against, and reads nothing.
+// At coverage `none` the position at issue bounds nothing: it is only where the search of a channel the ledger does not
+// show starts. With none stated, that search lists from the first ledger of the latest run the server holds, and a create
+// it does not hold is no absence; the create found is placed against the agreement the option states. The channel and its
+// create are x402-upto-xrpl.json's.
 describe("x402/upto/xrpl: a reference that states no position at issue", () => {
-  it("is unparseable, with nothing read", async () => {
+  const U = JSON.parse(readFileSync(new URL("../vectors/x402-upto-xrpl.json", import.meta.url), "utf8"));
+  const CREATE = landed(U.create.blob, { createdChannels: [U.create.channel] });
+
+  /** fixed.P's reference, its option stating no position, and the agreement settled by ledger 950 unless `agreed` is null. */
+  async function channelRef(agreed: number | null = 950) {
+    const option = agreed === null ? U.fixed.O : following(U.fixed.O, agreed);
+    const ref = await uptoXrpl.reference({ ...U.fixed.P, accepted: option }, option);
+    if (isRefusal(ref)) throw new Error(ref.code);
+    expect(ref).not.toHaveProperty("position");
+    return ref;
+  }
+  const listing = (asked: string[], held: readonly XrplLanded[], completeLedgers = "1-1000"): XrplReader =>
+    serving(asked, {
+      server: async () => ({ validated: 1000, completeLedgers }),
+      accountTx: async (_a, range) => {
+        asked.push(`account_tx ${range.min}-${range.max}`);
+        return { transactions: held, min: range.min, max: range.max };
+      },
+    });
+
+  it("a channel since closed: its create, found in the payer's account_tx from the earliest ledger held, settles after its agreement", async () => {
     const asked: string[] = [];
-    const ref = { network: "xrpl:1", channel: "AB".repeat(32), payer: V.fixed.payer, payee: V.V2.accepted.payTo } as const;
-    expect(await uptoXrpl.status(ref, serving(asked), query)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
-    expect(asked).toEqual([]);
+    expect(await uptoXrpl.status(await channelRef(), listing(asked, [CREATE], "1-400,700-1000"), query)).toMatchObject({ state: "settled", transaction: CREATE.hash });
+    expect(asked).toEqual(["account_tx 700-1000"]);
+    expect(await uptoXrpl.status(await channelRef(null), listing([], [CREATE]), query)).toMatchObject({ state: "pending", reason: "agreement-unshown", transaction: CREATE.hash });
+  });
+
+  it("no create found: absence-unproven, never not-found, with no range left", async () => {
+    const asked: string[] = [];
+    expect(await uptoXrpl.status(await channelRef(), listing(asked, []), query)).toEqual(unproven);
+    expect(asked).toEqual(["account_tx 1-1000"]);
+    const none: string[] = [];
+    expect(await uptoXrpl.status(await channelRef(), listing(none, [], "empty"), query)).toEqual(unproven);
+    expect(none).toEqual([]);
+  });
+
+  it("resumes at the earliest ledger the server still lists where it has dropped the position given", async () => {
+    const asked: string[] = [];
+    await uptoXrpl.status(await channelRef(), listing(asked, [], "700-1000"), { ...query, search: { ledger: 650, seq: 3 } });
+    expect(asked).toEqual(["account_tx 700-1000"]);
   });
 });

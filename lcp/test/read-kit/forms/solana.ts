@@ -46,6 +46,10 @@
 //   transaction of the case is at or before it, and the search reads every one; a case whose search, read whole, proves
 //   no absence is read with no position, through the listing alone, where the value is no durable nonce, and with one
 //   through the walk, which proves none under a durable nonce;
+// - the agreement a case at coverage `none` states is the reference's: its own transaction, a transfer of the buyer's, or
+//   of a third account's, that holds H's memo or none, landed in the slot of the case's position, in its block in the
+//   order the case's indexes give, or, where the case gives none, in a block the node does not answer; or the slot of
+//   the case's position with the blockhash of the chain's block there, or another;
 // - at coverage `none`, a reader that does not show its history answers a first available block above the position;
 //   the unreadable cases are the read's first call, `getSlot` at coverage `full` and `getSlot` at `finalized` at
 //   `none`, rejected, answered out of its documented form or rejected as too large, and a reader for another network.
@@ -95,6 +99,7 @@ const PRESENTED = 200; // a presented transaction no lookup finds
 const GHOST = 201; // a listed candidate no lookup finds
 const TOP = 202; // the newest signature listed, which carries no memo
 const FIRST = 300; // an item listed above every other, with no signature before it
+const AGREED = 204; // the agreement's own transaction
 const OLDER = 203; // a transaction of the buyer's below the position, which shows the listing's end
 
 function compact(n: number): number[] {
@@ -447,6 +452,23 @@ function arrange(id: PairingId, kind: "transfer" | "channel", coverage: "full" |
     });
     if (s.consumed && !nonce && !differs) presented ??= sig;
   });
+  // The agreement the case states, where the ledger holds its transaction.
+  const a = c.agreement;
+  // The payment's own transaction, where the case's agreement is that one: the opening, with H's memo.
+  const both = f.seen.findIndex((s) => s.transaction === a?.transaction);
+  const agreedSig = both < 0 ? base58.encode(signature(AGREED)) : base58.encode(signature(10 + both));
+  if (both >= 0) {
+    const l = landed.get(agreedSig)!;
+    landed.set(agreedSig, { ...l, landed: { ...l.landed, wire: actOf("channel", { ...f.seen[both]!, carries: true }, 10 + both, { memo: true }).wire } });
+  } else if (a?.transaction !== undefined && a.at !== undefined) {
+    const act: Seen = { transaction: a.transaction, mark: "final", result: "succeeded", consumed: false, carries: true, party: a.signer === "other" ? "other" : "payer", kind: "same", account: "payee" };
+    const slot = SLOT(a.at);
+    landed.set(agreedSig, {
+      landed: { wire: actOf("transfer", act, AGREED, { memo: a.carries !== false }).wire, err: null, slot, loaded: { writable: [], readonly: [] }, inner: [], post: [] },
+      final: (a.mark ?? "final") === "final",
+      slot,
+    });
+  }
   const listing: SvmSignature[] = [...landed.entries()].map(([sig, l]) => ({ signature: sig, slot: l.slot, memo: `[77] ${MEMO_TEXT}` }));
   // Items that do not decode, above the others in the case's order, each named; one that gives no position is listed
   // first of all, with no signature before it; and a plain signature above the rest.
@@ -510,7 +532,21 @@ function arrange(id: PairingId, kind: "transfer" | "channel", coverage: "full" |
     const l = landed.get(base58.encode(signature(10 + i)))!;
     inBlocks.set(l.slot, [...(inBlocks.get(l.slot) ?? []), l.landed]);
   });
-  const block = chainOf(slotsFrom(baseSlot - 10n, finalSlot), inBlocks, new Map([[baseSlot, BLOCKHASH]]));
+  // The agreement's transaction, in its block by its index beside the case's own there, the block unanswered where the
+  // case gives no index; and the agreement the reference states.
+  const agreedIn = both < 0 ? landed.get(agreedSig) : undefined;
+  const beside = f.seen.find((s) => agreedIn !== undefined && s.position !== undefined && SLOT(s.position) === agreedIn.slot);
+  if (agreedIn !== undefined && beside !== undefined) {
+    const mine = inBlocks.get(agreedIn.slot) ?? [];
+    inBlocks.set(agreedIn.slot, (a!.index ?? 0) < Number(beside.index ?? 0) ? [agreedIn.landed, ...mine] : [...mine, agreedIn.landed]);
+  }
+  const chain = chainOf(slotsFrom(baseSlot - 10n, finalSlot), inBlocks, new Map([[baseSlot, BLOCKHASH]]));
+  const block: SvmReader["block"] = async (slot) => (beside !== undefined && a!.index === undefined && slot === agreedIn!.slot ? { noBlock: true } : chain(slot));
+  if (a !== undefined) {
+    const number = SLOT(a.at ?? 0);
+    const hash = a.hash === "other" ? OTHER_BLOCKHASH : number === baseSlot ? BLOCKHASH : blockhashAt(number);
+    ref = { ...ref, agreement: a.transaction === undefined ? { position: { number, hash } } : { transaction: agreedSig } };
+  }
   const nonceAccount = (spent: boolean) => {
     const data = new Uint8Array(80);
     data.set([1, 0, 0, 0, 1, 0, 0, 0]);

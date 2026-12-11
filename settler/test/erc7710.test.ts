@@ -14,7 +14,7 @@ import { bytesToHex, createPublicClient, decodeFunctionData, getAddress, hexToBy
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chainOf, evmNode, transferLog, type EvmChain, type EvmLog } from "./evm-node.js";
-import { gasKey, lcpVector, pointer, settlerOf, type RecordRow, type Settler } from "./evm-support.js";
+import { agreedPayment, gasKey, lcpVector, pointer, settlerOf, type RecordRow, type Settler } from "./evm-support.js";
 import type { Stub } from "./support.js";
 
 /**
@@ -187,7 +187,7 @@ for (const [level, V] of [
   ["x402/exact/eip155/erc7710", UNSALTED],
 ] as const) {
   describe(`${level} through the erc7710 module`, () => {
-    const payment = pointer<PaymentPayload>(V, "/buyer/rows/1/input/presented");
+    const payment = level === "x402/exact/eip155/erc7710" ? agreedPayment(V) : pointer<PaymentPayload>(V, "/buyer/rows/1/input/presented");
     const delegator = (payment.payload as { delegator: Hex }).delegator;
     const manager = (payment.payload as { delegationManager: Hex }).delegationManager;
 
@@ -266,7 +266,7 @@ describe("x402/exact/eip155/erc7710-salt presented again in another spelling", (
 
 describe("x402/exact/eip155/erc7710 read by the transaction the record holds", () => {
   it("answers a redemption whose receipt the node withholds pending, and a repeat once the node shows it success, by lcp's lookup of that transaction, sending nothing again", async () => {
-    const payment = pointer<PaymentPayload>(UNSALTED, "/buyer/rows/1/input/presented");
+    const payment = agreedPayment(UNSALTED);
     const delegator = getAddress((payment.payload as { delegator: Hex }).delegator);
     const { settler } = await erc7710On(payment);
     chain.withhold = true;
@@ -281,8 +281,36 @@ describe("x402/exact/eip155/erc7710 read by the transaction the record holds", (
   });
 });
 
+// read-status rules 7 and 16: at coverage `none` lcp's read settles only a payment after the agreement its option states.
+describe("x402/exact/eip155/erc7710: the agreement the option states reaches lcp's read", () => {
+  const unstated = pointer<PaymentPayload>(UNSALTED, "/buyer/rows/1/input/presented");
+  const stating = (n: bigint, hash: Hex): PaymentPayload => ({
+    ...unstated,
+    accepted: { ...unstated.accepted, extra: { ...unstated.accepted.extra, legalContextAgreement: { position: { number: n.toString(), hash } } } },
+  });
+  const blockHash = (n: bigint): Hex => keccak256(`0x${n.toString(16).padStart(64, "0")}`);
+
+  // The ledger mines the redemption in its block 1001.
+  it.each([
+    ["by block 1, before the redemption", agreedPayment(UNSALTED), true],
+    ["by the block before the redemption's", stating(1000n, blockHash(1000n)), true],
+    ["by the redemption's own block", stating(1001n, blockHash(1001n)), false],
+    ["by a block of another hash", stating(1000n, blockHash(999n)), false],
+    ["by none", unstated, false],
+  ] as const)("stated %s, a repeat that lcp's read answers", async (_case, payment, success) => {
+    const { settler } = await erc7710On(payment);
+    // The node withholds the redemption's receipt from the settle that sends it, so that lcp's read of the transaction
+    // the record holds answers the repeat.
+    chain.withhold = true;
+    expect(await settler.settle(payment)).toMatchObject({ success: false, errorReason: "settlement_pending" });
+    chain.withhold = false;
+    expect(await settler.settle(payment)).toMatchObject({ success });
+    expect(chain.sent).toHaveLength(1);
+  });
+});
+
 describe("x402/exact/eip155/erc7710: the redemption is signed first, its bytes kept and its hash in the record before it is sent", () => {
-  const payment = pointer<PaymentPayload>(UNSALTED, "/buyer/rows/1/input/presented");
+  const payment = agreedPayment(UNSALTED);
   const delegator = getAddress((payment.payload as { delegator: Hex }).delegator);
   /** Past the hold of every claim the settler holds. */
   const pastTheHold = () => vi.setSystemTime(Date.now() + 60_000);
@@ -1254,7 +1282,7 @@ describe("x402/exact/eip155/erc7710: the redemption is signed first, its bytes k
 describe("x402/exact/eip155/erc7710: one redemption in flight per root delegator", () => {
   // The two vectors are two delegations of one delegator, through two managers: the reference DelegationManager (salt
   // H) and another.
-  const unsalted = pointer<PaymentPayload>(UNSALTED, "/buyer/rows/1/input/presented");
+  const unsalted = agreedPayment(UNSALTED);
   const salted = pointer<PaymentPayload>(SALT, "/buyer/rows/1/input/presented");
   const delegator = getAddress((unsalted.payload as { delegator: Hex }).delegator);
 
@@ -1278,7 +1306,7 @@ describe("x402/exact/eip155/erc7710: one redemption in flight per root delegator
 });
 
 describe("x402/exact/eip155/erc7710: a repeat sends its kept bytes again only under the mark", () => {
-  const payment = pointer<PaymentPayload>(UNSALTED, "/buyer/rows/1/input/presented");
+  const payment = agreedPayment(UNSALTED);
   const delegator = getAddress((payment.payload as { delegator: Hex }).delegator);
   const pastTheHold = () => vi.setSystemTime(Date.now() + 60_000);
 
@@ -1329,7 +1357,7 @@ describe("x402/exact/eip155/erc7710: a repeat sends its kept bytes again only un
 });
 
 describe("x402/exact/eip155/erc7710: a named redemption that mined and reverted", () => {
-  const payment = pointer<PaymentPayload>(UNSALTED, "/buyer/rows/1/input/presented");
+  const payment = agreedPayment(UNSALTED);
   const retired = { success: false, errorReason: "unexpected_settle_error", transaction: "", network: NETWORK };
 
   // A revert moved nothing and consumed nothing, the delegation left usable, and the level holds no single-use value:
@@ -1406,7 +1434,7 @@ describe("x402/exact/eip155/erc7710: a named redemption that mined and reverted"
 });
 
 describe("x402/exact/eip155/erc7710: each sale through a delegation is its own row", () => {
-  const payment = pointer<PaymentPayload>(UNSALTED, "/buyer/rows/1/input/presented");
+  const payment = agreedPayment(UNSALTED);
   const delegator = getAddress((payment.payload as { delegator: Hex }).delegator);
 
   it("redeems a second sale (another H) through the delegation one sale already redeemed, and answers the same sale again from its row", async () => {
@@ -1425,7 +1453,7 @@ describe("x402/exact/eip155/erc7710: each sale through a delegation is its own r
 });
 
 describe("x402/exact/eip155/erc7710: another sale's mark stands until a fact the node shows ends it, whatever its age", () => {
-  const unsalted = pointer<PaymentPayload>(UNSALTED, "/buyer/rows/1/input/presented");
+  const unsalted = agreedPayment(UNSALTED);
   const salted = pointer<PaymentPayload>(SALT, "/buyer/rows/1/input/presented");
   const managerOf = (p: PaymentPayload) => (p.payload as { delegationManager: string }).delegationManager;
   const delegator = getAddress((unsalted.payload as { delegator: Hex }).delegator);
@@ -1468,7 +1496,7 @@ describe("x402/exact/eip155/erc7710: another sale's mark stands until a fact the
 });
 
 describe("x402/exact/eip155/erc7710: a mark naming a replacement ends when the redemption it replaced is mined", () => {
-  const unsalted = pointer<PaymentPayload>(UNSALTED, "/buyer/rows/1/input/presented");
+  const unsalted = agreedPayment(UNSALTED);
   const salted = pointer<PaymentPayload>(SALT, "/buyer/rows/1/input/presented");
 
   it("lets another sale of the same delegator simulate as soon as the node shows the first of two redemptions at one nonce mined, though the replacement the mark names is shown nowhere and the finalized block is behind", async () => {
@@ -1528,7 +1556,7 @@ describe("x402/exact/eip155/erc7710: a mark naming a replacement ends when the r
 
 describe("x402/exact/eip155/erc7710: a mark passes on from a redemption the node does not hold only at its own nonce", () => {
   // Two delegations of one delegator, whose calls differ, so that signed at one nonce they are two transactions.
-  const payment = pointer<PaymentPayload>(UNSALTED, "/buyer/rows/1/input/presented");
+  const payment = agreedPayment(UNSALTED);
   const salted = pointer<PaymentPayload>(SALT, "/buyer/rows/1/input/presented");
   const delegator = getAddress((payment.payload as { delegator: Hex }).delegator);
 
@@ -1614,7 +1642,7 @@ describe("x402/exact/eip155/erc7710: a mark passes on from a redemption the node
 });
 
 describe("x402/exact/eip155/erc7710: the mark is judged by the key that signed the redemption it names", () => {
-  const unsalted = pointer<PaymentPayload>(UNSALTED, "/buyer/rows/1/input/presented");
+  const unsalted = agreedPayment(UNSALTED);
   const salted = pointer<PaymentPayload>(SALT, "/buyer/rows/1/input/presented");
   // Anvil's published development account 3: a gas key the settler moves to after signing with account 2.
   const ANVIL_3 = "0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6";
@@ -1655,7 +1683,7 @@ describe("x402/exact/eip155/erc7710: the mark is judged by the key that signed t
 });
 
 describe("x402/exact/eip155/erc7710: a mark that lapsed naming a nonce of a key the settler no longer signs with", () => {
-  const unsalted = pointer<PaymentPayload>(UNSALTED, "/buyer/rows/1/input/presented");
+  const unsalted = agreedPayment(UNSALTED);
   const salted = pointer<PaymentPayload>(SALT, "/buyer/rows/1/input/presented");
 
   it("lets the redemption it names be sent again by its own sale's repeat, so the nonce it names is taken and the mark ends", async () => {
@@ -1691,7 +1719,7 @@ describe("x402/exact/eip155/erc7710: a mark that lapsed naming a nonce of a key 
 });
 
 describe("x402/exact/eip155/erc7710: guards of the mark and of the redemption's own receipt", () => {
-  const unsalted = pointer<PaymentPayload>(UNSALTED, "/buyer/rows/1/input/presented");
+  const unsalted = agreedPayment(UNSALTED);
   const salted = pointer<PaymentPayload>(SALT, "/buyer/rows/1/input/presented");
   const delegator = getAddress((unsalted.payload as { delegator: Hex }).delegator);
 
@@ -1748,7 +1776,7 @@ describe("x402/exact/eip155/erc7710: guards of the mark and of the redemption's 
 });
 
 describe("x402/exact/eip155/erc7710: a nonce another transaction took far below the finalized block, on a node that keeps recent state only", () => {
-  const payment = pointer<PaymentPayload>(UNSALTED, "/buyer/rows/1/input/presented");
+  const payment = agreedPayment(UNSALTED);
   const delegator = getAddress((payment.payload as { delegator: Hex }).delegator);
   const blockHash = (n: bigint) => keccak256(`0x${n.toString(16).padStart(64, "0")}`);
 
@@ -1840,7 +1868,7 @@ describe("x402/exact/eip155/erc7710: a nonce another transaction took far below 
 
 describe("the erc7710 module's start", () => {
   it("refuses a signer that cannot sign a redemption without sending it, and starts with one that can", async () => {
-    const payment = pointer<PaymentPayload>(UNSALTED, "/buyer/rows/1/input/presented");
+    const payment = agreedPayment(UNSALTED);
     await erc7710On(payment);
     const { signTransaction: _sign, sendRawTransaction: _send, ...bare } = gasKey(node!.url, ANVIL_2);
     await expect(settlerOf({ evm: [{ network: NETWORK, rpc: node!.url, signer: bare, schemes: ["exact"] }], erc7710: [{ network: NETWORK, rpc: node!.url, signer: bare as never }] })).rejects.toThrow(

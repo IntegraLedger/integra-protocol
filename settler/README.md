@@ -580,7 +580,8 @@ Each member, one entry per network unless it says otherwise:
   sends from its first address, so that address is the delegate the leaf delegation must name (or the reference
   implementation's wildcard delegate), and the account the simulation runs from. It registers nothing of its own: on
   each of its networks it is offered to the `evm` module's `exact` registration, which hands it every payment whose
-  option names `erc7710`. The settler does not start where the `evm` module does not register `exact` on such a
+  option names `erc7710`. Where the delegation carries no H, issue that option after the agreement, stating it in
+  `extra.legalContextAgreement` (lcp's `withAgreement`): the read settles no redemption otherwise. The settler does not start where the `evm` module does not register `exact` on such a
   network. It simulates the redemption the payment names, then calls `redeemDelegations` on the delegation manager the
   payload names, with one execution that transfers the option's amount to `payTo`. The signer must also give
   `signTransaction` (a transaction to `to` with `data`, signed and not sent, its nonce, gas and fees filled; with viem,

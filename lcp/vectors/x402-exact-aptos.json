@@ -1,5 +1,5 @@
 {
- "about": "Vectors for the x402/exact/aptos pairing: the aptos entry point of @integraledger/lcp. H is SHA-256(\"abc\") from FIPS 180-2. The committed answer is Aptos mainnet transaction 0xde08191e…ef48ceb5 (version 7351075186) read over REST from api.mainnet.aptoslabs.com on 2026-09-25, trimmed to the members the reader returns. Fixture F's RawTransaction is built with @aptos-labs/ts-sdk 7.5.0 from that answer (max_gas_amount 15000, gas_unit_price 100, chain 1); its SHA-256 is Python's hashlib. idDigest is Python's hashlib.sha256 over json.dumps(sort_keys=True, separators=(',',':')) of the normal form. Other answers are the real one with the named member changed. The trimmed answer shows no events or changes: each committed answer here carries a Withdraw and a Deposit event of the fungible-asset framework and, at the deposit's store, an ObjectCore change naming its owner and a FungibleStore change naming its asset, in the REST API's shape; these, and every store address (SHA-256 of the owner and the asset), are constructed, and no node was read for them. The account answers (sequence number, X-Aptos-Ledger-Version, ledger time and X-Aptos-Ledger-Oldest-Version), the lookups' oldestVersion and each row's ledgerVersion, the latest committed version GET /v1 answers (ledger_version), are constructed in the same way. A V4 row's ref states its position at issue in position, as reference gives it from the option's extra.legalContextPosition (read-status rule 4; the position rows): number, a ledger version, 7351070000 in most rows, and hash, constructed, 0x and the SHA-256 of the ASCII text of the namespace, a space and the version, such as aptos 7351070000 (GNU coreutils sha256sum), since no hash the ledger gives was recorded; the read does not yet read the hash. A row whose ref states none is read with no position. Each expected answer was derived by hand from read-status.md and the profile x402-exact-aptos.md. Ledger times are microseconds. A lookup by sequence number that finds nothing answers notFound with the ledger timestamp of that answer (the REST API's X-Aptos-Ledger-TimestampUsec header), so it shows absence only through that ledger. A committed answer is read only with its events and its changes, the members the read takes the deposits from: the same answer without either is out of the reader's form, unparseable, and never read as a transaction that deposited nothing (the profile x402-exact-aptos.md, rule 8). The rows that compare the signed gas members carry the real answer's max_gas_amount 15000 and gas_unit_price 100, as fixture F records them; the two 0x1::fungible_asset::transfer answers, whose arguments are stores, the answer with a script payload and the block_metadata_transaction a hint names are constructed in the same way. An absent transaction is unused only once the ledger time of the answer that read the account's sequence number (its X-Aptos-Ledger-TimestampUsec), in whole seconds, is at or past expiresAt: the Aptos prologue takes a transaction only while timestamp::now_seconds() < txn_expiration_time, and refuses it from that second with PROLOGUE_ETRANSACTION_EXPIRED (aptos-core e53447e0, aptos-move/framework/aptos-framework/sources/transaction_validation.move). The V4 rows give status's answer under the profile read-status at the one mark, committed, asked about the act payment unless a row's query says otherwise; positions are ledger versions. A transaction committed at the sequence number consumed it: one that is not the act asked about, its deposit reaching a store another account owns, signed by the payee, or an act the caller gave, answers failed instrument-consumed, and one with success false failed transaction-failed (the profile, rule 11). The account's number passed with nothing returned at it answers pending search-incomplete (read-status rule 23). Nothing at the number with the account not past it answers pending instrument-live before the expiry and failed instrument-unused from it; where the ref states a position, each of these is decided only where the history floor of every answer is at or below it, and otherwise answers unreadable history-gap; with none, the read has no position and what the account's state shows stands (read-status rule 18). A position above the ledger's latest version is one the node has not reached: pending search-incomplete, with range left, the read making no lookup (read-status rules 4 and 19). A failed answer states as through the version at which the read read the value: the account answer's X-Aptos-Ledger-Version where nothing is at the number, and otherwise the ledger's latest version, or the transaction's own where it is later (read-status rule 25). Every pending answer states rangeLeft, false where the lookup was made, a lookup having no range left to read (read-status rule 13).",
+ "about": "Vectors for the x402/exact/aptos pairing: the aptos entry point of @integraledger/lcp. H is SHA-256(\"abc\") from FIPS 180-2. The committed answer is Aptos mainnet transaction 0xde08191e…ef48ceb5 (version 7351075186) read over REST from api.mainnet.aptoslabs.com on 2026-09-25, trimmed to the members the reader returns. Fixture F's RawTransaction is built with @aptos-labs/ts-sdk 7.5.0 from that answer (max_gas_amount 15000, gas_unit_price 100, chain 1); its SHA-256 is Python's hashlib. idDigest is Python's hashlib.sha256 over json.dumps(sort_keys=True, separators=(',',':')) of the normal form. Other answers are the real one with the named member changed. The trimmed answer shows no events or changes: each committed answer here carries a Withdraw and a Deposit event of the fungible-asset framework and, at the deposit's store, an ObjectCore change naming its owner and a FungibleStore change naming its asset, in the REST API's shape; these, and every store address (SHA-256 of the owner and the asset), are constructed, and no node was read for them. The account answers (sequence number, X-Aptos-Ledger-Version, ledger time and X-Aptos-Ledger-Oldest-Version), the lookups' oldestVersion and each row's ledgerVersion, the latest committed version GET /v1 answers (ledger_version), are constructed in the same way. A V4 row's ref states its position at issue in position, as reference gives it from the option's extra.legalContextPosition (read-status rule 4; the position rows): number, a ledger version, 7351070000 in most rows, and hash, constructed, 0x and the SHA-256 of the ASCII text of the namespace, a space and the version, such as aptos 7351070000 (GNU coreutils sha256sum), since no hash the ledger gives was recorded; the read does not yet read the hash. A row whose ref states none is read with no position, which places no transaction either way. The payment is placed against the agreement the option states (read-status rules 7 and 16; the profile, rule 10): V4.agreement, the version an agreement on another network settled by, or the ref's own agreement, none where it gives null; and block is what GET /v1/blocks/by_version answers for that version, the block's hash and its last version, or null for its 404 or 410, V4.block where a row gives none. Each block and its hash are constructed in the same way. Each expected answer was derived by hand from read-status.md and the profile x402-exact-aptos.md. Ledger times are microseconds. A lookup by sequence number that finds nothing answers notFound with the ledger timestamp of that answer (the REST API's X-Aptos-Ledger-TimestampUsec header), so it shows absence only through that ledger. A committed answer is read only with its events and its changes, the members the read takes the deposits from: the same answer without either is out of the reader's form, unparseable, and never read as a transaction that deposited nothing (the profile x402-exact-aptos.md, rule 8). The rows that compare the signed gas members carry the real answer's max_gas_amount 15000 and gas_unit_price 100, as fixture F records them; the two 0x1::fungible_asset::transfer answers, whose arguments are stores, the answer with a script payload and the block_metadata_transaction a hint names are constructed in the same way. An absent transaction is unused only once the ledger time of the answer that read the account's sequence number (its X-Aptos-Ledger-TimestampUsec), in whole seconds, is at or past expiresAt: the Aptos prologue takes a transaction only while timestamp::now_seconds() < txn_expiration_time, and refuses it from that second with PROLOGUE_ETRANSACTION_EXPIRED (aptos-core e53447e0, aptos-move/framework/aptos-framework/sources/transaction_validation.move). The V4 rows give status's answer under the profile read-status at the one mark, committed, asked about the act payment unless a row's query says otherwise; positions are ledger versions. A transaction committed at the sequence number consumed it: one that is not the act asked about, its deposit reaching a store another account owns, signed by the payee, or an act the caller gave, answers failed instrument-consumed, and one with success false failed transaction-failed, each after the agreement (the profile, rule 11). The account's number passed with nothing returned at it answers pending search-incomplete (read-status rule 23). Nothing at the number with the account not past it answers pending instrument-live before the expiry and failed instrument-unused from it; where the ref states a position, each of these is decided only where the history floor of every answer is at or below it, and otherwise answers unreadable history-gap; with none, the read has no position and what the account's state shows stands (read-status rule 18). A position above the ledger's latest version, with nothing at the number, is one the node has not reached: pending search-incomplete, with range left (read-status rules 4 and 19). A failed answer states as through the version at which the read read the value: the account answer's X-Aptos-Ledger-Version where nothing is at the number, and otherwise the ledger's latest version, or the transaction's own where it is later (read-status rule 25). Every pending answer states rangeLeft, false where the lookup was made, a lookup having no range left to read (read-status rule 13).",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "O": {
@@ -148,6 +148,16 @@
   "noLegalContext": "x402/no-legal-context"
  },
  "V4": {
+  "agreement": {
+   "position": {
+    "number": "7351060000",
+    "hash": "0x277e2515f51e34a3644f2f1ff05f1790fee4241f7451be7e3a2b41d20d726688"
+   }
+  },
+  "block": {
+   "hash": "0x277e2515f51e34a3644f2f1ff05f1790fee4241f7451be7e3a2b41d20d726688",
+   "lastVersion": "7351060004"
+  },
   "status": [
    {
     "case": "the real answer by hash",
@@ -991,7 +1001,7 @@
     }
    },
    {
-    "case": "the real answer by hash, asked about after its own version: failed before-position",
+    "case": "the real answer by hash, its agreement settled by version 7351075180, whose block ends at the transaction's own version: failed before-position",
     "ref": {
      "network": "aptos:1",
      "sender": "0x1b609a6c28d853520749bad0e651cf98606e5d0c8151f1f0fe275d3cc4f9965a",
@@ -1000,9 +1010,11 @@
      "idDigest": "0x190f62077d11b2f734f93a45c86adedc566083b43ea3f6f5694c713a7e481f02",
      "transaction": "0xde08191eb38d62f83ff1b5c11128260066fc4941053f020620b8ba01ef48ceb5",
      "payee": "0xe8ca094fec460329aaccc2a644dc73c5e39f1a2ad6e97f82b6cbdc1a5949b9ea",
-     "position": {
-      "number": "7351075186",
-      "hash": "0xac51d97f31d7c1e79cf0efa69064869d62339e82285c0cd3585d73d85af28374"
+     "agreement": {
+      "position": {
+       "number": "7351075180",
+       "hash": "0x41093adf16f833995dff0061e30710983ae99916edee813c4b24fa30c9e77176"
+      }
      }
     },
     "ledgerUsecs": "1790301538000000",
@@ -1097,10 +1109,14 @@
     "query": {
      "act": "payment",
      "finality": "committed"
+    },
+    "block": {
+     "hash": "0x41093adf16f833995dff0061e30710983ae99916edee813c4b24fa30c9e77176",
+     "lastVersion": "7351075186"
     }
    },
    {
-    "case": "the real answer by hash, asked about after version 7351090000, above the ledger's latest version, which the node has not reached: search-incomplete, with range left, never before-position (read-status rules 4 and 19)",
+    "case": "the real answer by hash, its option stating a position at issue, version 7351090000, above the ledger's latest version: the position places no transaction, and the payment after its agreement is settled",
     "ref": {
      "network": "aptos:1",
      "sender": "0x1b609a6c28d853520749bad0e651cf98606e5d0c8151f1f0fe275d3cc4f9965a",
@@ -1185,10 +1201,22 @@
     },
     "bySequence": null,
     "expect": {
-     "state": "pending",
-     "reason": "search-incomplete",
-     "rangeLeft": true,
-     "foreign": []
+     "state": "settled",
+     "transaction": "0xde08191eb38d62f83ff1b5c11128260066fc4941053f020620b8ba01ef48ceb5",
+     "position": "7351075186",
+     "finality": "committed",
+     "foreign": [],
+     "moved": [
+      {
+       "asset": "0x357b0b74bc833e95a115ad22604854d6b0fca151cecd94111770e5d6ffc9dc2b",
+       "amount": "99900000",
+       "to": "0xe8ca094fec460329aaccc2a644dc73c5e39f1a2ad6e97f82b6cbdc1a5949b9ea",
+       "transaction": "0xde08191eb38d62f83ff1b5c11128260066fc4941053f020620b8ba01ef48ceb5",
+       "place": 1
+      }
+     ],
+     "signer": "0x1b609a6c28d853520749bad0e651cf98606e5d0c8151f1f0fe275d3cc4f9965a",
+     "presented": "yes"
     },
     "query": {
      "act": "payment",
@@ -2821,6 +2849,629 @@
      "moved": [],
      "signer": "0x1b609a6c28d853520749bad0e651cf98606e5d0c8151f1f0fe275d3cc4f9965a"
     }
+   },
+   {
+    "case": "nothing at the number, the option stating a position at issue, version 7351090000, above the ledger's latest version, which the node has not reached: search-incomplete, with range left, never instrument-live (read-status rules 4 and 19)",
+    "ref": {
+     "network": "aptos:1",
+     "sender": "0x1b609a6c28d853520749bad0e651cf98606e5d0c8151f1f0fe275d3cc4f9965a",
+     "sequenceNumber": "218",
+     "expiresAt": "1790300895",
+     "idDigest": "0x190f62077d11b2f734f93a45c86adedc566083b43ea3f6f5694c713a7e481f02",
+     "transaction": "0xde08191eb38d62f83ff1b5c11128260066fc4941053f020620b8ba01ef48ceb5",
+     "payee": "0xe8ca094fec460329aaccc2a644dc73c5e39f1a2ad6e97f82b6cbdc1a5949b9ea",
+     "position": {
+      "number": "7351090000",
+      "hash": "0x02341e19205a6fe4a73fe48b8d2db2e0c79dd219c24e56b3b7df68eeecd925b4"
+     }
+    },
+    "ledgerUsecs": "1790300896000000",
+    "ledgerVersion": "7351074000",
+    "byHash": null,
+    "bySequence": {
+     "notFound": true,
+     "timestampUsecs": "1790300865000000",
+     "oldestVersion": "7000000000"
+    },
+    "account": {
+     "sequenceNumber": "218",
+     "ledgerVersion": "7351074000",
+     "timestampUsecs": "1790300865000000",
+     "oldestVersion": "7000000000"
+    },
+    "query": {
+     "act": "payment",
+     "finality": "committed"
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "rangeLeft": true,
+     "foreign": []
+    }
+   },
+   {
+    "case": "no agreement stated: the payment found is pending, agreement-unshown, named, with no range left, never settled",
+    "ref": {
+     "network": "aptos:1",
+     "sender": "0x1b609a6c28d853520749bad0e651cf98606e5d0c8151f1f0fe275d3cc4f9965a",
+     "sequenceNumber": "218",
+     "expiresAt": "1790300895",
+     "idDigest": "0x190f62077d11b2f734f93a45c86adedc566083b43ea3f6f5694c713a7e481f02",
+     "transaction": "0xde08191eb38d62f83ff1b5c11128260066fc4941053f020620b8ba01ef48ceb5",
+     "payee": "0xe8ca094fec460329aaccc2a644dc73c5e39f1a2ad6e97f82b6cbdc1a5949b9ea",
+     "agreement": null
+    },
+    "ledgerUsecs": "1790301538000000",
+    "ledgerVersion": "7351080000",
+    "byHash": {
+     "type": "user_transaction",
+     "hash": "0xde08191eb38d62f83ff1b5c11128260066fc4941053f020620b8ba01ef48ceb5",
+     "version": "7351075186",
+     "success": true,
+     "vm_status": "Executed successfully",
+     "sender": "0x1b609a6c28d853520749bad0e651cf98606e5d0c8151f1f0fe275d3cc4f9965a",
+     "sequence_number": "218",
+     "expiration_timestamp_secs": "1790300895",
+     "payload": {
+      "function": "0x1::primary_fungible_store::transfer",
+      "type_arguments": [
+       "0x1::fungible_asset::Metadata"
+      ],
+      "arguments": [
+       {
+        "inner": "0x357b0b74bc833e95a115ad22604854d6b0fca151cecd94111770e5d6ffc9dc2b"
+       },
+       "0xe8ca094fec460329aaccc2a644dc73c5e39f1a2ad6e97f82b6cbdc1a5949b9ea",
+       "99900000"
+      ],
+      "type": "entry_function_payload"
+     },
+     "events": [
+      {
+       "type": "0x1::fungible_asset::Withdraw",
+       "data": {
+        "store": "0x05d304e80235fa3471e59400c56923404e8d5db5c470d22371743381d8c36037",
+        "amount": "99900000"
+       }
+      },
+      {
+       "type": "0x1::fungible_asset::Deposit",
+       "data": {
+        "store": "0x9d4853b9c399e268f8fa4d1ddedd10b2b8636c9a9e338cdca779a4880e561c6b",
+        "amount": "99900000"
+       }
+      }
+     ],
+     "changes": [
+      {
+       "type": "write_resource",
+       "address": "0x9d4853b9c399e268f8fa4d1ddedd10b2b8636c9a9e338cdca779a4880e561c6b",
+       "data": {
+        "type": "0x1::object::ObjectCore",
+        "data": {
+         "owner": "0xe8ca094fec460329aaccc2a644dc73c5e39f1a2ad6e97f82b6cbdc1a5949b9ea",
+         "allow_ungated_transfer": false
+        }
+       }
+      },
+      {
+       "type": "write_resource",
+       "address": "0x9d4853b9c399e268f8fa4d1ddedd10b2b8636c9a9e338cdca779a4880e561c6b",
+       "data": {
+        "type": "0x1::fungible_asset::FungibleStore",
+        "data": {
+         "metadata": {
+          "inner": "0x357b0b74bc833e95a115ad22604854d6b0fca151cecd94111770e5d6ffc9dc2b"
+         },
+         "balance": "0",
+         "frozen": false
+        }
+       }
+      }
+     ]
+    },
+    "bySequence": null,
+    "expect": {
+     "state": "pending",
+     "reason": "agreement-unshown",
+     "transaction": "0xde08191eb38d62f83ff1b5c11128260066fc4941053f020620b8ba01ef48ceb5",
+     "position": "7351075186",
+     "finality": "committed",
+     "moved": [
+      {
+       "asset": "0x357b0b74bc833e95a115ad22604854d6b0fca151cecd94111770e5d6ffc9dc2b",
+       "amount": "99900000",
+       "to": "0xe8ca094fec460329aaccc2a644dc73c5e39f1a2ad6e97f82b6cbdc1a5949b9ea",
+       "transaction": "0xde08191eb38d62f83ff1b5c11128260066fc4941053f020620b8ba01ef48ceb5",
+       "place": 1
+      }
+     ],
+     "signer": "0x1b609a6c28d853520749bad0e651cf98606e5d0c8151f1f0fe275d3cc4f9965a",
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
+    "case": "no agreement stated, the real answer with success false: agreement-unshown, never failed",
+    "ref": {
+     "network": "aptos:1",
+     "sender": "0x1b609a6c28d853520749bad0e651cf98606e5d0c8151f1f0fe275d3cc4f9965a",
+     "sequenceNumber": "218",
+     "expiresAt": "1790300895",
+     "idDigest": "0x190f62077d11b2f734f93a45c86adedc566083b43ea3f6f5694c713a7e481f02",
+     "transaction": "0xde08191eb38d62f83ff1b5c11128260066fc4941053f020620b8ba01ef48ceb5",
+     "payee": "0xe8ca094fec460329aaccc2a644dc73c5e39f1a2ad6e97f82b6cbdc1a5949b9ea",
+     "agreement": null
+    },
+    "ledgerUsecs": "1790301538000000",
+    "ledgerVersion": "7351080000",
+    "byHash": {
+     "type": "user_transaction",
+     "hash": "0xde08191eb38d62f83ff1b5c11128260066fc4941053f020620b8ba01ef48ceb5",
+     "version": "7351075186",
+     "success": false,
+     "vm_status": "Move abort in 0x1::fungible_asset: EINSUFFICIENT_BALANCE(0x10004)",
+     "sender": "0x1b609a6c28d853520749bad0e651cf98606e5d0c8151f1f0fe275d3cc4f9965a",
+     "sequence_number": "218",
+     "expiration_timestamp_secs": "1790300895",
+     "payload": {
+      "function": "0x1::primary_fungible_store::transfer",
+      "type_arguments": [
+       "0x1::fungible_asset::Metadata"
+      ],
+      "arguments": [
+       {
+        "inner": "0x357b0b74bc833e95a115ad22604854d6b0fca151cecd94111770e5d6ffc9dc2b"
+       },
+       "0xe8ca094fec460329aaccc2a644dc73c5e39f1a2ad6e97f82b6cbdc1a5949b9ea",
+       "99900000"
+      ],
+      "type": "entry_function_payload"
+     },
+     "events": [],
+     "changes": []
+    },
+    "bySequence": null,
+    "expect": {
+     "state": "pending",
+     "reason": "agreement-unshown",
+     "transaction": "0xde08191eb38d62f83ff1b5c11128260066fc4941053f020620b8ba01ef48ceb5",
+     "position": "7351075186",
+     "finality": "committed",
+     "moved": [],
+     "signer": "0x1b609a6c28d853520749bad0e651cf98606e5d0c8151f1f0fe275d3cc4f9965a",
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
+    "case": "no agreement stated, nothing at the number past the expiry: agreement-unshown, naming no transaction, never failed",
+    "ref": {
+     "network": "aptos:1",
+     "sender": "0x1b609a6c28d853520749bad0e651cf98606e5d0c8151f1f0fe275d3cc4f9965a",
+     "sequenceNumber": "218",
+     "expiresAt": "1790300895",
+     "idDigest": "0x190f62077d11b2f734f93a45c86adedc566083b43ea3f6f5694c713a7e481f02",
+     "transaction": "0xde08191eb38d62f83ff1b5c11128260066fc4941053f020620b8ba01ef48ceb5",
+     "payee": "0xe8ca094fec460329aaccc2a644dc73c5e39f1a2ad6e97f82b6cbdc1a5949b9ea",
+     "agreement": null
+    },
+    "ledgerUsecs": "1790300896000000",
+    "ledgerVersion": "7351074000",
+    "byHash": null,
+    "bySequence": {
+     "notFound": true,
+     "timestampUsecs": "1790300896000000",
+     "oldestVersion": "7000000000"
+    },
+    "account": {
+     "sequenceNumber": "218",
+     "ledgerVersion": "7351074000",
+     "timestampUsecs": "1790300896000000",
+     "oldestVersion": "7000000000"
+    },
+    "query": {
+     "act": "payment",
+     "finality": "committed"
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "agreement-unshown",
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
+    "case": "the version the agreement settled by is in a block of another hash: unreadable, position-mismatch",
+    "ref": {
+     "network": "aptos:1",
+     "sender": "0x1b609a6c28d853520749bad0e651cf98606e5d0c8151f1f0fe275d3cc4f9965a",
+     "sequenceNumber": "218",
+     "expiresAt": "1790300895",
+     "idDigest": "0x190f62077d11b2f734f93a45c86adedc566083b43ea3f6f5694c713a7e481f02",
+     "transaction": "0xde08191eb38d62f83ff1b5c11128260066fc4941053f020620b8ba01ef48ceb5",
+     "payee": "0xe8ca094fec460329aaccc2a644dc73c5e39f1a2ad6e97f82b6cbdc1a5949b9ea"
+    },
+    "ledgerUsecs": "1790301538000000",
+    "ledgerVersion": "7351080000",
+    "byHash": {
+     "type": "user_transaction",
+     "hash": "0xde08191eb38d62f83ff1b5c11128260066fc4941053f020620b8ba01ef48ceb5",
+     "version": "7351075186",
+     "success": true,
+     "vm_status": "Executed successfully",
+     "sender": "0x1b609a6c28d853520749bad0e651cf98606e5d0c8151f1f0fe275d3cc4f9965a",
+     "sequence_number": "218",
+     "expiration_timestamp_secs": "1790300895",
+     "payload": {
+      "function": "0x1::primary_fungible_store::transfer",
+      "type_arguments": [
+       "0x1::fungible_asset::Metadata"
+      ],
+      "arguments": [
+       {
+        "inner": "0x357b0b74bc833e95a115ad22604854d6b0fca151cecd94111770e5d6ffc9dc2b"
+       },
+       "0xe8ca094fec460329aaccc2a644dc73c5e39f1a2ad6e97f82b6cbdc1a5949b9ea",
+       "99900000"
+      ],
+      "type": "entry_function_payload"
+     },
+     "events": [
+      {
+       "type": "0x1::fungible_asset::Withdraw",
+       "data": {
+        "store": "0x05d304e80235fa3471e59400c56923404e8d5db5c470d22371743381d8c36037",
+        "amount": "99900000"
+       }
+      },
+      {
+       "type": "0x1::fungible_asset::Deposit",
+       "data": {
+        "store": "0x9d4853b9c399e268f8fa4d1ddedd10b2b8636c9a9e338cdca779a4880e561c6b",
+        "amount": "99900000"
+       }
+      }
+     ],
+     "changes": [
+      {
+       "type": "write_resource",
+       "address": "0x9d4853b9c399e268f8fa4d1ddedd10b2b8636c9a9e338cdca779a4880e561c6b",
+       "data": {
+        "type": "0x1::object::ObjectCore",
+        "data": {
+         "owner": "0xe8ca094fec460329aaccc2a644dc73c5e39f1a2ad6e97f82b6cbdc1a5949b9ea",
+         "allow_ungated_transfer": false
+        }
+       }
+      },
+      {
+       "type": "write_resource",
+       "address": "0x9d4853b9c399e268f8fa4d1ddedd10b2b8636c9a9e338cdca779a4880e561c6b",
+       "data": {
+        "type": "0x1::fungible_asset::FungibleStore",
+        "data": {
+         "metadata": {
+          "inner": "0x357b0b74bc833e95a115ad22604854d6b0fca151cecd94111770e5d6ffc9dc2b"
+         },
+         "balance": "0",
+         "frozen": false
+        }
+       }
+      }
+     ]
+    },
+    "bySequence": null,
+    "block": {
+     "hash": "0x5cda7ad671239db880b52ba0230ed60ab49e152e97458d719afbfa448f1587eb",
+     "lastVersion": "7351060004"
+    },
+    "expect": {
+     "state": "unreadable",
+     "reason": "position-mismatch",
+     "foreign": []
+    }
+   },
+   {
+    "case": "the version the agreement settled by is above the ledger's latest: agreement-unshown",
+    "ref": {
+     "network": "aptos:1",
+     "sender": "0x1b609a6c28d853520749bad0e651cf98606e5d0c8151f1f0fe275d3cc4f9965a",
+     "sequenceNumber": "218",
+     "expiresAt": "1790300895",
+     "idDigest": "0x190f62077d11b2f734f93a45c86adedc566083b43ea3f6f5694c713a7e481f02",
+     "transaction": "0xde08191eb38d62f83ff1b5c11128260066fc4941053f020620b8ba01ef48ceb5",
+     "payee": "0xe8ca094fec460329aaccc2a644dc73c5e39f1a2ad6e97f82b6cbdc1a5949b9ea",
+     "agreement": {
+      "position": {
+       "number": "7351080001",
+       "hash": "0x6f5482fba08a8ba92f0d11b3e8a7e6d5d4d02a9242943f2d3ab42d8082ac6468"
+      }
+     }
+    },
+    "ledgerUsecs": "1790301538000000",
+    "ledgerVersion": "7351080000",
+    "byHash": {
+     "type": "user_transaction",
+     "hash": "0xde08191eb38d62f83ff1b5c11128260066fc4941053f020620b8ba01ef48ceb5",
+     "version": "7351075186",
+     "success": true,
+     "vm_status": "Executed successfully",
+     "sender": "0x1b609a6c28d853520749bad0e651cf98606e5d0c8151f1f0fe275d3cc4f9965a",
+     "sequence_number": "218",
+     "expiration_timestamp_secs": "1790300895",
+     "payload": {
+      "function": "0x1::primary_fungible_store::transfer",
+      "type_arguments": [
+       "0x1::fungible_asset::Metadata"
+      ],
+      "arguments": [
+       {
+        "inner": "0x357b0b74bc833e95a115ad22604854d6b0fca151cecd94111770e5d6ffc9dc2b"
+       },
+       "0xe8ca094fec460329aaccc2a644dc73c5e39f1a2ad6e97f82b6cbdc1a5949b9ea",
+       "99900000"
+      ],
+      "type": "entry_function_payload"
+     },
+     "events": [
+      {
+       "type": "0x1::fungible_asset::Withdraw",
+       "data": {
+        "store": "0x05d304e80235fa3471e59400c56923404e8d5db5c470d22371743381d8c36037",
+        "amount": "99900000"
+       }
+      },
+      {
+       "type": "0x1::fungible_asset::Deposit",
+       "data": {
+        "store": "0x9d4853b9c399e268f8fa4d1ddedd10b2b8636c9a9e338cdca779a4880e561c6b",
+        "amount": "99900000"
+       }
+      }
+     ],
+     "changes": [
+      {
+       "type": "write_resource",
+       "address": "0x9d4853b9c399e268f8fa4d1ddedd10b2b8636c9a9e338cdca779a4880e561c6b",
+       "data": {
+        "type": "0x1::object::ObjectCore",
+        "data": {
+         "owner": "0xe8ca094fec460329aaccc2a644dc73c5e39f1a2ad6e97f82b6cbdc1a5949b9ea",
+         "allow_ungated_transfer": false
+        }
+       }
+      },
+      {
+       "type": "write_resource",
+       "address": "0x9d4853b9c399e268f8fa4d1ddedd10b2b8636c9a9e338cdca779a4880e561c6b",
+       "data": {
+        "type": "0x1::fungible_asset::FungibleStore",
+        "data": {
+         "metadata": {
+          "inner": "0x357b0b74bc833e95a115ad22604854d6b0fca151cecd94111770e5d6ffc9dc2b"
+         },
+         "balance": "0",
+         "frozen": false
+        }
+       }
+      }
+     ]
+    },
+    "bySequence": null,
+    "expect": {
+     "state": "pending",
+     "reason": "agreement-unshown",
+     "transaction": "0xde08191eb38d62f83ff1b5c11128260066fc4941053f020620b8ba01ef48ceb5",
+     "position": "7351075186",
+     "finality": "committed",
+     "moved": [
+      {
+       "asset": "0x357b0b74bc833e95a115ad22604854d6b0fca151cecd94111770e5d6ffc9dc2b",
+       "amount": "99900000",
+       "to": "0xe8ca094fec460329aaccc2a644dc73c5e39f1a2ad6e97f82b6cbdc1a5949b9ea",
+       "transaction": "0xde08191eb38d62f83ff1b5c11128260066fc4941053f020620b8ba01ef48ceb5",
+       "place": 1
+      }
+     ],
+     "signer": "0x1b609a6c28d853520749bad0e651cf98606e5d0c8151f1f0fe275d3cc4f9965a",
+     "rangeLeft": false,
+     "foreign": []
+    },
+    "block": null
+   },
+   {
+    "case": "the node holds no block at the version the agreement settled by, pruned, 410: history-gap, never settled",
+    "ref": {
+     "network": "aptos:1",
+     "sender": "0x1b609a6c28d853520749bad0e651cf98606e5d0c8151f1f0fe275d3cc4f9965a",
+     "sequenceNumber": "218",
+     "expiresAt": "1790300895",
+     "idDigest": "0x190f62077d11b2f734f93a45c86adedc566083b43ea3f6f5694c713a7e481f02",
+     "transaction": "0xde08191eb38d62f83ff1b5c11128260066fc4941053f020620b8ba01ef48ceb5",
+     "payee": "0xe8ca094fec460329aaccc2a644dc73c5e39f1a2ad6e97f82b6cbdc1a5949b9ea"
+    },
+    "ledgerUsecs": "1790301538000000",
+    "ledgerVersion": "7351080000",
+    "byHash": {
+     "type": "user_transaction",
+     "hash": "0xde08191eb38d62f83ff1b5c11128260066fc4941053f020620b8ba01ef48ceb5",
+     "version": "7351075186",
+     "success": true,
+     "vm_status": "Executed successfully",
+     "sender": "0x1b609a6c28d853520749bad0e651cf98606e5d0c8151f1f0fe275d3cc4f9965a",
+     "sequence_number": "218",
+     "expiration_timestamp_secs": "1790300895",
+     "payload": {
+      "function": "0x1::primary_fungible_store::transfer",
+      "type_arguments": [
+       "0x1::fungible_asset::Metadata"
+      ],
+      "arguments": [
+       {
+        "inner": "0x357b0b74bc833e95a115ad22604854d6b0fca151cecd94111770e5d6ffc9dc2b"
+       },
+       "0xe8ca094fec460329aaccc2a644dc73c5e39f1a2ad6e97f82b6cbdc1a5949b9ea",
+       "99900000"
+      ],
+      "type": "entry_function_payload"
+     },
+     "events": [
+      {
+       "type": "0x1::fungible_asset::Withdraw",
+       "data": {
+        "store": "0x05d304e80235fa3471e59400c56923404e8d5db5c470d22371743381d8c36037",
+        "amount": "99900000"
+       }
+      },
+      {
+       "type": "0x1::fungible_asset::Deposit",
+       "data": {
+        "store": "0x9d4853b9c399e268f8fa4d1ddedd10b2b8636c9a9e338cdca779a4880e561c6b",
+        "amount": "99900000"
+       }
+      }
+     ],
+     "changes": [
+      {
+       "type": "write_resource",
+       "address": "0x9d4853b9c399e268f8fa4d1ddedd10b2b8636c9a9e338cdca779a4880e561c6b",
+       "data": {
+        "type": "0x1::object::ObjectCore",
+        "data": {
+         "owner": "0xe8ca094fec460329aaccc2a644dc73c5e39f1a2ad6e97f82b6cbdc1a5949b9ea",
+         "allow_ungated_transfer": false
+        }
+       }
+      },
+      {
+       "type": "write_resource",
+       "address": "0x9d4853b9c399e268f8fa4d1ddedd10b2b8636c9a9e338cdca779a4880e561c6b",
+       "data": {
+        "type": "0x1::fungible_asset::FungibleStore",
+        "data": {
+         "metadata": {
+          "inner": "0x357b0b74bc833e95a115ad22604854d6b0fca151cecd94111770e5d6ffc9dc2b"
+         },
+         "balance": "0",
+         "frozen": false
+        }
+       }
+      }
+     ]
+    },
+    "bySequence": null,
+    "expect": {
+     "state": "unreadable",
+     "reason": "history-gap",
+     "foreign": []
+    },
+    "block": null
+   },
+   {
+    "case": "the agreement stated as an Aptos transaction, which carries no H: agreement-unshown",
+    "ref": {
+     "network": "aptos:1",
+     "sender": "0x1b609a6c28d853520749bad0e651cf98606e5d0c8151f1f0fe275d3cc4f9965a",
+     "sequenceNumber": "218",
+     "expiresAt": "1790300895",
+     "idDigest": "0x190f62077d11b2f734f93a45c86adedc566083b43ea3f6f5694c713a7e481f02",
+     "transaction": "0xde08191eb38d62f83ff1b5c11128260066fc4941053f020620b8ba01ef48ceb5",
+     "payee": "0xe8ca094fec460329aaccc2a644dc73c5e39f1a2ad6e97f82b6cbdc1a5949b9ea",
+     "agreement": {
+      "transaction": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+     }
+    },
+    "ledgerUsecs": "1790301538000000",
+    "ledgerVersion": "7351080000",
+    "byHash": {
+     "type": "user_transaction",
+     "hash": "0xde08191eb38d62f83ff1b5c11128260066fc4941053f020620b8ba01ef48ceb5",
+     "version": "7351075186",
+     "success": true,
+     "vm_status": "Executed successfully",
+     "sender": "0x1b609a6c28d853520749bad0e651cf98606e5d0c8151f1f0fe275d3cc4f9965a",
+     "sequence_number": "218",
+     "expiration_timestamp_secs": "1790300895",
+     "payload": {
+      "function": "0x1::primary_fungible_store::transfer",
+      "type_arguments": [
+       "0x1::fungible_asset::Metadata"
+      ],
+      "arguments": [
+       {
+        "inner": "0x357b0b74bc833e95a115ad22604854d6b0fca151cecd94111770e5d6ffc9dc2b"
+       },
+       "0xe8ca094fec460329aaccc2a644dc73c5e39f1a2ad6e97f82b6cbdc1a5949b9ea",
+       "99900000"
+      ],
+      "type": "entry_function_payload"
+     },
+     "events": [
+      {
+       "type": "0x1::fungible_asset::Withdraw",
+       "data": {
+        "store": "0x05d304e80235fa3471e59400c56923404e8d5db5c470d22371743381d8c36037",
+        "amount": "99900000"
+       }
+      },
+      {
+       "type": "0x1::fungible_asset::Deposit",
+       "data": {
+        "store": "0x9d4853b9c399e268f8fa4d1ddedd10b2b8636c9a9e338cdca779a4880e561c6b",
+        "amount": "99900000"
+       }
+      }
+     ],
+     "changes": [
+      {
+       "type": "write_resource",
+       "address": "0x9d4853b9c399e268f8fa4d1ddedd10b2b8636c9a9e338cdca779a4880e561c6b",
+       "data": {
+        "type": "0x1::object::ObjectCore",
+        "data": {
+         "owner": "0xe8ca094fec460329aaccc2a644dc73c5e39f1a2ad6e97f82b6cbdc1a5949b9ea",
+         "allow_ungated_transfer": false
+        }
+       }
+      },
+      {
+       "type": "write_resource",
+       "address": "0x9d4853b9c399e268f8fa4d1ddedd10b2b8636c9a9e338cdca779a4880e561c6b",
+       "data": {
+        "type": "0x1::fungible_asset::FungibleStore",
+        "data": {
+         "metadata": {
+          "inner": "0x357b0b74bc833e95a115ad22604854d6b0fca151cecd94111770e5d6ffc9dc2b"
+         },
+         "balance": "0",
+         "frozen": false
+        }
+       }
+      }
+     ]
+    },
+    "bySequence": null,
+    "expect": {
+     "state": "pending",
+     "reason": "agreement-unshown",
+     "transaction": "0xde08191eb38d62f83ff1b5c11128260066fc4941053f020620b8ba01ef48ceb5",
+     "position": "7351075186",
+     "finality": "committed",
+     "moved": [
+      {
+       "asset": "0x357b0b74bc833e95a115ad22604854d6b0fca151cecd94111770e5d6ffc9dc2b",
+       "amount": "99900000",
+       "to": "0xe8ca094fec460329aaccc2a644dc73c5e39f1a2ad6e97f82b6cbdc1a5949b9ea",
+       "transaction": "0xde08191eb38d62f83ff1b5c11128260066fc4941053f020620b8ba01ef48ceb5",
+       "place": 1
+      }
+     ],
+     "signer": "0x1b609a6c28d853520749bad0e651cf98606e5d0c8151f1f0fe275d3cc4f9965a",
+     "rangeLeft": false,
+     "foreign": []
+    }
    }
   ]
  },
@@ -3347,6 +3998,114 @@
     "expect": {
      "refused": true,
      "code": "x402/issue-position-malformed"
+    }
+   }
+  ]
+ },
+ "agreement": {
+  "about": "The agreement the payment follows (read-status rule 7) as the seller's option states it, in extra.legalContextAgreement: the ledger version an agreement on another network settled by, a decimal string, and the hash of that version's block, or an Aptos transaction's hash. Each row gives reference two values, as a position row does: fixed.O stating the row's option member, and V2's payment whose accepted is fixed.O stating the row's accepted member, none where the row gives none. reference gives the option's agreement, its number a ledger version, beside the members V2.expectReference holds; an accepted that differs is x402/accepted-not-option, and a member out of its form x402/agreement-malformed (legal-context-agreement.json).",
+  "rows": [
+   {
+    "case": "the option states the version the agreement settled by: reference gives it",
+    "option": {
+     "position": {
+      "number": "7351060000",
+      "hash": "0x277e2515f51e34a3644f2f1ff05f1790fee4241f7451be7e3a2b41d20d726688"
+     }
+    },
+    "accepted": {
+     "position": {
+      "number": "7351060000",
+      "hash": "0x277e2515f51e34a3644f2f1ff05f1790fee4241f7451be7e3a2b41d20d726688"
+     }
+    },
+    "expect": {
+     "agreement": {
+      "position": {
+       "number": "7351060000",
+       "hash": "0x277e2515f51e34a3644f2f1ff05f1790fee4241f7451be7e3a2b41d20d726688"
+      }
+     }
+    }
+   },
+   {
+    "case": "the option states an Aptos transaction: reference gives it",
+    "option": {
+     "transaction": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    },
+    "accepted": {
+     "transaction": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    },
+    "expect": {
+     "agreement": {
+      "transaction": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+     }
+    }
+   },
+   {
+    "case": "the payment's accepted states another agreement than the option: refused",
+    "option": {
+     "position": {
+      "number": "7351060000",
+      "hash": "0x277e2515f51e34a3644f2f1ff05f1790fee4241f7451be7e3a2b41d20d726688"
+     }
+    },
+    "accepted": {
+     "position": {
+      "number": "7351060001",
+      "hash": "0xda1b7eef7b4dfaf0a67ec7675adad0c2ac736c00d0a76851c8131c18f64f5bcf"
+     }
+    },
+    "expect": {
+     "refused": true,
+     "code": "x402/accepted-not-option"
+    }
+   },
+   {
+    "case": "the payment's accepted states no agreement where the option states one: refused",
+    "option": {
+     "position": {
+      "number": "7351060000",
+      "hash": "0x277e2515f51e34a3644f2f1ff05f1790fee4241f7451be7e3a2b41d20d726688"
+     }
+    },
+    "expect": {
+     "refused": true,
+     "code": "x402/accepted-not-option"
+    }
+   },
+   {
+    "case": "the payment's accepted states an agreement where the option states none: refused",
+    "accepted": {
+     "position": {
+      "number": "7351060000",
+      "hash": "0x277e2515f51e34a3644f2f1ff05f1790fee4241f7451be7e3a2b41d20d726688"
+     }
+    },
+    "expect": {
+     "refused": true,
+     "code": "x402/accepted-not-option"
+    }
+   },
+   {
+    "case": "the option and the payment's accepted state both a transaction and a position: refused",
+    "option": {
+     "position": {
+      "number": "7351060000",
+      "hash": "0x277e2515f51e34a3644f2f1ff05f1790fee4241f7451be7e3a2b41d20d726688"
+     },
+     "transaction": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    },
+    "accepted": {
+     "position": {
+      "number": "7351060000",
+      "hash": "0x277e2515f51e34a3644f2f1ff05f1790fee4241f7451be7e3a2b41d20d726688"
+     },
+     "transaction": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    },
+    "expect": {
+     "refused": true,
+     "code": "x402/agreement-malformed"
     }
    }
   ]

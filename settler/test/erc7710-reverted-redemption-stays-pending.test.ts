@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { erc7710Handoff } from "../src/modules/erc7710/index.js";
 import { finalizedReceipt } from "../src/modules/evm/nonce-proof.js";
 import { chainOf, evmNode, transferLog, type EvmChain } from "./evm-node.js";
-import { gasKey, lcpVector, pointer } from "./evm-support.js";
+import { agreedPayment, gasKey, lcpVector, pointer } from "./evm-support.js";
 import { testCore } from "./own-core.js";
 import type { Stub } from "./support.js";
 
@@ -22,7 +22,7 @@ const ANVIL_2 = "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab3
 const NOW = 1790000000;
 const NETWORK = "eip155:84532";
 const UNSALTED = lcpVector("x402-exact-eip155-erc7710");
-const payment = pointer<PaymentPayload>(UNSALTED, "/buyer/rows/1/input/presented");
+const payment = agreedPayment(UNSALTED);
 const requirements: PaymentRequirements = payment.accepted;
 const delegator = (payment.payload as { delegator: Hex }).delegator;
 

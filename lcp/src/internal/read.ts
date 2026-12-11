@@ -8,7 +8,7 @@ import type { Coverage } from "./registry.js";
 export type Act = "payment" | "agreement";
 
 /** The reasons of a `pending` answer, in the order in which they are answered: the first that holds. */
-export type PendingReason = "below-mark" | "instrument-live" | "search-incomplete" | "absence-unproven" | "not-found";
+export type PendingReason = "agreement-unshown" | "below-mark" | "instrument-live" | "search-incomplete" | "absence-unproven" | "not-found";
 /** The reasons of a `failed` answer. */
 export type FailedReason = "instrument-unused" | "instrument-consumed" | "transaction-failed" | "before-position";
 /** The reasons of an `unreadable` answer. */
@@ -98,8 +98,8 @@ export interface DecideQuery<Ref, Position, Mark, Cursor = Position> extends Sta
    * position included, the read searching only from it on, and only a transaction that consumed the instrument
    * presented, or answers `transaction-failed`, at or before it answers `failed`, `before-position`, and only where every
    * other `failed` could be answered (read-status rules 4 and 16). At
-   * coverage `none` it is the bound the pairing's profile states, and a transaction the reference names at or before it
-   * answers `failed`, `before-position`.
+   * coverage `none` it bounds nothing: it is only where a search starts, and the bound is the agreement's
+   * (`Facts.bound`).
    */
   readonly after?: Position;
 }
@@ -203,11 +203,18 @@ export type Presented = "yes" | "no" | "unshown";
  * A transaction's place in the ledger's order: the position it lies at, in the pairing's spelling of a position, and its
  * index among the transactions at that position, in the order the ledger applied them, as its pairing's profile states
  * it: on EVM its index in the block, on the XRP Ledger the `TransactionIndex` its metadata states, on Hedera its
- * consensus timestamp in nanoseconds. Indexes are compared as integers, a `number` and a `bigint` alike.
+ * consensus timestamp in nanoseconds. Indexes are compared as integers, a `number` and a `bigint` alike. A place with no
+ * index is the whole position, every transaction there being at it; one whose index is `null` is a transaction whose
+ * index the read did not read, against which it orders no other transaction at that position.
  */
 export interface Place<Position> {
   readonly position: Position;
-  readonly index: number | bigint;
+  readonly index?: number | bigint | null;
+  /**
+   * Where the place is an agreement's own transaction (`Facts.bound`), that transaction as the read names it in
+   * `Seen.transaction`: the one transaction that holds both the agreement and the payment is not before it.
+   */
+  readonly transaction?: string;
 }
 
 /** A transaction a read met, as the pairing's read classified it against the reference and the option. */
@@ -372,14 +379,16 @@ export interface Facts<Position, Mark, Cursor = Position> {
    */
   readonly start?: "none" | "above-head" | "mismatch";
   /**
-   * The bound its pairing's profile states, where that bound is a transaction the read read, as the agreement's own
-   * transaction on the same network is at coverage `none`: its position and its index there (`Place`). It takes the
-   * place of the position at issue (`DecideQuery.after`, the reference's) as the bound every transaction is placed against
-   * (read-status rules 7 and 16, `placeAgainst`): one at an earlier position, or at its position at or before its
-   * index, is at or before it; one at a later position, or at its position past its index, is after it; one the read
-   * gives no position, or at its position no index, cannot be placed against it. A read whose bound is a transaction has
-   * a position at issue, that transaction's, and gives no `start` `none`. Absent where the bound is a position, at
-   * which every transaction is at or before it.
+   * At coverage `none`, the place of the agreement the payment follows, as the read showed it (read-status rule 7): the
+   * agreement's own transaction, which the read looked up at the final mark, carrying H and signed by the payer, its
+   * position and its index there (`Place`); or the position the seller states the agreement settled by, whose hash the
+   * read held to the ledger, a place with no index. It is the one bound every transaction is placed against
+   * (`placeAgainst`): the agreement's own transaction is after it, a payment there being no earlier; one at an earlier
+   * position, or at its position at or before its index, is at or before it; one at
+   * a later position, or at its position past its index, is after it; one the read gives no position, or at its
+   * position no index, cannot be placed against it. Absent where the read showed no agreement: the reference states
+   * none, or the one it states is not found, not final, does not carry H or is not the payer's; a payment found is then
+   * `pending`, `agreement-unshown`. A read at coverage `full` gives none.
    */
   readonly bound?: Place<Position>;
 }
@@ -388,18 +397,30 @@ export interface Facts<Position, Mark, Cursor = Position> {
  * Where a transaction lies against a bound (read-status rules 7 and 16): `at-or-before`, `after`, or `unplaced` where the
  * read cannot tell. The bound is a position, at which every transaction is at or before it, or a transaction's place
  * (`Place`), at whose position a transaction is at or before it only at or before its index, and cannot be placed
- * without one. A transaction with no position cannot be placed against either.
+ * where either index is unread; the bound's own transaction (`Place.transaction`) is after it, a payment in its
+ * agreement's own transaction being no earlier than the agreement. A transaction with no position cannot be placed
+ * against either.
  */
 export function placeAgainst<Position>(
-  at: { readonly position?: Position; readonly index?: number | bigint },
-  bound: { readonly position: Position; readonly index?: number | bigint },
+  at: { readonly position?: Position; readonly index?: number | bigint; readonly transaction?: string },
+  bound: Place<Position>,
   positionOrder: (a: Position, b: Position) => number,
 ): "at-or-before" | "after" | "unplaced" {
+  if (bound.transaction !== undefined && at.transaction === bound.transaction) return "after";
   if (at.position === undefined) return "unplaced";
   const by = positionOrder(at.position, bound.position);
   if (by !== 0 || bound.index === undefined) return by <= 0 ? "at-or-before" : "after";
-  if (at.index === undefined) return "unplaced";
+  if (at.index === undefined || bound.index === null) return "unplaced";
   return at.index <= bound.index ? "at-or-before" : "after";
+}
+
+/**
+ * Whether what a read at coverage `none` observed needs the agreement's place (`Facts.bound`) for its answer: it met a
+ * transaction to place, or read a validity passed, and would answer `settled` or `failed`. Where it needs none, the read
+ * makes no read of the agreement.
+ */
+export function needsBound(facts: { readonly seen: readonly unknown[]; readonly value?: { readonly lapsed: boolean } }): boolean {
+  return facts.seen.length > 0 || facts.value?.lapsed === true;
 }
 
 /** A pairing's marks and positions: their order, and the final mark. */
@@ -414,6 +435,7 @@ export interface Ledger<Position, Mark> {
 
 const FOREIGN_ORDER: readonly ForeignReason[] = ["payee-signed", "other-signer", "given", "other-kind", "other-account"];
 const PENDING_ORDER: readonly PendingReason[] = [
+  "agreement-unshown",
   "below-mark",
   "instrument-live",
   "search-incomplete",
@@ -432,18 +454,19 @@ const PENDING_ORDER: readonly PendingReason[] = [
  *   finality asked for, the transaction the reference names (`Seen.referenced`), then one whose `presented` is `yes`,
  *   then the first that landed, and with none at that finality the first in the same order below it, answered
  *   `below-mark`. At coverage `none`, where the act is the transaction the reference names and carries no H, the bound
- *   is the one its pairing's profile states, the position at issue or a transaction the read read (`Facts.bound`), and
- *   every transaction is placed against it by `placeAgainst`: a transaction it names, or one that consumed the value, at
- *   or before it answers `failed`, `before-position`, before anything else, and an act the read cannot place against it
- *   is not settled on and holds every other `failed`, which answers `pending`, `search-incomplete` while it stands.
+ *   is the place of the agreement it follows (`Facts.bound`), never the position at issue, and every transaction is
+ *   placed against it by `placeAgainst`: a transaction it names, or one that consumed the value, at or before it answers
+ *   `failed`, `before-position`, before anything else; an act after it is settled on; and where the read showed no
+ *   agreement, or cannot place the transaction against it, the answer is `pending`, `agreement-unshown`, naming it, with
+ *   no range left, never `settled` and never `failed`.
  * - **The position at issue** (`Facts.start`): one the ledger holds under another hash answers `unreadable`,
  *   `position-mismatch`; one above the final head the reader serves answers `pending`, `search-incomplete`, with range
- *   left; at coverage `none` neither places an act.
+ *   left, each only where no act is found.
  * - **The failures**, each only where no act is found: `transaction-failed` only for the act asked about but for its
  *   result, any other transaction that consumed the value, whatever its result, being the transaction of
  *   `instrument-consumed`; at coverage `full`, `before-position` where such a transaction lies at or before the bound,
- *   held to the proof every other `failed` is held to, and on either coverage `search-incomplete` where the read cannot
- *   place it against the bound; `failed` only at the final mark and, at coverage `full`, only once the search was read
+ *   held to the proof every other `failed` is held to, and `search-incomplete` where the read cannot
+ *   place it against the position at issue; at coverage `none` `agreement-unshown` where the read showed no agreement; `failed` only at the final mark and, at coverage `full`, only once the search was read
  *   whole, an item it could not decode that the caller did not give holding it, and only where the search proves
  *   absence (`Facts.search.proven`), a search read whole that does not answering `absence-unproven` instead; and only
  *   where the read states the head it reached (`Facts.through`), which the answer states as `through`.
@@ -486,14 +509,15 @@ export function decide<Ref, Position, Mark, Cursor>(
 
 /**
  * Whether an answer stands whatever a read not made would show: an act found, `settled`, or below the mark asked for,
- * `pending`, `below-mark`, naming it; or, at coverage `none`, a transaction at or before the position at issue, `failed`,
- * `before-position`, which is decided there before anything else. At coverage `full`, `before-position` comes only
+ * `pending`, `below-mark`, or at coverage `none` with its agreement not shown, `agreement-unshown`, naming it; or, at
+ * coverage `none`, a transaction at or before the agreement, `failed`, `before-position`, which is decided there
+ * before anything else. At coverage `full`, `before-position` comes only
  * from a search read whole, which a read that ended it has not.
  */
 function standsUnread<Position, Mark, Cursor>(answer: StatusAnswer<Position, Mark, Cursor>, ledger: Ledger<Position, Mark>): boolean {
   if (answer.state === "settled") return true;
   if (answer.state === "failed") return ledger.coverage === "none" && answer.reason === "before-position";
-  return answer.state === "pending" && answer.reason === "below-mark" && answer.transaction !== undefined;
+  return answer.state === "pending" && (answer.reason === "below-mark" || answer.reason === "agreement-unshown") && answer.transaction !== undefined;
 }
 
 /**
@@ -559,10 +583,10 @@ function answerOf<Ref, Position, Mark, Cursor>(
   const consumer = (s: Seen<Position, Mark>): boolean => s.consumed && !isAct(s) && !ownFailed(s);
   // Every transaction that would answer a failure by consuming the value: a consumer, or the act's own failed result.
   const consuming = facts.seen.filter((s) => consumer(s) || (ownFailed(s) && s.consumed));
-  // The bound every transaction is placed against (rules 7 and 16): the transaction the read gives as its bound, or else
-  // the position at issue.
+  // The bound every transaction is placed against (rules 7 and 16): at coverage `full` the position at issue, and at
+  // coverage `none` the agreement's place, never the position at issue.
   const after = query.after;
-  const bound = facts.bound ?? (after === undefined ? undefined : { position: after });
+  const bound: Place<Position> | undefined = full ? (after === undefined ? undefined : { position: after }) : facts.bound;
   const placeOf = (s: Seen<Position, Mark>): "at-or-before" | "after" | "unplaced" =>
     bound === undefined ? "unplaced" : placeAgainst(s, bound, ledger.positionOrder);
 
@@ -605,22 +629,18 @@ function answerOf<Ref, Position, Mark, Cursor>(
     };
   };
 
-  // At coverage `none` the act carries no H, and the bound is the one its pairing's profile states, the position at issue or
-  // a transaction the read read, which a transaction the reference names, or one that consumed the value, at or before
-  // it does not meet: `before-position`, decided before anything else, from a bound the read holds to the ledger and has
-  // reached (rule 16); read below the final mark, the same transaction answers `below-mark`, naming it, since `failed`
-  // comes only from the final mark (rule 17).
-  const bounded = !full && bound !== undefined && facts.start === undefined;
-  if (bounded) {
-    const before = facts.seen.find((s) => (isAct(s) || consumer(s) || (ownFailed(s) && s.consumed)) && placeOf(s) === "at-or-before");
-    if (before !== undefined) return isFinal(before.mark) ? failedOf("before-position", before) : pending("below-mark", before);
-  }
+  // At coverage `none` the act carries no H, and the bound is its agreement's place: a transaction the reference names, or
+  // one that consumed the value, at or before it answers `before-position`, decided before anything else (rule 16); read
+  // below the final mark, the same transaction answers `below-mark`, naming it, since `failed` comes only from the final
+  // mark (rule 17).
+  const toPlace = full ? [] : facts.seen.filter((s) => isAct(s) || consumer(s) || (ownFailed(s) && s.consumed));
+  const early = toPlace.find((s) => placeOf(s) === "at-or-before");
+  if (early !== undefined) return isFinal(early.mark) ? failedOf("before-position", early) : pending("below-mark", early);
 
   const acts = facts.seen.filter(isAct);
   // The act decides first (rules 15 and 16). At coverage `full` an act carrying H is proof of agreement wherever it lies,
-  // whatever the position at issue. At coverage `none` an act stands only placed after the bound: one the read cannot
-  // place against it is not settled on, and a position above the head or under another hash places none.
-  const placed = full ? acts : bounded ? acts.filter((s) => placeOf(s) !== "unplaced") : facts.start === undefined || facts.start === "none" ? acts : [];
+  // whatever the position at issue. At coverage `none` an act stands only placed after its agreement.
+  const placed = full ? acts : acts.filter((s) => placeOf(s) === "after");
   // Every act found is the act, under whatever single-use value, and the answer settles on one by one order (rule 15),
   // whatever order the read met them in: of those read at the finality asked for, the first by `firstOf`; with none
   // there, the first of those below it, answered `below-mark`.
@@ -640,6 +660,11 @@ function answerOf<Ref, Position, Mark, Cursor>(
     return pending("below-mark", act);
   }
 
+  // At coverage `none` a transaction found with no agreement shown, or that the read cannot place against it, is neither
+  // settled on nor failed (rule 16).
+  const unshown = firstOf(acts.filter((s) => placeOf(s) === "unplaced"), ledger) ?? toPlace.find((s) => placeOf(s) === "unplaced");
+  if (unshown !== undefined) return pending("agreement-unshown", unshown, false);
+
   // The position at issue, held to the ledger: one under another hash proves nothing, a fault no call can pass (rule
   // 19); one above the final head the reader serves leaves the whole range to read.
   if (facts.start === "mismatch") return { state: "unreadable", reason: "position-mismatch", foreign: [] };
@@ -652,9 +677,11 @@ function answerOf<Ref, Position, Mark, Cursor>(
     if (!isFinal(mark)) {
       pendingReasons.add("below-mark");
       below ??= by;
-    } else if (facts.value === undefined || (full && !whole) || (bounded && acts.length > placed.length)) {
-      // No failed where the value is unread or the search not whole (rules 23 and 24), nor at coverage `none` while an
-      // act the read cannot place against the bound stands, which may lie after it (rule 16).
+    } else if (!full && bound === undefined) {
+      // No failed at coverage `none` where the read showed no agreement (rule 16).
+      pendingReasons.add("agreement-unshown");
+    } else if (facts.value === undefined || (full && !whole)) {
+      // No failed where the value is unread or the search not whole (rules 23 and 24).
       pendingReasons.add("search-incomplete");
     } else if (full && facts.search.proven !== true) {
       // A search read whole that cannot show it missed nothing proves no absence (rule 25).
@@ -664,16 +691,14 @@ function answerOf<Ref, Position, Mark, Cursor>(
     }
   };
 
-  // An act the read cannot place against the bound at coverage `none` holds every failure.
-  if (bounded && acts.length > placed.length) pendingReasons.add("search-incomplete");
   const consumedBy = facts.seen.find(consumer);
   const failedOwn = facts.seen.find((s) => ownFailed(s) && s.consumed);
   // At coverage `full`, a transaction that consumed the value at or before the bound answers `before-position`, held to
-  // the proof of every other `failed`. On either coverage, one the read cannot place against the bound decides nothing,
-  // since it may lie on either side of it, and the answer is `search-incomplete` (rule 16).
+  // the proof of every other `failed`; one the read cannot place against it decides nothing, since it may lie on either
+  // side of it, and the answer is `search-incomplete` (rule 16).
   const before = full && bound !== undefined ? consuming.find((s) => placeOf(s) === "at-or-before") : undefined;
   if (before !== undefined) failedAt("before-position", before.mark, before);
-  else if ((full ? bound !== undefined : bounded) && consuming.some((s) => placeOf(s) === "unplaced")) pendingReasons.add("search-incomplete");
+  else if (full && bound !== undefined && consuming.some((s) => placeOf(s) === "unplaced")) pendingReasons.add("search-incomplete");
   else if (consumedBy !== undefined) failedAt("instrument-consumed", consumedBy.mark, consumedBy);
   else if (failedOwn !== undefined) failedAt("transaction-failed", failedOwn.mark, failedOwn);
   else if (facts.value !== undefined) {

@@ -57,8 +57,15 @@ interface Row {
    * empty, as a buyer presents an x402 Solana payment its settler signs as fee payer, so the reference names no
    * transaction; `transaction`: a transaction alone; `nonce`: a durable-nonce message. `position`: the position at issue
    * the option states, as the reference carries it, its slot as a decimal string and that slot's blockhash.
+   * `agreement`: at coverage `none`, the one the challenge states, its transaction by its id in `txs`, or a position.
    */
-  ref: { holds: "message" | "unsigned" | "transaction" | "nonce"; tx: string; digestOf?: string; position?: { number: string; hash: string } };
+  ref: {
+    holds: "message" | "unsigned" | "transaction" | "nonce";
+    tx: string;
+    digestOf?: string;
+    position?: { number: string; hash: string };
+    agreement?: { transaction: string } | { position: { number: string; hash: string } };
+  };
   query: { act: "payment" | "agreement"; finality: string; search?: Record<string, unknown>; others?: string[] };
   txs: Tx[];
   reader: {
@@ -67,10 +74,12 @@ interface Row {
     confirmed: number;
     /**
      * The chain of finalized blocks the walk reads: one block at each slot from `from` to `finalized` but those
-     * `skipped`, each transaction the node holds at `finalized` in the block at its slot; `base`, the slot of the block
+     * `skipped`, each transaction the node holds at `finalized` in the block at its slot, in the order of `txs`; `base`, the slot of the block
      * whose blockhash is the presented message's, absent where no block's is. Absent, the row's read walks no block.
      */
     chain?: { from: number; base?: number; skipped?: number[] };
+    /** The slot whose block is answered out of the reader's form, its slot a number. */
+    malformedBlock?: number;
     nonceMoved?: boolean;
     filler?: number;
     /** The page of `getSignaturesForAddress`, counted from 1, from which the node fails the call. */
@@ -320,10 +329,10 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
       return list;
     },
     slot: async (commitment) => BigInt(commitment === "finalized" ? r.finalized : r.confirmed),
-    block: async (slot) => {
-      asked.push(`getBlock ${slot}`);
+    block: async (slot, details) => {
+      asked.push(`getBlock ${slot}${details === undefined ? "" : ` ${details}`}`);
       if (r.chain === undefined) throw new Error("the row's chain holds no block");
-      return blocks(slot);
+      return r.malformedBlock === Number(slot) ? ({ ...(await blocks(slot)), slot: Number(slot) } as never) : blocks(slot);
     },
     firstAvailableBlock: async () => BigInt(r.firstAvailableBlock),
     account: async (_a, commitment) => ({
@@ -339,7 +348,14 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
     return svmDigest(tx);
   };
   const at = row.ref.position;
-  const stated = { ...base, ...(at === undefined ? {} : { position: { number: BigInt(at.number), hash: at.hash } }) };
+  const agreed = row.ref.agreement;
+  const stated = {
+    ...base,
+    ...(at === undefined ? {} : { position: { number: BigInt(at.number), hash: at.hash } }),
+    ...(agreed === undefined
+      ? {}
+      : { agreement: "transaction" in agreed ? { transaction: sigOf(agreed.transaction) } : { position: { number: BigInt(agreed.position.number), hash: agreed.position.hash } } }),
+  };
   const ref: SvmRef =
     row.ref.holds === "transaction"
       ? { ...stated, transaction: sigOf(row.ref.tx) }
@@ -372,7 +388,7 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
 }
 
 describe("svm-read.json: the Solana read's own rules", () => {
-  for (const row of rowsOf<Row>(V.rows, "svm-read.json rows", { exact: 40 })) {
+  for (const row of rowsOf<Row>(V.rows, "svm-read.json rows", { exact: 60 })) {
     it(`${row.case} (${row.rules})`, async () => {
       const { answer, asked } = await run(row);
       expect(answer).toEqual(row.expect);
@@ -382,6 +398,12 @@ describe("svm-read.json: the Solana read's own rules", () => {
       }
     });
   }
+
+  it("asks the block an agreement settled by for its blockhash alone, with no transaction", async () => {
+    const row = (V.rows as Row[]).find((r) => r.case.startsWith("at coverage none, the stock session's named opening, which carries no H, after the agreement"))!;
+    const { asked } = await run(row);
+    expect(asked.filter((a) => a.startsWith("getBlock "))).toEqual(["getBlock 1000 none"]);
+  });
 });
 
 describe("the Solana read: a listing that ends above the position at issue (read-status rules 13 and 19)", () => {

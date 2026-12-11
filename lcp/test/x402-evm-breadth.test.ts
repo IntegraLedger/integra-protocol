@@ -60,6 +60,7 @@ import {
 } from "../src/x402.js";
 import { pairingOf } from "../src/index.js";
 import { readerOf } from "./evm-chain.js";
+import { agreedBy } from "./evm-agreed.js";
 import { rowsOf } from "./rows.js";
 import { issuedAt } from "./evm-blocks.js";
 
@@ -902,7 +903,7 @@ describe("x402-exact-eip155-erc7710.json and x402-exact-eip155-erc7710-salt.json
 
     // The level that signs no H: a leaf whose salt is not H, read in the transaction the caller names.
     const unsalted = { ...signedLeaf, salt: ES.plantLeafNotRoot.leafSalt };
-    const named = { ...((await referenceOf(exactErc7710, await payment(encode([unsalted]), ES.fixed.delegationManager))) as Erc7710Ref), transaction: T };
+    const named = { ...((await referenceOf(exactErc7710, await payment(encode([unsalted]), ES.fixed.delegationManager))) as Erc7710Ref), transaction: T, ...agreedBy(105n) };
     expect(named.presented).toEqual({
       delegation: hashStruct({ data: { ...unsalted, salt: BigInt(unsalted.salt) }, primaryType: "Delegation", types: delegationTypes }),
     });
@@ -1349,7 +1350,7 @@ describe("the records", () => {
     }
     expect(exactErc7710.claims).toBe(false);
     // At coverage none the record says an account signed the agreement, never the buyer.
-    expect(exactErc7710.data.proves.startsWith("Before this payment was taken, an account signed an agreement transaction")).toBe(true);
+    expect(exactErc7710.data.proves.startsWith("An account signed an agreement transaction")).toBe(true);
     expect(exactErc7710.data.proves).not.toContain("buyer signed");
     expect(exactErc7710Salt.recover).toBeDefined();
     for (const b of [exactPermit2, uptoPermit2]) {

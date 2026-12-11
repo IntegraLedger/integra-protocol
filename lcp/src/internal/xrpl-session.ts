@@ -155,7 +155,8 @@ export function cancelAfterOf(blobHex: string): number | undefined {
 /**
  * A reported close's read, as the profile `read-status` answers it: the transaction the ref names, read by `tx`, is the
  * close where its metadata deletes the channel, `settled` at its ledger index at the mark it was read at (`current` in
- * a ledger not yet validated, which is no mark), `pending`, `below-mark` under `validated`; a transaction that deleted
+ * a ledger not yet validated, which is no mark), `pending`, `below-mark` under `validated` or where the server names no
+ * ledger that holds it; a transaction that deleted
  * no such channel, and one not found, are `pending`, `search-incomplete`. The read makes no search, so a `pending`
  * answer states no range left (`rangeLeft` false), but for a position above the head. Where the ref states a position at
  * issue, the read then reads `server_info`, whatever the lookup found: a close at a ledger index at or before that
@@ -200,10 +201,15 @@ export async function xrplCloseStatus(
   // The read makes no search: its lookup by the hash the ref names leaves no range unread, and only a later ledger
   // answers it otherwise, so a `pending` answer states no range left, but where the position is above the head the
   // server serves (read-status rule 13).
-  // The position at issue the ref states, the bound the close is placed against (read-status rule 4).
+  // The position at issue the ref states, the bound the close is placed against (read-status rule 4): a close answers no
+  // offer and follows no agreement of its own, its channel being the one whose opening was read. With none, every close
+  // is after it, no ledger being before the first.
   const after = ref.position?.number;
   const read = (f: Facts<number, XrplReached, XrplCursor>): XrplStatus => {
-    const answer = decide(f, fromReference(query, after), CLOSE_LEDGER);
+    // A close the server names in no ledger has no place: it is found, and below the mark.
+    const unplaced = f.seen.find((s) => s.position === undefined);
+    if (unplaced !== undefined) return { state: "pending", reason: "below-mark", transaction: unplaced.transaction, finality: unplaced.mark, rangeLeft: false, foreign: [] };
+    const answer = decide({ ...f, bound: { position: after ?? 0 } }, fromReference(query, after), CLOSE_LEDGER);
     return answer.state === "pending" && f.start === undefined ? { ...answer, rangeLeft: false } : answer;
   };
   // The close the ref names, where the transaction is one whose metadata deletes the channel.
@@ -248,5 +254,5 @@ export async function xrplCloseStatus(
   if (n !== undefined && !(Number.isSafeInteger(n) && (n as number) >= 0)) return unreadable("unparseable");
   if (n !== undefined && n !== networkId(ref.network)) return unreadable("chain-mismatch");
   const head = s["validated"] as number;
-  return read({ ...found, through: head, ...(after > head ? { start: "above-head" as const } : {}) });
+  return after > head ? read({ ...facts, through: head, start: "above-head" }) : read({ ...found, through: head });
 }

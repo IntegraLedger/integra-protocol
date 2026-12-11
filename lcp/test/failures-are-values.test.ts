@@ -546,7 +546,7 @@ describe("hedera", () => {
     let reads = 0;
     const reader = {
       network: V.readerNetwork,
-      transactions: async () => (reads++, V.rows[0].entries),
+      transactions: async (id: string) => (reads++, id === V.mirror.agreed.id ? V.mirror.agreed.entries : V.rows[0].entries),
       newestBlock: async () => (reads++, { number: 1, count: 1, timestamp: { from: V.mirror.latest, to: V.mirror.latest } }),
       oldest: async () => (reads++, V.mirror.oldest),
     };

@@ -385,6 +385,32 @@ challenge that advertises the link.
   `{"atrHash": H, "agreed": true, "network": …, "transaction": …}`. The buyer gates require all four members: `atrHash`
   naming the same H (`BA4`), `agreed` true, and `network` and `transaction` strings.
 
+Once the agreement is final, issue the charge's option or challenge, and say in it which agreement it follows, in
+`legalContextAgreement` (`withAgreement`, on [x402](./x402.md#the-agreement-a-payment-follows) and
+[MPP](./mpp.md#the-agreement-a-payment-follows)). `status` settles only a payment that came after that agreement. An
+offer that does not say leaves its payment `pending`, `agreement-unshown`, and you with no read that settles it.
+
+State the receipt's `transaction` only where the charge is on the same `network` and the charge's read shows that form
+of agreement:
+
+| The charge | The agreements its read shows by their transaction |
+| --- | --- |
+| `x402/exact/eip155/erc7710` | `x402/exact/eip155/eip3009`; and `x402/exact/eip155/permit2`, where the transaction is the buyer's permit in the proxy's own call |
+| `mpp/charge/evm/transaction`, `mpp/charge/evm/hash` | `x402/exact/eip155/eip3009`, and `mpp/charge/evm/authorization` of the same realm |
+| `x402/exact/hedera/transfer-executor`, `mpp/session/hedera/stock` | a transfer of the buyer's own with H in its memo, spending no allowance |
+| `mpp/session/solana/stock` | a transaction the buyer signed, whose one LCP memo is H's |
+| `x402/upto/xrpl`, `mpp/session/xrpl/stock` | a `Payment` of the buyer's own whose `InvoiceID` carries H |
+
+For any other form, any other network, and `x402/exact/aptos`, state a `position`: the final block of the charge's own
+network that you read once the agreement had settled. Choose the right one the first time: one H states one agreement,
+so a transaction the read does not show leaves that payment `pending` for good.
+
+A position shows less than a transaction. A final block is behind the newest one, so a payment made between that block
+and the agreement also counts as after it: about 13 to 20 minutes on Base, Ethereum, Arbitrum and OP. Your own check
+closes that gap: **refuse a transaction you have already taken for another sale.** Make that check on every charge at
+coverage `none`, whichever form you state, since the buyer names the payment there, and one payment made after two
+agreements could otherwise be named for both sales.
+
 Answer in the identity coding: the buyer asks with `Accept-Encoding: identity` and declines any other
 `Content-Encoding` (`BE2`). [The agreement URL](../concepts/buyer-gate.md#the-agreement-url) gives the buyer's side.
 

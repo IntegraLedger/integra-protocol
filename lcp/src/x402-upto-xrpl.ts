@@ -8,13 +8,16 @@
  * @module
  */
 import { canonicalJson, type AtrHash } from "./core.js";
-import { isObject } from "./fields.js";
+import { isObject, normalHash } from "./fields.js";
 import {
   acceptedBy,
   advertiseFor,
+  agreementOf,
   isTimeoutSeconds,
   positionOf,
   readFor,
+  legalContextOf,
+  withoutAgreement,
   x402Broadcaster,
   type OptionFilter,
   type X402Read,
@@ -29,6 +32,7 @@ import { XRPL } from "./internal/data/xrpl.js";
 import { x402Payee } from "./internal/payee.js";
 import type { Entry } from "./internal/registry.js";
 import type { Act } from "./internal/read.js";
+import { agreedAt } from "./internal/agreed.js";
 import { atIssue } from "./internal/position.js";
 export type { Broadcaster } from "./internal/broadcaster.js";
 export type { X402Read } from "./internal/x402.js";
@@ -94,12 +98,13 @@ const filter: OptionFilter = (o) => {
 };
 
 /**
- * The option unchanged: nothing of the hash rides in it. An option that carries a `refused` member is
- * `x402/option-malformed`; a value that is not an object comes back as it is.
+ * The option as the ATR's binding slot holds it: nothing of the hash rides in it, and the agreement its payment
+ * follows, which the seller writes after H, is left out (`withoutAgreement`). An option that carries a `refused` member
+ * is `x402/option-malformed`; a value that is not an object comes back as it is.
  */
 function unplaced(option: PaymentRequirements): PaymentRequirements | Refusal {
   if (isObject(option) && carriesRefused(option)) return refusal("x402/option-malformed");
-  return option;
+  return withoutAgreement(option);
 }
 
 /** The challenge's `extensions.legalContext` set; the option carries no H and is left as it is. */
@@ -147,29 +152,46 @@ async function bound(presented: unknown, _given?: { act: Act; h: AtrHash }): Pro
 /**
  * The read keys of a payment: the network, the channel and the payer its payload names (`presentedOf`), and the payee
  * of `option`, the option the payment answers (`x402Payee`), and the position at issue it states (`positionOf`:
- * `extra.legalContextPosition`, a validated ledger's index and its `ledger_hash`), the ledger the channel's create must
- * come after, absent where it states none. The presented `accepted` must be `option`, compared as canonical JSON;
- * another, one that states another position among them, is `x402/accepted-not-option`. The position is read from
- * `option` alone, after that compare; one malformed there is `x402/issue-position-malformed`.
+ * `extra.legalContextPosition`, a validated ledger's index and its `ledger_hash`), absent where it states none; and the
+ * agreement it states its payment follows (`agreementOf`), which the channel's create must come after, with, where that
+ * names a transaction, H, which the caller gives, or else the payment's echoed `extensions.legalContext` states: a
+ * payment that echoes another H, or none, shows no agreement, and settles nothing. The presented `accepted` must be
+ * `option`, compared as canonical JSON; another, one that states another position or agreement among them, is
+ * `x402/accepted-not-option`. Both are read from `option` alone, after that compare; one malformed there is
+ * `x402/issue-position-malformed` or `x402/agreement-malformed`.
  */
 async function reference(
   presented: unknown,
   option: PaymentRequirements,
-  _given?: { act: Act; h: AtrHash },
+  given?: { act: Act; h: AtrHash },
 ): Promise<XrplChannelRef | Refusal> {
   const p = presentedOf(presented);
   if (isRefusal(p)) return p;
   const payee = x402Payee(option);
   if (isRefusal(payee)) return payee;
-  const issued = unplaced(option);
-  const accepted = unplaced(p.accepted);
-  if (isRefusal(issued) || isRefusal(accepted)) return refusal("x402/option-malformed");
-  const a = canonicalJson(accepted);
-  if (isRefusal(a) || a !== canonicalJson(issued)) return refusal("x402/accepted-not-option");
+  if (carriesRefused(option) || carriesRefused(p.accepted)) return refusal("x402/option-malformed");
+  const a = canonicalJson(p.accepted);
+  if (isRefusal(a) || a !== canonicalJson(option)) return refusal("x402/accepted-not-option");
   const position = positionOf(option);
   if (isRefusal(position)) return position;
   const at = atIssue(position, Number);
-  return { network: p.accepted.network as XrplNetwork, channel: p.channel, payer: p.payer, payee, ...(at === undefined ? {} : { position: at }) };
+  const stated = agreementOf(option);
+  if (isRefusal(stated)) return stated;
+  const agreement = agreedAt(stated, Number);
+  let h: AtrHash | undefined;
+  if (agreement !== undefined && "transaction" in agreement) {
+    const echoed = legalContextOf((presented as { extensions?: unknown }).extensions);
+    h = normalHash(given?.h) ?? (isRefusal(echoed) ? undefined : echoed.h);
+  }
+  return {
+    network: p.accepted.network as XrplNetwork,
+    channel: p.channel,
+    payer: p.payer,
+    payee,
+    ...(at === undefined ? {} : { position: at }),
+    ...(agreement === undefined ? {} : { agreement }),
+    ...(h === undefined ? {} : { h }),
+  };
 }
 
 const pattern: LcpPattern = Object.freeze({

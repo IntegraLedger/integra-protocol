@@ -4,8 +4,9 @@
 // ended at the validated ledger first stated, and answered a final `failed`, `before-position`, for a channel the seller
 // is then paid from. The read of a channel the ledger shows no longer searches: the entry names the transaction that
 // last modified it (`PreviousTxnID`, `PreviousTxnLgrSeq`), from which the read follows the channel's thread back to its
-// create, each step a lookup by hash, so no ledger `server_info` states bounds it. Its twin: a channel created at the
-// position still answers `failed`, `before-position`, on the same advancing server, from the entry alone.
+// create, each step a lookup by hash, so no ledger `server_info` states bounds it. Its twin: a channel created in a ledger
+// before the one its agreement settled by still answers `failed`, `before-position`, on the same advancing server, from
+// the entry alone.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -13,12 +14,12 @@ import { isRefusal } from "../src/index.js";
 import { uptoXrpl } from "../src/x402-upto-xrpl.js";
 import type { PaymentRequirements } from "../src/x402.js";
 import type { XrplLanded } from "../src/xrpl.js";
-import { stating } from "./fixtures/xrpl-position.js";
+import { following, stating } from "./fixtures/xrpl-position.js";
 import { xrplReader } from "./fixtures/xrpl-reader.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/x402-upto-xrpl.json", import.meta.url), "utf8"));
-/** The option as issued, stating ledger 950 as its position at issue, and the payment that answers it. */
-const O = stating(V.fixed.O as PaymentRequirements, 950);
+/** The option, stating ledger 950 as its position at issue and as the one its agreement settled by, and the payment that answers it. */
+const O = following(stating(V.fixed.O as PaymentRequirements, 950), 950);
 const P: Record<string, unknown> = { ...V.fixed.P, accepted: O };
 /** The vector's first status row: the payer's create, the channel shown. */
 const ROW = V.status.rows[0] as { channel: string; entry: Record<string, string>; opener: string };
@@ -72,8 +73,8 @@ describe("x402/upto/xrpl read: a channel created between server_info and ledger_
     expect(sent).toStrictEqual(["server_info@1000", "ledger_entry", `tx ${HASH}`]);
   });
 
-  it("twin: a channel created at the position is failed, before-position, from the entry alone", async () => {
-    const { answer, sent } = await read(950);
+  it("twin: a channel created before the ledger its agreement settled by is failed, before-position, from the entry alone", async () => {
+    const { answer, sent } = await read(949);
     expect(answer).toStrictEqual({ state: "failed", reason: "before-position", finality: "validated", through: 1000, foreign: [] });
     expect(sent).toStrictEqual(["server_info@1000", "ledger_entry"]);
   });

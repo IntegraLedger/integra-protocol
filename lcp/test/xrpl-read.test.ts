@@ -431,6 +431,7 @@ describe("x402/exact/xrpl read: a server that refuses account_tx below the ledge
   };
   const reader: XrplReader = {
     network: "xrpl:1",
+    ledger: async (index) => ({ ledgerIndex: index, hash: ISSUE_HASH }),
     async server() {
       const info = (await rpc("server_info", {}))["info"] as { validated_ledger: { seq: number }; complete_ledgers: string; network_id: number };
       const validated = info.validated_ledger.seq;

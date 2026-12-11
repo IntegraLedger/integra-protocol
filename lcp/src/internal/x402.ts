@@ -22,6 +22,7 @@ import type { PaymentPayload, PaymentRequired, PaymentRequirements, X402Offer } 
 import { AGREEMENT_URL, agreementIn, agreementUrlFault } from "./agreement.js";
 import { broadcastsWithin, type Broadcaster } from "./broadcaster.js";
 import { MAX_LINK_LENGTH, MAX_OPTIONS } from "./bounds.js";
+import { LEGAL_CONTEXT_AGREEMENT, statedAgreementIn, type StatedAgreement } from "./agreed.js";
 import { issuePositionIn, LEGAL_CONTEXT_POSITION, namespaceOf, type IssuePosition } from "./position.js";
 
 /** The key of the x402 extension that carries the ATR hash and link, in a document's or payment's `extensions`. */
@@ -111,8 +112,8 @@ export interface X402Forms {
  * values into it leaves it as it is. Other extensions are kept and `accepts` is untouched. It refuses a `doc`, or an
  * option in its `accepts`, that carries a `refused` member, as `x402/option-malformed`, before any other check, since
  * the copy keeps every option; an `offer` outside `doc.accepts` or refused by the filter; an `offer` whose position at
- * issue is malformed, as `x402/issue-position-malformed` (`positionOf`), an `offer` stating one being placed with it as it
- * states it; a link or an agreement URL
+ * issue, or the agreement it follows, is malformed, as `x402/issue-position-malformed` (`positionOf`) and
+ * `x402/agreement-malformed` (`agreementOf`), an `offer` stating one being placed with it as it states it; a link or an agreement URL
  * that is not an `https` link, as `x402/link-not-https` (LCP §8.1), and an `https` one over 2048 characters, as
  * `x402/legal-context-malformed`; and a legal context already present with other values.
  */
@@ -125,8 +126,8 @@ export function advertiseFor(filter: OptionFilter): X402Advertise {
     const f = isObject(offer) ? filter(offer) : undefined;
     if (f === undefined) return refusal("x402/option-not-this-pairing");
     if (f !== true) return f;
-    const position = positionOf(offer);
-    if (isRefusal(position)) return position;
+    const stated = statedFault(offer);
+    if (stated !== undefined) return stated;
     if (!isHttpsLink(link)) return refusal("x402/link-not-https");
     if (link.length > MAX_LINK_LENGTH) return refusal("x402/legal-context-malformed");
     const agreementFaulted = agreementUrlFault(agreementUrl);
@@ -183,6 +184,58 @@ export function withPosition(option: PaymentRequirements, position: IssuePositio
 }
 
 /**
+ * The agreement an x402 option's payment follows, where the option states one (read-status rule 7):
+ * `extra.legalContextAgreement`, an object of exactly `transaction`, the agreement's transaction on the option's own
+ * network in the spelling its reads name one by, or exactly `position`, the final block of that network's ledger when
+ * an agreement on another network settled, `{ number, hash }` as the position at issue is written (`statedAgreementIn`).
+ * Undefined where the option states none, `extra` absent or not an object among them. `x402/agreement-malformed` where
+ * the member is present and is neither, or where the option is not an object or names no network. The `reference` of
+ * every x402 pairing at coverage `none` that has a read takes the agreement from the option it is given, the seller's,
+ * through this one function, and never from the payment's `accepted`; a pairing at coverage `full` reads none. Every
+ * x402 pairing's `advertise`, `build` and `bound` refuse an option whose member is malformed with this code, and `read`
+ * passes over it.
+ */
+export function agreementOf(option: unknown): StatedAgreement | undefined | Refusal {
+  if (!isObject(option)) return refusal("x402/agreement-malformed");
+  const extra = option["extra"];
+  if (!isObject(extra) || !Object.hasOwn(extra, LEGAL_CONTEXT_AGREEMENT)) return undefined;
+  const network = option["network"];
+  if (typeof network !== "string") return refusal("x402/agreement-malformed");
+  return statedAgreementIn(extra[LEGAL_CONTEXT_AGREEMENT], namespaceOf(network)) ?? refusal("x402/agreement-malformed");
+}
+
+/**
+ * A copy of an x402 option that states `agreement` as the one its payment follows, in `extra.legalContextAgreement`,
+ * every other member kept. The seller writes it once the agreement is recorded, after H, so the option the ATR's
+ * binding slot holds does not state it (`withoutAgreement`), and it reproduces the option exactly on the paid request:
+ * one H states one agreement. `x402/agreement-malformed` where `agreement` is not one in the spelling of the option's
+ * network (`agreementOf`), or the option is not an object.
+ */
+export function withAgreement(option: PaymentRequirements, agreement: StatedAgreement): PaymentRequirements | Refusal {
+  if (!isObject(option) || (option.extra !== undefined && !isObject(option.extra))) return refusal("x402/agreement-malformed");
+  const network: unknown = option.network;
+  const stated = typeof network === "string" ? statedAgreementIn(agreement, namespaceOf(network)) : undefined;
+  return stated === undefined ? refusal("x402/agreement-malformed") : withExtra(option, LEGAL_CONTEXT_AGREEMENT, stated as unknown as Json);
+}
+
+/**
+ * An option as the ATR's binding slot holds it: without `extra.legalContextAgreement`, which the seller writes after the
+ * agreement, and so after H; `extra` itself removed where that leaves it empty. An option that states none, or a value
+ * that is not an object, comes back as it is.
+ */
+export function withoutAgreement(option: PaymentRequirements): PaymentRequirements {
+  return withoutExtra(option, LEGAL_CONTEXT_AGREEMENT);
+}
+
+/** The refusal of an option whose position at issue, or whose agreement, is malformed; undefined where neither is. */
+function statedFault(option: unknown): Refusal | undefined {
+  const position = positionOf(option);
+  if (isRefusal(position)) return position;
+  const agreement = agreementOf(option);
+  return isRefusal(agreement) ? agreement : undefined;
+}
+
+/**
  * True when an x402 document, or an option in its `accepts`, carries a `refused` member. The options are read only
  * when `accepts` holds at most 32 of them; a longer `accepts` is refused by the bound check that follows.
  */
@@ -213,8 +266,8 @@ export function filterOf(
  * The buyer's reading over a pairing's filter: the hash, the link, the agreement URL when `extensions.legalContext` carries one, and
  * the options the filter serves, in document order. A link or agreement URL of at most 2048 characters that parses as
  * an absolute URL with a scheme other than `https` is `x402/link-not-https`; any other value that is not a link, or two
- * spellings that disagree, is `x402/legal-context-malformed`. An option whose position at issue is malformed (`positionOf`) is
- * passed over, as an option the filter refuses is. A document in which the filter serves no option is
+ * spellings that disagree, is `x402/legal-context-malformed`. An option whose position at issue, or agreement, is malformed
+ * (`positionOf`, `agreementOf`) is passed over, as an option the filter refuses is. A document in which the filter serves no option is
  * `x402/no-payable-option`. Every pairing's filter reads its options without the rail's optional peer, so a document
  * gets the same answer with the peer or without it.
  */
@@ -232,7 +285,7 @@ export function readFor(filter: OptionFilter): (doc: unknown) => X402Read | Refu
     if (typeof agreement === "object") return refusal("x402/legal-context-malformed");
     const options: PaymentRequirements[] = [];
     for (const o of accepts as PaymentRequirements[]) {
-      if (isObject(o) && filter(o) === true && !isRefusal(positionOf(o))) options.push(o);
+      if (isObject(o) && filter(o) === true && statedFault(o) === undefined) options.push(o);
     }
     if (options.length === 0) return refusal("x402/no-payable-option");
     const offer = { required: doc as PaymentRequired, options };
@@ -255,8 +308,9 @@ export function legalContextOf(extensions: unknown): { h: AtrHash; link: string 
 
 /**
  * The checks `build` makes on the buyer's choice before anything pairing-specific: the document is x402 v2 with at
- * most 32 options, the chosen option is one it offers, the filter serves it, and its position at issue, where it
- * states one, is well formed (`positionOf`, else `x402/issue-position-malformed`). Every x402 `build` that reads H checks
+ * most 32 options, the chosen option is one it offers, the filter serves it, and its position at issue and the agreement
+ * it follows, where it states one, are well formed (`positionOf`, else `x402/issue-position-malformed`; `agreementOf`,
+ * else `x402/agreement-malformed`). Every x402 `build` that reads H checks
  * it before these, then the form of each choice member the caller passes that needs neither the document nor the
  * rail's peer: those are the caller's own arguments, so a malformed one gets one code whatever the document holds.
  * Checks that compare a member with the option come after these.
@@ -271,15 +325,15 @@ export function chosen(required: unknown, accepted: unknown, filter: OptionFilte
   const f = isObject(accepted) ? filter(accepted as PaymentRequirements) : undefined;
   if (f === undefined) return refusal("x402/option-not-this-pairing");
   if (f !== true) return f;
-  const position = positionOf(accepted);
-  return isRefusal(position) ? position : true;
+  return statedFault(accepted) ?? true;
 }
 
 /**
  * A presented payment's `accepted`, held to the option filter the pairing's `read` applies. Every x402 pairing's
  * `bound` takes the presented `accepted` through this one step, passing that filter, so it binds no payment whose
  * option its own `read` would not offer: an option the filter serves comes back, one it refuses gives the filter's
- * refusal, one whose position at issue is malformed `x402/issue-position-malformed` (`positionOf`), and one that is not the
+ * refusal, one whose position at issue is malformed `x402/issue-position-malformed` (`positionOf`), one whose agreement is
+ * malformed `x402/agreement-malformed` (`agreementOf`), and one that is not the
  * pairing's `x402/option-not-this-pairing`, as `advertise` and `build` answer for the same option. An `accepted` that is
  * not an object is `x402/payload-malformed`.
  */
@@ -288,8 +342,7 @@ export function acceptedBy(accepted: unknown, filter: OptionFilter): PaymentRequ
   const f = filter(accepted as PaymentRequirements);
   if (f === undefined) return refusal("x402/option-not-this-pairing");
   if (f !== true) return f;
-  const position = positionOf(accepted);
-  return isRefusal(position) ? position : (accepted as PaymentRequirements);
+  return statedFault(accepted) ?? (accepted as PaymentRequirements);
 }
 
 /**

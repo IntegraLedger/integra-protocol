@@ -28,6 +28,8 @@ import {
   uintWord,
   type Hex,
 } from "../../../src/evm-abi.js";
+import type { AtrHash } from "../../../src/core.js";
+import { evmAgreement, holding } from "../../evm-agreed.js";
 import { AUTHORIZATION_USED_TOPIC, ReaderError, TRANSFER_TOPIC, TRANSFER_WITH_AUTHORIZATION_TYPEHASH, type EvmCursor, type EvmLog } from "../../../src/evm.js";
 import { evmAuthorization, evmHash, evmPermit2, evmTransaction, chargeUsdcEvm, sessionEvm } from "../../../src/mpp.js";
 import {
@@ -148,7 +150,12 @@ interface Plan {
 
 function planOf(c: ReadCase): Plan {
   const seen = c.facts.seen.filter((s) => s.position !== undefined);
-  const at = (m: CaseMark) => seen.filter((s) => s.mark === m).map((s) => BigInt(s.position!));
+  // The agreement a case at coverage `none` states lies at the mark it gives, the final one where it gives none.
+  const agreed = c.agreement?.at;
+  const at = (m: CaseMark) => [
+    ...seen.filter((s) => s.mark === m).map((s) => BigInt(s.position!)),
+    ...(agreed !== undefined && (c.agreement!.mark ?? "final") === m ? [BigInt(agreed)] : []),
+  ];
   const max = (xs: bigint[]) => xs.reduce((a, b) => (a > b ? a : b));
   const min = (xs: bigint[]) => xs.reduce((a, b) => (a < b ? a : b));
   const fin = at("final");
@@ -832,10 +839,14 @@ function sessionForm(): DeclaredForm {
 
 // ── Coverage `none`: the named transaction.
 
+/** The H the case's agreement carries. */
+const NAMED_H = `0x${"5a".repeat(32)}` as AtrHash;
+
 const NAMED_REF = (c: ReadCase): MppNamedRef => ({
   network: NETWORK,
   payee: PAYEE,
   payer: PAYER,
+  asset: CURRENCY,
   transaction: hashOf(c.facts.seen[0]?.transaction ?? "t1"),
 });
 
@@ -857,10 +868,13 @@ function namedForm(entry: typeof evmTransaction | typeof evmHash): DeclaredForm 
             s.account === "none" || !succeeded ? [] : [{ address: CURRENCY, topics: [TRANSFER_TOPIC, topic(by), topic(to)], data: word(1n) }];
           // The transaction's own call: `transfer(to, 1)` on the asset where the act names an account, else none.
           const input = s.account === "none" ? "0x" : hexOf(concat([bytesOf("0xa9059cbb")!, addressWord(to), uintWord(1n)]));
-          return [{ hash: hashOf(s.transaction), block: BigInt(s.position), status: succeeded ? 1 : 0, from: by, to: CURRENCY, input, logs }];
+          return [{ hash: hashOf(s.transaction), block: BigInt(s.position), ...(s.index === undefined ? {} : { index: Number(s.index) }), status: succeeded ? 1 : 0, from: by, to: CURRENCY, input, logs }];
         });
         const fault = faultOf(c);
-        const ledger = ledgerReader({ network: NETWORK, heads: plan.heads, txs, ...(fault === undefined ? {} : { fault }) });
+        const run = async (): Promise<CaseAnswer> => {
+        const agreement = await evmAgreement(c.agreement, { h: NAMED_H, payer: PAYER, other: STRANGER, token: CURRENCY, hash: hashOf, block: BigInt });
+        const held = agreement.txs.reduce<LedgerTx[]>((all, t) => holding(all, { ...t, from: STRANGER, to: CURRENCY, input: "0x" }), txs);
+        const ledger = ledgerReader({ network: NETWORK, heads: plan.heads, txs: held, ...(fault === undefined ? {} : { fault }) });
         // The history shown by an endpoint the seller declares archival; and not shown by one that does not hold the
         // block at the position given, which it refuses as missing history, as a pruned node does.
         const reader = {
@@ -874,7 +888,9 @@ function namedForm(entry: typeof evmTransaction | typeof evmHash): DeclaredForm 
                 },
               }),
         };
-        return { run: async () => caseAnswer(await entry.status({ ...NAMED_REF(c), ...positionOf(c) }, reader, queryOf(c, act) as never), plan, c) };
+        return caseAnswer(await entry.status({ ...NAMED_REF(c), ...agreement.ref, ...positionOf(c) }, reader, queryOf(c, act) as never), plan, c);
+        };
+        return { run };
       },
     },
     inapplicable: NAMED_DECLARED,

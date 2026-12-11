@@ -49,7 +49,10 @@ import {
   measuringAsync,
   offeredFor,
   place,
+  agreementOf,
+  challengeIdH,
   positionOf,
+  withoutAgreement,
   read,
   sessionBroadcaster,
   tie,
@@ -65,6 +68,7 @@ import type { LcpPattern } from "./x402.js";
 import { XRPL as XRPL_DATA } from "./internal/data/xrpl.js";
 import type { ChannelKind, Entry } from "./internal/registry.js";
 import type { Act } from "./internal/read.js";
+import { agreedAt } from "./internal/agreed.js";
 import { atIssue, type AtIssue, type IssuePosition } from "./internal/position.js";
 
 const XRPL = "mpp/session/xrpl" as const;
@@ -191,7 +195,7 @@ function withinDetails(
  */
 function unplaced(option: MppChallenge): MppChallenge | Refusal {
   if (isObject(option) && carriesRefused(option)) return refusal("mpp/challenge-malformed");
-  return option;
+  return withoutAgreement(option);
 }
 
 /**
@@ -551,8 +555,9 @@ async function stockBound(input: unknown, _given?: { act: Act; h: AtrHash }): Pr
 /**
  * The read keys of a voucher or close: the network, the channel it names (`stockChannel`), the payer its `source`
  * names (`sourcePayer`), and the payee of `option`, the challenge the payment answers (`mppPayee`), and the position at
- * issue it states (`positionOf`: `opaque.legalContextPosition`, a validated ledger's index and its `ledger_hash`), the
- * ledger the channel's create must come after, absent where it states none. A credential whose echoed challenge is not
+ * issue it states (`positionOf`: `opaque.legalContextPosition`, a validated ledger's index and its `ledger_hash`),
+ * absent where it states none; and the agreement it states the session follows (`agreementOf`), which the channel's
+ * create must come after, with, where that names a transaction, H, which `option`'s id carries. A credential whose echoed challenge is not
  * `option` (`echoesOption`), one whose `opaque` states another position at issue among them, is
  * `mpp/challenge-not-option`, and an `option` that is no challenge `mpp/challenge-malformed`; the position is read from
  * `option` alone, after that compare.
@@ -574,7 +579,20 @@ async function stockReference(
   if (isRefusal(payer)) return payer;
   const payee = mppPayee(option);
   if (isRefusal(payee)) return payee;
-  return { network: held.network, channel: held.channel, payer, payee, ...issuedAt(position) };
+  const agreed = agreementOf(option);
+  if (isRefusal(agreed)) return agreed;
+  const agreement = agreedAt(agreed, Number);
+  const h = agreement !== undefined && "transaction" in agreement ? challengeIdH(option) : undefined;
+  if (isRefusal(h)) return h;
+  return {
+    network: held.network,
+    channel: held.channel,
+    payer,
+    payee,
+    ...issuedAt(position),
+    ...(agreement === undefined ? {} : { agreement }),
+    ...(h === undefined ? {} : { h }),
+  };
 }
 
 /** The channel a voucher or close names, as `stockChannel` reads it. */

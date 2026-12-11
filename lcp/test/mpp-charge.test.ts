@@ -47,6 +47,7 @@ import {
 } from "../src/tempo.js";
 import { counting } from "./fixtures/counting-reader.js";
 import { ledgerReader } from "./eip155-tempo-mpp-ledger.js";
+import { agreedBy } from "./evm-agreed.js";
 import { atIssue } from "./evm-blocks.js";
 import { C_E, H, V, b64u, challenge, link, load, readerFor, realm, topicOf, withBigints, wordOf } from "./mpp-fixtures.js";
 import { rowsOf } from "./rows.js";
@@ -715,10 +716,10 @@ describe("mpp-charge-evm-transaction.json and mpp-charge-evm-hash.json", () => {
       data: wordOf(10000n),
     });
     if ("refused" in keys) throw new Error(keys.code);
-    const status = async (r: { status: 0 | 1; logs: EvmLog[] } | null, query: Parameters<typeof evmHash.status>[2] = FINAL, issued?: bigint) =>
+    const status = async (r: { status: 0 | 1; logs: EvmLog[] } | null, query: Parameters<typeof evmHash.status>[2] = FINAL, agreed: object = agreedBy(50n)) =>
       withBigints(
         await evmHash.status(
-          issued === undefined ? keys : { ...keys, position: atIssue(issued) },
+          { ...keys, ...agreed },
           {
             ...ledgerReader({
               network: "eip155:84532",
@@ -735,8 +736,12 @@ describe("mpp-charge-evm-transaction.json and mpp-charge-evm-hash.json", () => {
     expect(await status({ status: 1, logs: [transfer("0x0000000000000000000000000000000000000001")] })).toMatchObject({ state: "settled" });
     expect(await status({ status: 0, logs: [] })).toEqual(HS.MV12.expectReverted);
     expect(await status(null)).toEqual(HS.MV12.expectNotFound);
-    // A position at issue at the transaction's own block: the act is not after it.
-    expect(await status({ status: 1, logs: [transfer(USDC)] }, FINAL, 100n)).toMatchObject({
+    // The agreement settled by the transaction's own block: the act is not after it. No agreement stated: agreement-unshown,
+    // whatever the transaction's result.
+    for (const logs of [[transfer(USDC)], []]) {
+      expect(await status({ status: logs.length === 0 ? 0 : 1, logs }, FINAL, {})).toMatchObject({ state: "pending", reason: "agreement-unshown", transaction: HS.MV12.hash, rangeLeft: false });
+    }
+    expect(await status({ status: 1, logs: [transfer(USDC)] }, FINAL, agreedBy(100n))).toMatchObject({
       state: "failed",
       reason: "before-position",
       transaction: HS.MV12.hash,
@@ -747,10 +752,10 @@ describe("mpp-charge-evm-transaction.json and mpp-charge-evm-hash.json", () => {
     expect({ ...evmHash.pattern, proves: evmHash.data.proves }).toEqual(Object.fromEntries(Object.entries(HS.pattern).filter(([k]) => k !== "claims")));
   });
 
-  // The position the read of the transaction a credential names starts from is the one the challenge states as issued,
-  // which `reference` puts in the reference (read-status rule 4): a caller that still writes `after` into its query at
-  // run time changes nothing. MV12's payment, at block 100, lies at the position at issue 100, not after it.
-  it("MV12: the read starts from the position at issue the reference states, never from an after the caller writes into the query", async () => {
+  // The bound is the agreement the challenge states, which `reference` puts in the reference (read-status rule 7): the
+  // position at issue, and an `after` a caller still writes into its query at run time, change nothing. MV12's payment
+  // is at block 100.
+  it("MV12: the read places the transaction against the agreement the reference states, never the position at issue or the query's after", async () => {
     const paid: EvmLog = { address: USDC, topics: [TRANSFER_TOPIC, topicOf(A.fixed.payer), topicOf(RECIPIENT_E)], data: wordOf(10000n) };
     const reader = {
       ...ledgerReader({
@@ -762,13 +767,12 @@ describe("mpp-charge-evm-transaction.json and mpp-charge-evm-hash.json", () => {
     };
     const read = async (ref: object, q: object) => withBigints(await evmHash.status(ref as never, reader, q as never));
     const keys = HS.MV12.expectReference as object;
-    const issued = { ...keys, position: atIssue(100n) };
-    const asIssued = await read(issued, FINAL);
-    expect(asIssued).toMatchObject({ state: "failed", reason: "before-position", transaction: HS.MV12.hash });
-    expect(await read(issued, { ...FINAL, after: 50n })).toEqual(asIssued);
-    const none = await read(keys, FINAL);
-    expect(none).toMatchObject({ state: "settled", transaction: HS.MV12.hash });
-    expect(await read(keys, { ...FINAL, after: 100n })).toEqual(none);
+    const early = await read({ ...keys, ...agreedBy(100n) }, FINAL);
+    expect(early).toMatchObject({ state: "failed", reason: "before-position", transaction: HS.MV12.hash });
+    expect(await read({ ...keys, ...agreedBy(100n), position: atIssue(50n) }, { ...FINAL, after: 50n })).toEqual(early);
+    const paidAfter = await read({ ...keys, ...agreedBy(50n) }, FINAL);
+    expect(paidAfter).toMatchObject({ state: "settled", transaction: HS.MV12.hash });
+    expect(await read({ ...keys, ...agreedBy(50n), position: atIssue(100n) }, { ...FINAL, after: 100n })).toEqual(paidAfter);
   });
 
   // Neither pairing binds (nothing the payer signs carries H), and both hold the echoed challenge to their filter first:

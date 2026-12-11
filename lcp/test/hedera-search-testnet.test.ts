@@ -26,6 +26,7 @@ interface Block {
   count: number;
   number: number;
   timestamp: { from: string; to: string };
+  hash: string;
 }
 type Listing = { transactions: MirrorEntry[]; links: { next: string | null } };
 const F = JSON.parse(readFileSync(new URL("./fixtures/hedera-search-testnet.json", import.meta.url), "utf8")) as {

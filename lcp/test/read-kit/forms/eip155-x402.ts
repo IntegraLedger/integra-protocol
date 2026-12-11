@@ -26,6 +26,7 @@ import { checkoutMandateX402 } from "../../../src/ap2.js";
 import { spendPermissionsEip155 } from "../../../src/spend-permissions.js";
 import { abiStringOf, readerOf, topicOf, wordOf, type Chain, type ChainTx } from "../../evm-chain.js";
 import { atIssue, signedTx, walkingReader } from "../../evm-blocks.js";
+import { evmAgreement, holding } from "../../evm-agreed.js";
 import { txHashOf } from "../../eip155-tempo-mpp-ledger.js";
 import type { CaseAnswer, CaseMark, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
 import { ACTS, answering, giving, READ_STATUS } from "../harness.js";
@@ -97,7 +98,12 @@ function layout(c: ReadCase, lapse: CaseMark | "never"): Layout {
   const shift = at === undefined ? 0n : start + BigInt(PAGE * PAGES) - BigInt(at) * 1000n;
   const block = (p: number): bigint => BigInt(p) * 1000n + (at !== undefined && p >= at ? shift : 0n);
   const placed = f.seen.filter((s) => s.position !== undefined);
-  const of = (m: CaseMark): bigint[] => placed.filter((s) => s.mark === m).map((s) => block(s.position!));
+  // The agreement a case at coverage `none` states lies at the mark it gives, the final one where it gives none.
+  const agreed = c.agreement?.at;
+  const of = (m: CaseMark): bigint[] => [
+    ...placed.filter((s) => s.mark === m).map((s) => block(s.position!)),
+    ...(agreed !== undefined && (c.agreement!.mark ?? "final") === m ? [block(agreed)] : []),
+  ];
   const max = (xs: bigint[]): bigint | undefined => (xs.length === 0 ? undefined : xs.reduce((a, b) => (a > b ? a : b)));
   const min = (xs: bigint[]): bigint | undefined => (xs.length === 0 ? undefined : xs.reduce((a, b) => (a < b ? a : b)));
   const above = [...of("safe"), ...of("included")];
@@ -841,9 +847,8 @@ function arrangeBatch(fixed?: "eip3009" | "permit2", refundAuthorizer = false) {
  * account or another, as the account the act names; none where it names none; a revert for a failed result. An item
  * the lookup cannot decode is a named transaction whose `Transfer` from the delegator carries no one-word amount. The
  * position given, where the case gives none, is a block below every transaction of the case, at which the reader shows
- * the history the transaction would be in (rule 18 takes that read as the history shown): the read of this pairing is
- * always given a position, the one its agreement's settlement recorded, so a case that gives none, a coverage-`none`
- * case among them, is read at one.
+ * the history the transaction would be in (rule 18 takes that read as the history shown). The agreement a case states is
+ * the reference's, and, where it names a transaction, one on the ledger.
  */
 function arrangeErc7710(c: ReadCase, act: Act) {
   return {
@@ -856,19 +861,21 @@ function arrangeErc7710(c: ReadCase, act: Act) {
       for (const s of c.facts.seen) {
         const to = s.account === "payee" ? PAYEE : ELSEWHERE;
         const logs = s.account === "none" ? [] : [transferLog(ASSET, PAYER, to, AMOUNT)];
-        txs.push({ hash: HASH[s.transaction]!, block: l.block(s.position!), status: s.result === "failed" ? 0 : 1, logs, from: OTHER, to: OTHER });
+        txs.push({ hash: HASH[s.transaction]!, block: l.block(s.position!), ...(s.index === undefined ? {} : { index: Number(s.index) }), status: s.result === "failed" ? 0 : 1, logs, from: OTHER, to: OTHER });
       }
       for (const u of c.facts.undecoded ?? []) {
         txs.push({ hash: HASH[u.transaction]!, block: l.block(u.at!), status: 1, from: OTHER, to: OTHER, logs: [{ ...transferLog(ASSET, PAYER, PAYEE, AMOUNT), data: "0x" }] });
       }
+      const agreement = await evmAgreement(c.agreement, { h: H, payer: PAYER, other: OTHER, token: ASSET, hash: (t) => HASH[t] ?? txHashOf("x402 eip155 case agreement"), block: l.block });
+      const ledger = agreement.txs.reduce<ChainTx[]>((all, t) => holding(all, t), txs);
       const named = c.facts.seen[0]?.transaction ?? c.facts.undecoded?.[0]?.transaction ?? "t1";
-      let chain: Chain = { network: NETWORK, heads: l.heads, time: l.time, txs, call: callsOf(undefined), ...(c.facts.history ? {} : { lowest: l.heads.finalized }) };
+      let chain: Chain = { network: NETWORK, heads: l.heads, time: l.time, txs: ledger, call: callsOf(undefined), ...(c.facts.history ? {} : { lowest: l.heads.finalized }) };
       chain = faulted(c, chain);
       const ref = { network: NETWORK, payee: PAYEE, h: H, payer: PAYER, asset: ASSET, transaction: HASH[named]! };
       // The read shows its history only by the block at the position at issue its reference states: a case that gives none
       // but has a position at issue is read from position 1, and one whose facts give no position (`start` `none`) with none.
       const given = c.position === undefined && c.facts.start !== "none" ? { ...c, position: 1 } : c;
-      return back(await exactErc7710.status!({ ...ref, ...positionOf(given, l) } as never, readerOf(chain), queryOf(given, act)), l);
+      return back(await exactErc7710.status!({ ...ref, ...agreement.ref, ...positionOf(given, l) } as never, readerOf(chain), queryOf(given, act)), l);
     },
   };
 }
@@ -1359,11 +1366,18 @@ export const SPEND_DECLARED: readonly Inapplicable[] = meeting(
 const AP2_MARKS = "Declared inapplicable to the read kit on ap2/checkout-mandate/x402, whose read is the EIP-3009 read, the authorization's nonce standing where H stands, read at the final mark and at the latest head";
 const AP2_HOLDS_VALUE = `${AP2_MARKS}: not-found, since the read holds its single-use value and reads it at both marks`;
 
+const AP2_NO_AGREEMENT = `${AP2_MARKS}: the cases at coverage none that turn on the agreement a payment follows, since its nonce commits to H and the read takes none`;
+
 /** The declarations of `ap2/checkout-mandate/x402`. */
 export const AP2_X402_DECLARED: readonly Inapplicable[] = once(
   answering("transaction-failed", `${AP2_MARKS}: transaction-failed, since a reverted transaction consumes no authorization nonce`),
   opening("a failed result that consumed the value", `${AP2_MARKS}: the cases opening a failed result that consumed the value, since a reverted transaction consumes no authorization nonce`),
   answering("not-found", AP2_HOLDS_VALUE),
+  opening("at coverage none, with no agreement stated", AP2_NO_AGREEMENT),
+  opening("at coverage none, a transaction at the position its agreement settled by", AP2_NO_AGREEMENT),
+  opening("at coverage none, the position the agreement settled by", AP2_NO_AGREEMENT),
+  opening("at coverage none, the agreement's own transaction", AP2_NO_AGREEMENT),
+  opening("at coverage none, one transaction that holds both", AP2_NO_AGREEMENT),
 );
 
 export const forms: readonly DeclaredForm[] = [

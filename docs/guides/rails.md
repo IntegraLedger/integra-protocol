@@ -179,7 +179,7 @@ closed list the [read-status profile](../../lcp/profiles/read-status.md) states 
 
 | State | Reasons |
 |---|---|
-| `pending` | `below-mark`, `instrument-live`, `search-incomplete`, `absence-unproven`, `not-found` |
+| `pending` | `agreement-unshown`, `below-mark`, `instrument-live`, `search-incomplete`, `absence-unproven`, `not-found` |
 | `failed` | `instrument-unused`, `instrument-consumed`, `transaction-failed`, `before-position` |
 | `unreadable` | `history-gap`, `transport`, `unparseable`, `too-large`, `chain-mismatch`, `position-mismatch` |
 
@@ -206,8 +206,14 @@ And an absence is `not-found` only where the reader shows it holds the history t
 `unreadable`, `history-gap`. Given no position, a read finds the act where it can but proves absence only by reads of
 state, so an absence nothing else proves is `pending`, `absence-unproven`; a position above the reader's final head is
 `pending`, `search-incomplete`, with range left; and a position whose block the reader serves under another hash, where
-the read holds the position to the ledger, is `unreadable`, `position-mismatch`, unless, at coverage `full`, the act
-carrying H is found (rules 16, 18 and 19). At coverage `none` neither position places an act.
+the read holds the position to the ledger, is `unreadable`, `position-mismatch`, unless the act is found
+(rules 16, 18 and 19).
+
+At coverage `none`, where nothing the payer signs carries H, a payment is `settled` only after the agreement it follows,
+which the seller states in the offer's `legalContextAgreement` ([x402](./x402.md#the-agreement-a-payment-follows),
+[MPP](./mpp.md#the-agreement-a-payment-follows)). One at or before it is `failed`, `before-position`. Where the offer
+states none, or the read does not show the one it states, or cannot order the two, the answer is `pending`,
+`agreement-unshown`, naming the payment found (rules 7 and 16). The position at issue places no payment.
 
 A reader that throws or times out never makes a payment failed: a rejected read of the transaction makes `status` answer
 `unreadable`, with the reason `transport`, or, where the reader rejects with lcp's `ReaderError`, `too-large` for its
@@ -246,9 +252,9 @@ settles the payment:
   digest on Sui, request body hash on TON, or asset, recipient, nonce, payload or expiration ledger on Stellar, is
   malformed.
 - On the XRP Ledger and Stellar, a reference whose position at issue is not a ledger index or sequence with a ledger hash
-  in the ledger's own spelling; and on the XRP Ledger's channels at coverage `none` (`x402/upto/xrpl` and
-  `mpp/session/xrpl/stock`), one that states no position, since those reads place the channel's create after the ledger it
-  names.
+  in the ledger's own spelling.
+- At coverage `none`, a reference whose `agreement` is not exactly a `transaction` or a `position` in the ledger's own
+  spelling.
 
 Hex digits in a hash or a hex address read the same in either case, but for an EVM address whose letters mix cases,
 which must be its EIP-55 checksummed spelling, else it is malformed; and the hash of a position at issue, which reads

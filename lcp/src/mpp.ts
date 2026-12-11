@@ -54,6 +54,7 @@ import {
   measured,
   pairingsOf,
   place,
+  agreementOf,
   positionOf,
   read,
   requestAddress,
@@ -66,6 +67,8 @@ import {
   type MppChoice,
   type MppCredential,
   type MppForms,
+  challengeIdH,
+  withoutAgreement,
 } from "./mpp-challenge.js";
 import { chargeCard, chargeStripe, subscriptionStripe } from "./mpp-card-stripe.js";
 import { stacksNetworkOf, usdcProfile } from "./mpp-method-checks.js";
@@ -84,6 +87,7 @@ import { chargeXrpl } from "./mpp-xrpl.js";
 import { chargeLcpHedera } from "./mpp-lcp-hedera.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
 import { rlpDecode, rlpUint } from "./rlp.js";
+import { bigintAgreedAt } from "./internal/agreed.js";
 import { evmPosition, withPayee, type EvmQuery } from "./internal/evm.js";
 import {
   eip3009Presented,
@@ -123,13 +127,16 @@ export {
   pairingsOfPlaced,
   parseChallenges,
   place,
+  agreementOf,
   positionOf,
   problem,
   read,
   tie,
+  withAgreement,
   withPosition,
 } from "./mpp-challenge.js";
 export { LEGAL_CONTEXT_POSITION, type AtIssue, type IssuePosition } from "./internal/position.js";
+export { LEGAL_CONTEXT_AGREEMENT, type AgreedAt, type StatedAgreement } from "./internal/agreed.js";
 export type {
   MppChallenge,
   MppChoice,
@@ -357,7 +364,7 @@ function advertiseAs(pairing: ChargeId) {
  */
 function unplaced(option: MppChallenge): Json | Refusal {
   if (isObject(option) && carriesRefused(option)) return refusal("mpp/challenge-malformed");
-  return option as unknown as Json;
+  return withoutAgreement(option) as unknown as Json;
 }
 
 function chainOf(c: Checked): number {
@@ -892,11 +899,28 @@ function noSignedPlace(pairing: typeof TRANSACTION | typeof HASH) {
  * that names no address. Nothing the payer signed carries H. The challenge is held to `pairing`'s filter
  * (`checkedFor`), whose refusal it gives; of the request it reads only `currency` and `methodDetails.chainId`. The
  * reference also takes the payee of `option`, the issued challenge the payment answers (`mppPayee`), whose refusal
- * comes after the payment's, and the position at issue `option` states (`optionHeld`), from which `status` reads.
+ * comes after the payment's, the position at issue `option` states (`optionHeld`), and the agreement it states its
+ * payment follows (`followed`), without which `status` settles nothing.
  */
 function networkReference(pairing: typeof TRANSACTION | typeof HASH) {
   return async (presented: unknown, option: MppChallenge): Promise<(EvmRef & MppNamedRef & { asset: Hex }) | Refusal> =>
-    optionHeld(presented, option, withPayee(await referenceFor(presented, pairing), mppPayee(option)));
+    followed(option, optionHeld(presented, option, withPayee(await referenceFor(presented, pairing), mppPayee(option))));
+}
+
+/**
+ * `ref` with the agreement `option` states its payment follows (`agreementOf`), where it states one, and what an
+ * agreement's transaction is held to, where that is what it states: H, which `option`'s id carries, and the realm its
+ * challenges are issued under. A malformed one is `mpp/agreement-malformed`.
+ */
+function followed<R extends object>(option: MppChallenge, ref: R | Refusal): R | Refusal {
+  if (isRefusal(ref)) return ref;
+  const stated = agreementOf(option);
+  if (isRefusal(stated)) return stated;
+  const agreement = bigintAgreedAt<Hex>(stated);
+  if (agreement === undefined) return ref;
+  if ("position" in agreement) return { ...ref, agreement };
+  const h = challengeIdH(option);
+  return isRefusal(h) ? h : { ...ref, agreement, h, realm: option.realm };
 }
 
 /**

@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import type { PaymentPayload, PaymentRequirements, SettleResponse, SupportedResponse, VerifyResponse } from "@x402/core/types";
 import { toFacilitatorEvmSigner, type FacilitatorEvmSigner } from "@x402/evm";
-import { createWalletClient, defineChain, http, publicActions, type Hex } from "viem";
+import { createWalletClient, defineChain, http, keccak256, publicActions, toHex, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { serveSettler, type SettlerConfig } from "../src/core.js";
 import type { Erc7710Config } from "../src/modules/erc7710/index.js";
@@ -163,4 +163,15 @@ export async function settlerOf(
       await db.drop();
     },
   };
+}
+
+/**
+ * The unsalted ERC-7710 vector's payment (`x402-exact-eip155-erc7710.json`), its option stating the agreement it follows
+ * by the block the agreement settled by, block 1 of `evmNode`'s ledger, before every block it mines a transaction in:
+ * lcp's read settles no payment at coverage `none` whose option states none.
+ */
+export function agreedPayment(doc: unknown): PaymentPayload {
+  const p = pointer<PaymentPayload>(doc, "/buyer/rows/1/input/presented");
+  const agreement = { position: { number: "1", hash: keccak256(toHex(1n, { size: 32 })) } };
+  return { ...p, accepted: { ...p.accepted, extra: { ...p.accepted.extra, legalContextAgreement: agreement } } };
 }

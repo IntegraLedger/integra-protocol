@@ -7,6 +7,7 @@ import { addressWord, concat, hexOf, keccak, keccakHex, uintWord, type Hex } fro
 import { AUTHORIZATION_USED_TOPIC, TRANSFER_TOPIC } from "../src/evm.js";
 import { evmAuthorization, evmHash, place, type MppChallenge, type MppCredential } from "../src/mpp.js";
 import { SYSTEM_TRANSFER_EMITTER } from "../src/internal/mpp-evm-read.js";
+import { agreedBy } from "./evm-agreed.js";
 import { ledgerReader } from "./eip155-tempo-mpp-ledger.js";
 import { C_E, H, link, load } from "./mpp-fixtures.js";
 
@@ -115,7 +116,7 @@ describe("mpp/charge/evm/hash's status, on Arc", () => {
   ];
   const read = (l: typeof logs) =>
     evmHash.status(
-      { network: "eip155:5042002", payee: PAYEE, payer: PAYER, transaction: tx },
+      { network: "eip155:5042002", payee: PAYEE, payer: PAYER, transaction: tx, ...agreedBy(5n) },
       {
         ...ledgerReader({
           network: "eip155:5042002",

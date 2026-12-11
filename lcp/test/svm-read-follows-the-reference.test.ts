@@ -17,7 +17,7 @@ import { svmStatus, type SvmReader, type SvmRef, type SvmStatus } from "../src/s
 import { decodeSvmTx, keyString } from "../src/internal/svm.js";
 import { RECORDED, blockOf, recordedAt } from "./svm-devnet-blocks.js";
 import { F, at, readerFor, unnamed } from "./svm-devnet-replay.js";
-import { issuedAt, noBlocks, untilWalked } from "./svm-chain.js";
+import { chainOf, issuedAt, slotsFrom, untilWalked } from "./svm-chain.js";
 
 const PAYMENT = F.reads[0]!;
 const POSITION = 531_155_834n;
@@ -77,7 +77,7 @@ describe("the Solana read, coverage none: a query that writes after beside the r
         : { notFound: true },
     signatures: async () => [],
     slot: async () => 200n,
-    block: noBlocks,
+    block: chainOf(slotsFrom(90n, 120n)),
     firstAvailableBlock: async () => 0n,
     account: async () => {
       throw new Error("no account is read at coverage none");
@@ -91,8 +91,8 @@ describe("the Solana read, coverage none: a query that writes after beside the r
   };
   const read = (ref: SvmRef, after: bigint) => sessionSolanaStock.status(ref as never, node, writing(after) as never);
 
-  it("a reference stating slot 100 and a query writing a position above the final head: the read starts from the reference's, and settles on the opening", async () => {
-    const ref = { ...(await opening()), position: issuedAt(100n) };
+  it("a reference stating slot 100 as its position at issue and as the one its agreement settled by, and a query writing a position above the final head: the read takes the reference's, and settles on the opening", async () => {
+    const ref = { ...(await opening()), position: issuedAt(100n), agreement: { position: issuedAt(100n) } };
     expect(await read(ref, 300n)).toMatchObject({ state: "settled", transaction: S.expectTransaction });
   });
 

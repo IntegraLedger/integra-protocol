@@ -13,6 +13,7 @@ import { deepFreeze, isObject, normalHash, notFoundPoint } from "./fields.js";
 import type { AptosPaymentPayload } from "./internal/aptos.js";
 import {
   advertiseFor,
+  agreementOf,
   chosen,
   isAmount,
   isTimeoutSeconds,
@@ -22,6 +23,7 @@ import {
   presentedWith,
   readFor,
   type OptionFilter,
+  withoutAgreement,
   x402Broadcaster,
   type X402Read,
   type X402Forms,
@@ -36,14 +38,16 @@ import {
 } from "./x402.js";
 import { APTOS } from "./internal/data/aptos.js";
 import { x402Payee } from "./internal/payee.js";
-import { decide, fromReference, type Ledger, type Moved, type Seen, type StatusAnswer, type StatusQuery, type UnreadableReason } from "./internal/read.js";
+import { decide, fromReference, needsBound, type Facts, type Ledger, type Moved, type Seen, type StatusAnswer, type StatusQuery, type UnreadableReason } from "./internal/read.js";
 import { isQuery } from "./internal/read-ledger.js";
 import { canonicalJson } from "./internal/core.js";
+import { bigintAgreedAt, isAgreedAt, UNSHOWN, type Agreed, type AgreedAt } from "./internal/agreed.js";
 import { bigintAtIssue, isAtIssue, type AtIssue } from "./internal/position.js";
 import type { Entry } from "./internal/registry.js";
 export type { Broadcaster } from "./internal/broadcaster.js";
 export type { AptosPaymentPayload } from "./internal/aptos.js";
 export type { X402Read } from "./internal/x402.js";
+export type { AgreedAt } from "./internal/agreed.js";
 export type { AtIssue } from "./internal/position.js";
 
 /** CAIP-2: `aptos:` and the numeric chain id. */
@@ -128,6 +132,12 @@ export interface AptosReader {
    * (`ledger_version`), the final head the node serves.
    */
   ledger(): Promise<{ chainId: number; timestampUsecs: bigint; ledgerVersion: bigint }>;
+  /**
+   * `GET /v1/blocks/by_version/{version}`: the block that holds the ledger version, its `block_hash` and its
+   * `last_version`; null on the node's 404 and on its 410, a version it has pruned. Read only by a read whose option
+   * states the position its agreement settled by, of a version at or below the ledger's latest.
+   */
+  block(version: bigint): Promise<{ hash: Hex; lastVersion: bigint } | null>;
 }
 
 export interface AptosRef {
@@ -151,6 +161,13 @@ export interface AptosRef {
    * other, and with none it reads with no position (read-status rule 18); it does not yet read the hash.
    */
   readonly position?: AtIssue<bigint, Hex>;
+  /**
+   * The agreement the payment follows, as the option the payment answers states it in `extra.legalContextAgreement`:
+   * the ledger version it settled by on another network and the hash of that version's block, which the payment must
+   * come after; or an Aptos transaction, which no pairing's agreement is and the read never shows. Without one shown,
+   * `status` answers a payment found `pending`, `agreement-unshown`.
+   */
+  readonly agreement?: AgreedAt<bigint, Hex>;
 }
 
 /**
@@ -335,7 +352,7 @@ const FUNGIBLE_STORE = `${FRAMEWORK}::fungible_asset::FungibleStore`;
  * query (read-status rule 4). Where the reference states one, either is decided only where the floor of each answer is
  * at or below it, else `history-gap`; where it states none, the read has no position (read-status rule 18), and what
  * the account's state shows stands. A position above the ledger's latest committed version (`GET /v1`'s
- * `ledger_version`) is one the node has not reached: the read makes no lookup, and the answer is `pending`,
+ * `ledger_version`) is one the node has not reached: with nothing at the number, the answer is `pending`,
  * `search-incomplete`, with range left. A `failed` answer states as `through` the ledger version at which the read read
  * the value: the account answer's where nothing is at the number, and otherwise the ledger's latest version, or the
  * transaction's own where it is later. A reader for another network, or a ledger for another chain, is
@@ -343,7 +360,9 @@ const FUNGIBLE_STORE = `${FRAMEWORK}::fungible_asset::FungibleStore`;
  * answer of another shape, or a deposit whose store's owner the answer does not show, or a committed answer without its
  * events or its changes, is `unparseable`, never a transaction that deposited nothing; a ref or query that is not one,
  * a ref whose `position` is not a ledger version below 2^64 with a hash of 32 bytes as `0x` and 64 hex digits among
- * them, is `unparseable`, with nothing read.
+ * them, is `unparseable`, with nothing read. The transaction found is placed against the agreement the reference states
+ * (`agreedOf`): after it, as above; at or before it, `failed`, `before-position`; with none stated or shown, `pending`,
+ * `agreement-unshown`, and so is a signed number whose validity passed unused.
  */
 export async function aptosStatus(
   ref: AptosRef,
@@ -371,15 +390,20 @@ export async function aptosStatus(
   const gasPrice = gas(ref.gasUnitPrice);
   if (sequenceNumber === undefined || expiresAt === undefined || sender === null || payee === null) return bad;
   if (idDigest === null || transaction === null || maxGas === null || gasPrice === null) return bad;
+  if (ref.agreement !== undefined && !isAgreedAt(ref.agreement, "aptos")) return bad;
   const given = givenOf(q.others);
+  // The facts of what the read found, decided with the agreement the reference states placed beside them, where the
+  // answer needs it.
+  const answer = async (facts: Facts<bigint, "committed", bigint>, ledgerVersion: bigint): Promise<AptosStatus> => {
+    if (!needsBound(facts)) return decide(facts, q, APTOS_LEDGER);
+    const agreed = await agreedOf(ref, reader, ledgerVersion);
+    if ("unreadable" in agreed) return { state: "unreadable", reason: agreed.unreadable, foreign: [] };
+    return decide("bound" in agreed ? { ...facts, bound: agreed.bound } : facts, q, APTOS_LEDGER);
+  };
   try {
     const ledger = await reader.ledger();
     if (!isObject(ledger) || typeof ledger.timestampUsecs !== "bigint" || typeof ledger.ledgerVersion !== "bigint") return bad;
     if (ledger.chainId !== chainId) return { state: "unreadable", reason: "chain-mismatch", foreign: [] };
-    // A position above the latest committed version is one the node has not reached (read-status rules 4 and 19).
-    if (after !== undefined && after > ledger.ledgerVersion) {
-      return decide({ seen: [], search: { whole: false }, history: false, start: "above-head" }, q, APTOS_LEDGER);
-    }
     // Where the reference states no position, the read has no position (read-status rule 18).
     const start = after === undefined ? { start: "none" as const } : {};
     let found: AptosCommitted | undefined;
@@ -400,6 +424,10 @@ export async function aptosStatus(
         if (longAddress(looked.sender) !== sender || looked.sequence_number !== sequenceNumber.toString()) return bad;
         found = looked;
       } else {
+        // A position above the latest committed version is one the node has not reached (read-status rules 4 and 19).
+        if (after !== undefined && after > ledger.ledgerVersion) {
+          return decide({ seen: [], search: { whole: false }, history: false, start: "above-head" }, q, APTOS_LEDGER);
+        }
         const oldest = isObject(looked) ? looked["oldestVersion"] : undefined;
         if (oldest !== undefined && typeof oldest !== "bigint") return bad;
         const account: unknown = await reader.account(sender);
@@ -415,7 +443,7 @@ export async function aptosStatus(
         const value = { consumed, lapsed, mark: "committed" as const, head: { consumed } };
         // The lookup by number is read whole: a number passed whose transaction did not come back leaves none to read.
         const facts = { seen: [], value, search: { whole: true }, history: holds, through: account["ledgerVersion"], ...start };
-        return decide(facts, q, APTOS_LEDGER);
+        return await answer(facts, ledger.ledgerVersion);
       }
     }
     const shown = committedInstrument(found, chainId);
@@ -427,7 +455,7 @@ export async function aptosStatus(
     const value = { consumed: true, lapsed: false, mark: "committed" as const, head: { consumed: true } };
     // The head the read reached: the ledger's latest version, or the transaction's own where it is later.
     const through = seen.position !== undefined && seen.position > ledger.ledgerVersion ? seen.position : ledger.ledgerVersion;
-    return decide({ seen: [seen], value, search: { whole: true }, history: true, through, ...start }, q, APTOS_LEDGER);
+    return await answer({ seen: [seen], value, search: { whole: true }, history: true, through, ...start }, ledger.ledgerVersion);
   } catch (e) {
     return { state: "unreadable", reason: rejected(e), foreign: [] };
   }
@@ -442,6 +470,23 @@ function startOf(ref: unknown): bigint | undefined | null {
   const p = isObject(ref) ? ref["position"] : undefined;
   if (p === undefined) return undefined;
   return isAtIssue(p, "aptos") ? p.number : null;
+}
+
+/**
+ * The place of the agreement a reference states, read against the ledger's latest version (read-status rule 7): a
+ * position at or below it whose version's block the node names under the hash stated, the whole block, to its last
+ * version, at it; under another hash, `position-mismatch`; a version the node does not hold, `history-gap`. A
+ * transaction, no pairing carrying H in one an Aptos payer signs, is not shown.
+ */
+async function agreedOf(ref: AptosRef, reader: AptosReader, latest: bigint): Promise<Agreed<bigint>> {
+  const a = ref.agreement;
+  if (a === undefined || "transaction" in a || a.position.number > latest) return UNSHOWN;
+  const block: unknown = await reader.block(a.position.number);
+  if (block === null) return { unreadable: "history-gap" };
+  const hash = isObject(block) ? normalHash(block["hash"]) : null;
+  const last = isObject(block) ? block["lastVersion"] : undefined;
+  if (hash === null || typeof last !== "bigint" || last < a.position.number) return { unreadable: "unparseable" };
+  return hash === a.position.hash ? { bound: { position: last } } : { unreadable: "position-mismatch" };
 }
 
 /** The other acts the caller gave by their references, as `sender:sequenceNumber`. */
@@ -639,7 +684,8 @@ async function bound(presented: unknown): Promise<AtrHash | Refusal> {
  * the payment presented; the payee, the `payTo` of the option the payment answers, which must be the option the payment
  * presents (`x402/accepted-not-option`); and the position at issue that option states, where it states one, read by
  * `positionOf` from the option given and never from the payment's `accepted` (read-status rule 4): its number a ledger
- * version, its hash as the option states it.
+ * version, its hash as the option states it; and the agreement that option states its payment follows, read by
+ * `agreementOf`.
  */
 async function reference(presented: unknown, option: PaymentRequirements): Promise<AptosRef | Refusal> {
   const found = instrumentOf(presented);
@@ -656,6 +702,9 @@ async function reference(presented: unknown, option: PaymentRequirements): Promi
   const i = found.instrument;
   // `positionOf` holds the hash to Aptos's spelling, `0x` and 64 hex digits in lower case.
   const position = bigintAtIssue(stated) as AtIssue<bigint, Hex> | undefined;
+  const followed = agreementOf(option);
+  if (isRefusal(followed)) return followed;
+  const agreement = bigintAgreedAt<Hex>(followed);
   return {
     network: found.network,
     sender: i.sender,
@@ -666,6 +715,7 @@ async function reference(presented: unknown, option: PaymentRequirements): Promi
     ...(i.gasUnitPrice === undefined ? {} : { gasUnitPrice: i.gasUnitPrice.toString() }),
     payee,
     ...(position === undefined ? {} : { position }),
+    ...(agreement === undefined ? {} : { agreement }),
   };
 }
 
@@ -682,12 +732,13 @@ function instrumentOf(presented: unknown): { network: AptosNetwork; instrument: 
 }
 
 /**
- * The option unchanged: nothing of the hash rides in it. An option that carries a `refused` member is
- * `x402/option-malformed`; a value that is not an object comes back as it is.
+ * The option as the ATR's binding slot holds it: nothing of the hash rides in it, and the agreement its payment
+ * follows, which the seller writes after H, is left out (`withoutAgreement`). An option that carries a `refused` member
+ * is `x402/option-malformed`; a value that is not an object comes back as it is.
  */
 function unplaced(option: PaymentRequirements): PaymentRequirements | Refusal {
   if (isObject(option) && carriesRefused(option)) return refusal("x402/option-malformed");
-  return option;
+  return withoutAgreement(option);
 }
 
 const pattern: LcpPattern = deepFreeze({

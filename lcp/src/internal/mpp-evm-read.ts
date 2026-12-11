@@ -37,6 +37,7 @@ import {
   movedOn,
   namesAsked,
   readerFault,
+  receiptIndex,
   rejected,
   startOf,
   type EvmDecideQuery,
@@ -49,9 +50,14 @@ import {
 } from "./evm.js";
 import type { EvmLogEntry, EvmSearchReader } from "./evm-search.js";
 import { decide, fromReference, type Facts, type Moved, type Seen, type StatusAnswer, type UnreadableReason } from "./read.js";
+import { isAgreedAt, type AgreedAt } from "./agreed.js";
+import type { AtrHash } from "./core.js";
+import { evmAgreed } from "./evm-agreed.js";
+import { challengeHash, challengeId } from "../mpp-challenge.js";
+import { MAX_CHALLENGES } from "./bounds.js";
 import type { AtIssue } from "./position.js";
 import { EIP3009_PRESENTED, eip3009CallsIn, eip3009Spec } from "./evm-eip3009.js";
-import { MAX_SEARCH_PAGES, SEARCH_PAGE_BLOCKS, search, searchDown, statusOf, walkedBody, type Filter } from "./evm-x402.js";
+import { MAX_SEARCH_PAGES, SEARCH_PAGE_BLOCKS, search, searchDown, spelledAs, statusOf, walkedBody, type Filter } from "./evm-x402.js";
 import { memoCalls, notMet, placeByHash, searchDigest, setAside, walkBlocks, walkCovers, walkFloor, walkMet, type EvmBlockReader, type EvmProof, type NotMet, type ValueAt, type Walked, type WalkMet } from "./evm-block-walk.js";
 
 /** keccak256("AuthorizationCanceled(address,bytes32)"), EIP-3009's cancellation of a nonce. */
@@ -1649,6 +1655,17 @@ export interface MppNamedRef {
   readonly position?: AtIssue<bigint, Hex>;
   /** The transaction the credential names (`hash`) or carries (`transaction`, by the hash of its signed bytes). */
   readonly transaction: Hex;
+  /**
+   * The agreement the payment follows, as the challenge the payment answers states it, the seller's: its transaction on
+   * this network, or the position it settled by. Without one, `status` answers a payment found `pending`,
+   * `agreement-unshown`.
+   */
+  readonly agreement?: AgreedAt<bigint, Hex>;
+  /** Where `agreement` names a transaction, H, which that transaction must carry, and the realm of the sale's challenges. */
+  readonly h?: AtrHash;
+  readonly realm?: string;
+  /** The challenge's `currency`, on which a use of the agreement's nonce is the payer's by the token's own check. */
+  readonly asset?: Hex;
 }
 
 function isNamedRef(r: unknown): r is MppNamedRef {
@@ -1658,7 +1675,11 @@ function isNamedRef(r: unknown): r is MppNamedRef {
     typeof r["payee"] === "string" &&
     normalHash(r["transaction"]) !== null &&
     typeof r["network"] === "string" &&
-    /^eip155:[1-9][0-9]*$/.test(r["network"])
+    /^eip155:[1-9][0-9]*$/.test(r["network"]) &&
+    (r["agreement"] === undefined || isAgreedAt(r["agreement"], "eip155")) &&
+    (r["h"] === undefined || normalHash(r["h"]) !== null) &&
+    (r["realm"] === undefined || typeof r["realm"] === "string") &&
+    (r["asset"] === undefined || isAddress(r["asset"]))
   );
 }
 
@@ -1672,9 +1693,10 @@ function isNamedRef(r: unknown): r is MppNamedRef {
  * endpoint archival or it answers a read at the block of the position at issue the reference states (`position`, which
  * `reference` takes from the challenge the payment answers): `pending`, `not-found`, and otherwise `unreadable`,
  * `history-gap`. Where the reference states no position, a transaction not found is `pending`, `absence-unproven`,
- * never `not-found` or `history-gap` (read-status rule 18). A position at issue above the reader's `finalized` block is
- * one the reader has not reached: the lookup places nothing against it, and the answer is `pending`,
- * `search-incomplete`, with range left (`rangeLeft`). Every `failed` answer states as `through` the latest block at the
+ * never `not-found` or `history-gap` (read-status rule 18), and where it states one above the reader's `finalized`
+ * block, `pending`, `search-incomplete`, with range left (`rangeLeft`). A transaction found is placed against the
+ * agreement the reference states (`evmAgreed`): after it, as above; at or before it, `failed`, `before-position`; with
+ * none stated, or one not shown, `pending`, `agreement-unshown`. The position at issue places nothing. Every `failed` answer states as `through` the latest block at the
  * read. A transaction whose receipt the endpoint returns and whose body it does not is the node not holding a
  * transaction its own receipt names, `unreadable`, `history-gap`, never one not found. `presented` on `settled` is
  * `yes`, the act being the transaction the credential names.
@@ -1706,8 +1728,8 @@ async function namedFacts(
   // The head the read reached, the latest head, at which it read the transaction it names: every `failed` answer states
   // it as `through` (read-status rule 25).
   const through = heads.latest.number;
-  // A position at issue above the final head the reader serves is one the reader has not reached: the lookup stands,
-  // and places nothing against the position (read-status rules 16 and 18). Where the reference states no position, a
+  // A position at issue above the final head the reader serves is one the reader has not reached: a transaction the
+  // lookup finds stands (read-status rules 16 and 18). Where the reference states no position, a
   // lookup that does not find the transaction states no absence (rule 18).
   const aboveHead = query.after !== undefined && query.after > heads.final.number;
   const startFact = query.after === undefined ? { start: "none" as const } : aboveHead ? { start: "above-head" as const } : {};
@@ -1745,6 +1767,7 @@ async function namedFacts(
     return { unreadable: "unparseable" };
   }
   const block = receipt.blockNumber;
+  const index = receiptIndex(receipt);
   const mark: EvmMark = block <= heads.final.number ? "finalized" : block <= heads.safe.number ? "safe" : "latest";
   const signer = lower(tx.from) as Hex;
   const sent = transfersIn(receipt.logs).filter((t) => same(t.from, signer));
@@ -1756,6 +1779,7 @@ async function namedFacts(
   const seen: SeenEvm = {
     transaction: named(byTx),
     position: block,
+    ...(index === undefined ? {} : { index }),
     mark,
     result: receipt.status === 1 ? "succeeded" : "failed",
     consumed: true,
@@ -1769,8 +1793,16 @@ async function namedFacts(
     presented: "yes",
     ...(byTx.has(lower(ref.transaction)) ? { given: true } : {}),
   };
+  // The agreement the payment must come after (read-status rule 7): an authorization of the payer's whose nonce is the
+  // agreement's, or, as the EIP-3009 charges write it, the hash of a challenge of this realm whose id carries H.
+  const { realm } = ref;
+  const agreed = await evmAgreed(ref, reader, heads.final.number, (h) =>
+    Array.from({ length: realm === undefined ? 0 : MAX_CHALLENGES }, (_, i) => challengeHash(challengeId(h, i) as string, realm!)),
+  );
+  if ("unreadable" in agreed) return agreed;
   return {
     seen: [seen],
+    ...("bound" in agreed ? { bound: spelledAs(agreed.bound, [seen]) } : {}),
     value: { consumed: true, lapsed: false, mark, head: { consumed: true } },
     search: { whole: !aboveHead },
     history: true,

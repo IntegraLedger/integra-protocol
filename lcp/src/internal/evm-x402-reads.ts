@@ -6,7 +6,7 @@
  * `presented`. The profiles of the pairings state each read in the protocol's words.
  */
 import type { AtrHash } from "./core.js";
-import type { Moved } from "./read.js";
+import type { Moved, UnreadableReason } from "./read.js";
 import { addressWord, bytesOf, concat, hexOf, keccak, uintOf, uintWord, wordAt, type Hex } from "../evm-abi.js";
 import { chainIdOf, isAddress, isObject, normalHash, uint256Of } from "../fields.js";
 import {
@@ -21,6 +21,7 @@ import {
   decodePermissionContext,
   type Delegation,
   type EvmLog,
+  type EvmReader,
 } from "./evm.js";
 import {
   UNORDERED_NONCE_INVALIDATION_TOPIC,
@@ -44,6 +45,8 @@ import {
   type X402EvmRefBase,
 } from "./evm-x402.js";
 import { EIP3009_PRESENTED, eip3009Spec, isSigned } from "./evm-eip3009.js";
+import { evmAgreed } from "./evm-agreed.js";
+import { isAgreedAt } from "./agreed.js";
 
 type Acts = Omit<SeenEvm, "transaction" | "position" | "mark" | "presented">[];
 
@@ -612,7 +615,7 @@ export interface Erc7710Ref extends X402EvmRefBase {
 }
 
 function isErc7710Ref(r: unknown): r is Erc7710Ref {
-  return isObject(r) && isEip155(r["network"]) && isAddress(r["payer"]) && isAddress(r["asset"]) && typeof r["payee"] === "string";
+  return isObject(r) && isEip155(r["network"]) && isAddress(r["payer"]) && isAddress(r["asset"]) && typeof r["payee"] === "string" && (r["agreement"] === undefined || isAgreedAt(r["agreement"], "eip155"));
 }
 
 /** A `RedeemedDelegation` log's root delegator (topic 1), redeemer (topic 2), and delegation's delegate, delegator and salt. */
@@ -845,7 +848,40 @@ export const ERC7710_READ: ReadSpec<Erc7710Ref> = {
   classify: (ref, values, view) => erc7710Classify(ref, values, view),
   presented: erc7710Presented,
   payer: (ref) => ref.payer,
+  agreed: (ref, reader, final) => evmAgreed(ref, reader, final, undefined, (value, view) => permit2Agreement(ref.payer, value, view, reader, final)),
 };
+
+/**
+ * Whether the transaction is an agreement of `payer`'s over x402's `exact` Permit2 proxy: its own call, which
+ * succeeded, is the proxy's settling call of a permit of the payer's whose nonce is the agreement's `value`; its receipt
+ * holds the payer's `Transfer` of the call's token and amount to the call's `to`; and the payer's Permit2 bit for that
+ * nonce is set at the block `final`. The call alone shows nothing: one to an address with no code succeeds, on a chain
+ * the proxy is not deployed on, whatever it names. The bit is read at `final`, whose state every node holds, never at
+ * the agreement's own block. A call another contract makes of the proxy shows nothing.
+ */
+async function permit2Agreement(
+  payer: Hex,
+  value: Hex,
+  view: Parameters<ReadSpec<never>["classify"]>[2],
+  reader: EvmReader,
+  final: bigint,
+): Promise<boolean | { readonly unreadable: UnreadableReason }> {
+  const tx = await view.tx();
+  if ("unreadable" in tx) return tx;
+  if ("undecodable" in tx) return false;
+  const input = bytesOf(tx.input);
+  if (input === undefined) return { unreadable: "unparseable" };
+  const transfers = transfersIn(view.receipt.logs);
+  const settled = permit2CallsIn(input, tx.to).some(
+    (c) =>
+      c.own &&
+      c.proxy === "exact" &&
+      same(c.owner, payer) &&
+      same(c.nonce, value) &&
+      transfers.some((t) => same(t.token, c.token) && same(t.from, payer) && same(t.to, c.to) && t.value === c.moves),
+  );
+  return settled ? nonceUsed("permit2", PERMIT2, payer, value, final, reader) : false;
+}
 
 /** `status` of `x402/exact/eip155/erc7710`. */
 export const erc7710Read = statusOf(ERC7710_READ);

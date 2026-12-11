@@ -646,7 +646,8 @@ function methodFault(o: unknown): Refusal | undefined {
 }
 
 /**
- * The read keys of the x402 credential the merchant received, against the method it answers: the keys
+ * The read keys of the x402 credential the merchant received, against the method it answers, a credential `bound`
+ * refuses refused with `bound`'s code: the keys
  * `x402/exact/eip155/eip3009`'s `reference` gives for the same authorization under an option of that network, token and
  * payee (the network in CAIP-2, the token, the payer `from`, `validBefore` and the members presented), the position at
  * issue the method states, where it states one (`positionOf`; malformed, `ap2/issue-position-malformed`), the
@@ -657,6 +658,9 @@ function methodFault(o: unknown): Refusal | undefined {
  */
 async function referenceX402(presented: unknown, option: X402Method): Promise<X402Ref | Refusal> {
   if (!isJsonObject(presented)) return refusal("ap2/mandate-malformed");
+  // The payment must be one whose nonce commits to H: the read finds it by that nonce, which names no sale by itself.
+  const held = await boundX402(presented);
+  if (isRefusal(held)) return held;
   const b = bundleOf(presented["payment"]);
   if (isRefusal(b)) return b;
   const fault = methodFault(option);

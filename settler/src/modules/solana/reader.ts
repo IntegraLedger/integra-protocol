@@ -211,9 +211,9 @@ export function svmReader(network: SolanaNetwork, url: string, deadline: number)
     // A block's size is the chain's, and no constant of the reader's bounds it, nor its time: the answer is read whole
     // for as long as the node keeps sending it (`postJsonWhileActive`), and no getBlock starts once the deadline has
     // passed. A node that holds no block at the slot answers one of `NO_BLOCK`, or null.
-    async block(at) {
+    async block(at, details) {
       if (at > BigInt(Number.MAX_SAFE_INTEGER)) return malformed("getBlock's slot is not a slot");
-      const config = { commitment: "finalized", transactionDetails: "full", encoding: "base64", rewards: false, maxSupportedTransactionVersion: 255 };
+      const config = { commitment: "finalized", transactionDetails: details ?? "full", encoding: "base64", rewards: false, maxSupportedTransactionVersion: 255 };
       let result: unknown;
       try {
         result = resultOf("getBlock", await postJsonWhileActive(url, { jsonrpc: "2.0", id: 1, method: "getBlock", params: [Number(at), config] }, { deadline }));
@@ -221,7 +221,7 @@ export function svmReader(network: SolanaNetwork, url: string, deadline: number)
         if (e instanceof RpcRefusal && e.rpcCode !== undefined && NO_BLOCK.has(e.rpcCode)) return { noBlock: true };
         throw e;
       }
-      return result === null ? { noBlock: true } : blockOf(at, result);
+      return result === null ? { noBlock: true } : blockOf(at, details === "none" && isObject(result) ? { ...result, transactions: [] } : result);
     },
     async firstAvailableBlock() {
       return int(await call("getFirstAvailableBlock", []), "getFirstAvailableBlock");

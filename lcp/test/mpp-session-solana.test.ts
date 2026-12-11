@@ -2,11 +2,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ed25519 } from "@noble/curves/ed25519.js";
-import type { AtrHash } from "../src/index.js";
+import { canonicalJson, type AtrHash } from "../src/index.js";
 import { FETCHED, pairingsOf, sessionResume, sessionSolanaMemo, sessionSolanaStock, type MppChallenge, type MppCredential } from "../src/mpp.js";
 import type { SvmReader } from "../src/svm.js";
 import { rowsOf } from "./rows.js";
-import { issuedAt, noBlocks } from "./svm-chain.js";
+import { chainOf, issuedAt, slotsFrom } from "./svm-chain.js";
 import { positionRows } from "./svm-mpp-position.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/mpp-session-solana.json", import.meta.url), "utf8"));
@@ -64,6 +64,36 @@ describe("mpp-session-solana.json", () => {
     await positionRows(V.positionAtIssue, "mpp/session/solana/stock", sessionSolanaStock.reference, held, S.credential.challenge, 4);
   });
 
+  // agreement: the agreement the stock session follows, which reference reads from the challenge given (read-status rule
+  // 7), after it holds the echoed challenge to it.
+  it("agreement: the stock session's reference gives the agreement the challenge states, and refuses an echoed challenge that differs from it in it", async () => {
+    const S = V.stock;
+    const held = { ...S.credential, [FETCHED]: { transaction: S.landedWireBase64 } } as MppCredential;
+    const bare = S.credential.challenge as MppChallenge;
+    const stating = (name: string | null): MppChallenge => {
+      if (name === null) return bare;
+      const members = JSON.parse(Buffer.from(bare.opaque!, "base64url").toString("utf8")) as Record<string, string>;
+      const opaque = canonicalJson({ ...members, legalContextAgreement: JSON.stringify(V.agreement.agreements[name]) }) as string;
+      return { ...bare, opaque: Buffer.from(opaque, "utf8").toString("base64url") };
+    };
+    const none = await sessionSolanaStock.reference(held, bare);
+    expect(none).not.toHaveProperty("refused");
+    expect(none).not.toHaveProperty("agreement");
+    type Row = { case: string; option: string | null; echoed: string | null; expect: string | object };
+    for (const row of rowsOf<Row>(V.agreement.rows, "mpp-session-solana.json agreement.rows", { exact: 6 })) {
+      const option = stating(row.option);
+      const answer = await sessionSolanaStock.reference({ ...held, challenge: stating(row.echoed) } as MppCredential, option);
+      if (typeof row.expect !== "string") {
+        expect(answer, row.case).toEqual(row.expect);
+        continue;
+      }
+      const a = V.agreement.agreements[row.expect] as { transaction: string } | { position: { number: string; hash: string } };
+      const agreement = "transaction" in a ? a : { position: { number: BigInt(a.position.number), hash: a.position.hash } };
+      expect(answer, row.case).toEqual({ ...none, agreement });
+      expect(sessionSolanaStock.unplaced(option)).toEqual(bare);
+    }
+  });
+
   it("memo refusals: no transaction, no memo, not an opening", async () => {
     for (const row of rowsOf(V.memoRefusals, "mpp-session-solana.json memoRefusals", { exact: 3 })) {
       const payload: Record<string, unknown> = row.payload ?? { ...memoCredential.payload, ...(row.transaction ? { transaction: row.transaction } : {}) };
@@ -108,16 +138,16 @@ describe("mpp-session-solana.json", () => {
           : { notFound: true },
       signatures: async () => [],
       slot: async () => 200n,
-      block: noBlocks,
+      block: chainOf(slotsFrom(90n, 120n)),
       firstAvailableBlock: async () => 0n,
     }) as unknown as SvmReader;
   const Q = { act: "payment", finality: "finalized" } as const;
-  /** The position at issue each reference here states: slot 100, below the slot 120 the opening landed in. */
-  const AT = issuedAt(100n);
+  /** The agreement each reference here states: the one settled by slot 100, below the slot 120 the opening landed in. */
+  const AGREED = { agreement: { position: issuedAt(100n) } };
 
   it("stock: an opening that also holds a request_close is no opening, failed, instrument-consumed; the opening alone is settled", async () => {
     const R = OPEN_AND_REQUEST_CLOSE;
-    const a = await sessionSolanaStock.status({ ...R.ref, position: AT } as never, landedAt(R.wire, R.ref.transaction, R.ref.network), Q);
+    const a = await sessionSolanaStock.status({ ...R.ref, ...AGREED } as never, landedAt(R.wire, R.ref.transaction, R.ref.network), Q);
     expect([a.state, (a as { reason?: string }).reason, (a as { transaction?: string }).transaction]).toEqual(["failed", "instrument-consumed", R.ref.transaction]);
     const S = V.stock;
     const reader = landedAt(S.landedWireBase64, S.expectTransaction, DEVNET);
@@ -125,7 +155,7 @@ describe("mpp-session-solana.json", () => {
     if ("refused" in held) throw new Error(held.code);
     const ref = await sessionSolanaStock.reference(held, S.credential.challenge);
     if ("refused" in ref) throw new Error(ref.code);
-    const b = await sessionSolanaStock.status({ ...ref, h: H, position: AT } as never, reader, Q);
+    const b = await sessionSolanaStock.status({ ...ref, h: H, ...AGREED } as never, reader, Q);
     expect([b.state, (b as { presented?: string }).presented]).toEqual(["settled", "yes"]);
   });
 });

@@ -49,7 +49,7 @@ import { withPosition, type PaymentRequired, type PaymentRequirements } from "..
 import { DURABLE, durableWire } from "./fixtures/svm-durable-nonce.js";
 import { rowsOf } from "./rows.js";
 import { noBlocks } from "./svm-chain.js";
-import { issuedAt } from "./evm-blocks.js";
+import { atIssue, issuedAt } from "./evm-blocks.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/x402-batch-settlement.json", import.meta.url), "utf8"));
 const E = V.fixed.evm;
@@ -357,7 +357,10 @@ describe("x402-batch-settlement.json: EVM", () => {
     const asked: string[] = [];
     const reader: EvmReader = {
       ...evmReaderFor(null),
-      block: async (at) => ({ number: at === "latest" ? 110n : at === "safe" ? 105n : at === "finalized" ? 100n : (at as bigint), timestamp: 1n }),
+      block: async (at) => {
+        const number = at === "latest" ? 110n : at === "safe" ? 105n : at === "finalized" ? 100n : (at as bigint);
+        return { number, timestamp: 1n, hash: atIssue(number).hash };
+      },
       logs: async (f) => (f.topics[0]?.toLowerCase() === CHANNEL_CREATED_TOPIC.toLowerCase() ? entries : []),
       receipt: async (h) => {
         asked.push(h);

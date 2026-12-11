@@ -36,6 +36,16 @@ describe("ap2/checkout-mandate/x402", () => {
     });
   }
 
+  // The read finds the payment by its nonce alone and takes no agreement, so it is this sale's only where `bound` holds:
+  // another payment's bundle, its nonce naming another checkout or none, gives no reference.
+  it("reference: a payment bound refuses, with bound's code", async () => {
+    const rows = rowsOf(V.bound as { case: string; payment: unknown; expectRefusal?: string }[], "bound rows", { min: 7 }).filter((r) => r.expectRefusal !== undefined);
+    expect(rows.length).toBeGreaterThanOrEqual(6);
+    for (const row of rows) {
+      expect(await checkoutMandateX402.reference(presented(row.payment), V.fixed.method), row.case).toEqual({ refused: true, code: row.expectRefusal });
+    }
+  });
+
   for (const row of rowsOf<{ case: string; method: unknown; expect: { position: { number: string; hash: string } } | { refused: true; code: string } }>(V.positionAtIssue.rows, "positionAtIssue rows", { exact: 2 })) {
     it(`reference, positionAtIssue: ${row.case}`, async () => {
       const got = await checkoutMandateX402.reference(presented(V.fixed.bundle), row.method as never);

@@ -88,12 +88,15 @@ Where the buyer's approval does not sign H, the record says so, and says what th
 `x402/exact/eip155/erc7710`, whose `data.carrier.signed` is null, states (the record fills in `<network>` and
 `<transaction>`):
 
-> Before this payment was taken, an account signed an agreement transaction carrying this ATR's hash on <network>,
-> recorded in <transaction>; this shows neither that the account is the payer nor what the agreement moved. The ATR was
-> assembled and delivered before the payment, and the payment payload echoed this ATR's hash in the legalContext entry
-> of x402's extensions. The read found the named settlement transaction, after the agreement's position, holding a
-> transfer from the payment's delegator to the payee. The delegation does not sign the hash, and the settlement
-> transaction does not carry it.
+> An account signed an agreement transaction carrying this ATR's hash on <network>, recorded in <transaction>; this
+> shows nothing of what the agreement moved. The ATR was assembled and delivered before the payment, and the payment
+> payload echoed this ATR's hash in the legalContext entry of x402's extensions. The read found the named settlement
+> transaction, holding a transfer from the payment's delegator to the payee. Where the option names the agreement's
+> transaction, on this payment's network, the read found it carrying the hash and signed by the delegator, and the
+> settlement no earlier than it. Where the option states a block, the settlement came after it and is not shown to
+> come after the agreement: that the agreement had settled when the seller read that block, and who signed the
+> agreement, are the seller's statements. The delegation does not sign the hash, and the settlement transaction does
+> not carry it.
 
 This example checks that some pairings' buyer does not sign H, `mpp/charge/stripe` among them:
 

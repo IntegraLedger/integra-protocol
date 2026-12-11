@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 import type { EvmCursor, EvmReader } from "../src/evm.js";
 import { exactErc7710Salt } from "../src/x402.js";
-import { issuedAt } from "./evm-blocks.js";
+import { atIssue, issuedAt } from "./evm-blocks.js";
 
 const NETWORK = "eip155:8453";
 const PAYER = "0x1111111111111111111111111111111111111111";
@@ -38,7 +38,7 @@ function chainOf(): { reader: EvmReader; ranges: [bigint, bigint][] } {
     },
     block: async (at) => {
       const number = typeof at === "bigint" ? at : heads[at === "latest" ? "latest" : at];
-      return { number, timestamp: 1_700_000_000n + number };
+      return { number, timestamp: 1_700_000_000n + number, hash: atIssue(number).hash };
     },
   };
   return { reader, ranges };

@@ -437,6 +437,7 @@ type XrplSessionFamily = MppForms & {
 const XRPL_READER: XrplReader = {
   network: "xrpl:0",
   server: async () => ({ validated: 1000, completeLedgers: "1-1000" }),
+  ledger: async () => ({ notFound: true }),
   tx: async () => ({ notFound: true, searchedAll: true }),
   accountTx: async (_a, range) => ({ transactions: [], min: range.min, max: range.max }),
   accountInfo: async (_a, ledger) => ({ notFound: true, ledgerIndex: ledger === "validated" ? 1000 : 1001 }),

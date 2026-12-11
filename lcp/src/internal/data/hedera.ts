@@ -148,29 +148,34 @@ export const HEDERA = /* @__PURE__ */ freeze({
       note: "the mirror node's REST interface",
       search:
         "The transaction the facilitator names, by its id (`GET /api/v1/transactions/{id}`), in its merged consensus " +
-        "record, the user entry and its child entries; no search, the act being the transaction named.",
+        "record, the user entry and its child entries; no search, the act being the transaction named. Then the agreement " +
+        "the option states: its transaction, by its id, or the mirror block it settled by, whose hash is compared.",
       history:
-        "where the option states a position, a mirror block as issued, the mirror lists that block, its end the bound, and " +
-        "holds records back to the named transaction's valid start, by the first timestamp of its oldest block or the " +
-        "endpoint's archival declaration, otherwise `unreadable`, `history-gap`; where it states none, no history is " +
-        "asked, and a lookup that finds no entry is `pending`, `absence-unproven`",
+        "read only where the lookup finds no entry that decides. Where the option states a position, a mirror block as " +
+        "issued, the mirror lists that block and holds records back to the named transaction's valid start, by the first " +
+        "timestamp of its oldest block or the endpoint's archival declaration, otherwise `unreadable`, `history-gap`; " +
+        "where it states none, no history is asked, and the lookup is `pending`, `absence-unproven`. The position places " +
+        "no transaction found",
       contracts: [],
       lapse:
-        "the named transaction id, single-use: consumed by an entry under it that decides, or unconsumed with its valid " +
-        "start plus 180 seconds, the chain's longest `validDuration`, strictly before the mirror's latest consensus timestamp",
+        "none: the named transaction id is single-use, and only an entry under it that decides is read as consuming it. " +
+        "One at or before the agreement the option states is `failed`, `before-position`; with no agreement stated, or one " +
+        "not shown, it is `pending`, `agreement-unshown`",
     },
     destination: "the account the merged record credits, other than the node's and the fee accounts', compared with the option's payee",
     asset: "HBAR (0.0.0), the token id, or an NFT's serial, `<token>/<serial>`, of each credited row; recorded and compared with nothing",
     payer: "the one account the merged record debits, compared by its digest with the payer `reference` recorded",
     confirmed: "no",
     proves:
-      "Before this payment was taken, an account signed an agreement carrying this ATR's hash on <network>, recorded " +
-      "in <transaction>; this does not show that the account is the payer. The payment is an x402 transferExecutor " +
-      "payment on Hedera: the payer's executor contract moved the funds under an authorization the seller did not " +
-      "read, and the facilitator submitted the transaction. The hash reached the payer only in the challenge's " +
-      "extension, and nothing the payer signed carries it. The read of the named transaction's merged consensus " +
-      "record found that its one debited account is the payer recorded when the payment was presented, and that it " +
-      "credited the payee. It compares no amount, asset or time with the ATR's terms.",
+      "An account signed an agreement carrying this ATR's hash on <network>, recorded in <transaction>. The payment is " +
+      "an x402 transferExecutor payment on Hedera: the payer's executor contract moved the funds under an authorization " +
+      "the seller did not read, and the facilitator submitted the transaction. The hash reached the payer only in the " +
+      "challenge's extension, and nothing the payer signed carries it. The read of the named transaction's merged " +
+      "consensus record found that its one debited account is the payer recorded when the payment was presented, and " +
+      "that it credited the payee. Where the option states the agreement's transaction, that payer signed it, and the " +
+      "payment came after it. Where the option states a block, the payment came after it and is not shown to come after " +
+      "the agreement: that the agreement had settled when the seller read that block, and who signed the agreement, are " +
+      "the seller's statements. It compares no amount, asset or time with the ATR's terms.",
   },
   "mpp/session/hedera/stock": {
     coverage: "none",
@@ -189,17 +194,21 @@ export const HEDERA = /* @__PURE__ */ freeze({
         "The opening by the transaction hash its credential names (`eth_getTransactionReceipt`), at the relay's " +
         "`finalized` block, every block the relay serves being final; no search. Then, where it finds a receipt or the " +
         "challenge states a position, the relay's newest block (`eth_blockNumber`), or the receipt's where that is " +
-        "higher, the head the read reached, which a `failed` answer states as `through`: a position above it is a range " +
-        "the relay has not reached, `pending`, `search-incomplete`, with range left.",
+        "higher, the head the read reached, which a `failed` answer states as `through`. Then, where it finds a receipt, " +
+        "the agreement the challenge states: its transaction, by its id, and the block that holds it, both the mirror's, " +
+        "or the relay's block it settled by, whose hash is compared.",
       history:
-        "where the challenge states a position, the relay's block the opening must come after, the mirror holds the " +
-        "blocks after it, by the number of its oldest block or the endpoint's archival declaration, otherwise a hash with " +
-        "no receipt is `unreadable`, `history-gap`; where it states none, no history is asked, and a hash with no receipt " +
-        "is `pending`, `absence-unproven`",
+        "read only where no receipt is found. Where the challenge states a position, a block of the relay, the mirror " +
+        "holds the blocks after it, by the number of its oldest block or the endpoint's archival declaration, otherwise " +
+        "`unreadable`, `history-gap`; one above the head is a range the relay has not reached, `pending`, " +
+        "`search-incomplete`, with range left; where it states none, no history is asked, `pending`, `absence-unproven`. " +
+        "The position places no opening found",
       contracts: ["the escrow the challenge's `methodDetails.escrowContract` names"],
       lapse:
         "none but the revert: a named hash that never lands is read until the caller's own bound ends, answering " +
-        "`pending`, `not-found` where the challenge states a position and `absence-unproven` where it states none",
+        "`pending`, `not-found` where the challenge states a position and `absence-unproven` where it states none. An " +
+        "opening at or before the agreement the challenge states is `failed`, `before-position`; with no agreement " +
+        "stated, or one not shown, it is `pending`, `agreement-unshown`",
     },
     destination:
       "the escrow's `ChannelOpened` `payee`, resolved by the mirror (`GET /api/v1/accounts/{address}`) to an account id " +
@@ -210,12 +219,13 @@ export const HEDERA = /* @__PURE__ */ freeze({
       "address it resolves to no account is another account",
     confirmed: "no",
     proves:
-      "Before this session, an account signed an agreement transaction carrying this ATR's hash on the session's " +
-      "Hedera network. The opening the credential names reached consensus: the account its ChannelOpened log names " +
-      "as payer deposited the deposit into the escrow's channel, whose payee the log names, after the block the " +
-      "agreement was recorded at. The opening does not carry the hash, and this does not show that the account that " +
-      "signed the agreement is the one that opened the channel unless the record compares the two. Vouchers sign the " +
-      "channel id and an amount, not the hash. This does not show that amount, deposit, payee or timing match the " +
-      "ATR's content.",
+      "An account signed an agreement transaction carrying this ATR's hash on the session's Hedera network. The account " +
+      "the ChannelOpened log of the opening the credential names gives as payer deposited the deposit into the escrow's " +
+      "channel, whose payee the log names. The opening does not carry the hash. Where the challenge states the " +
+      "agreement's transaction, the account that signed it opened the channel, after it. Where the challenge states a " +
+      "block, the opening came after it and is not shown to come after the agreement: that the agreement had settled " +
+      "when the seller read that block, and who signed the agreement, are the seller's statements. Vouchers sign the " +
+      "channel id and an amount, not the hash. This does not show that amount, deposit, payee or timing match the ATR's " +
+      "content.",
   },
 });
