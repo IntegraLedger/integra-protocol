@@ -605,3 +605,32 @@ describe("an input the buyer has spent since signing", () => {
     expect(kinds()).not.toContain("simulateTransaction");
   });
 });
+
+// A client retry's shape on Sui (V4's row): the payment presented lapsed, and R2, the client's payment signed again over
+// H under another digest, landed at checkpoint 8, after the option's position at issue, 5, and before the claim, when
+// the newest checkpoint was 9. The settler used to read that checkpoint at the claim and start lcp's search after it,
+// which never meets R2; the read now starts at the position at issue the option states (Sui's read holds it to no hash:
+// rule 7 of the rule of the end).
+describe("a payment signed again under H that landed before the claim, read through the module's record from the position at issue the option states", () => {
+  const ROW = V.V4.status.find((r: { case: string }) => r.case.startsWith("lapsed; the search finds R2, signed again over H")) as ReaderRow & { expect: { transaction: string } };
+  const stating = (number: string) => ({ ...O, extra: { ...O.extra, legalContextPosition: { number, hash: V.V4.ref.position.hash } } }) as PaymentRequirements;
+  const read = async (number: string) => {
+    chain.reader = ROW;
+    const { module: m } = await moduleOn();
+    const option = stating(number);
+    const payload = { x402Version: 2, accepted: option, payload: { signature: "AAAA", transaction: V.V2.tx.transactionBase64 } } as PaymentPayload;
+    return m.record.read({ payload, requirements: option }, { deadline: performance.now() + 10_000 });
+  };
+
+  it("control: started after the newest checkpoint at the claim, 9, the search never meets R2, and never settles", async () => {
+    const r = await read("9");
+    // Nothing of the sender's after checkpoint 9 to read: the sale, though paid, reads unproven.
+    expect(r).toMatchObject({ outcome: "live", answer: { state: "pending", reason: "absence-unproven" } });
+    expect(queries.some((q) => q.text.includes("transactions(first"))).toBe(false);
+  });
+
+  it("from the option's position at issue, 5, the search finds R2 at checkpoint 8: settled on it, presented no", async () => {
+    const r = await read(V.V4.ref.position.number);
+    expect(r).toMatchObject({ outcome: "final", answer: { state: "settled", transaction: ROW.expect.transaction, presented: "no" } });
+  });
+});
