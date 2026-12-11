@@ -87,7 +87,7 @@
   }
  },
  "S5": {
-  "about": "status over a constructed node (no answer of a live node is recorded yet). final and latest are the newest blocks at ACCEPTED_ON_L1 and ACCEPTED_ON_L2, each with its number and its own timestamp in Unix seconds; used lists the nonces the account reads used, each from block at on (is_valid_outside_execution_nonce answers false at a block at or after it, true before); stateFrom, where given, is the lowest block whose state the node serves (null below it); events are what starknet_getEvents serves, filtered by address, the first key and the block range, pageSize to a page, the continuation the decimal offset of the next page, and null for a range that starts below eventsFrom; transactions are the receipts and traces by hash, a REVERTED transaction's trace being what a node gives for one, its revert_reason alone and no call (REVERTIBLE_FUNCTION_INVOCATION, @starknet-io/types-js dist/types/api/components.d.ts); fail, every call rejects; failFrom, where given, the page of a range's events, counted from 1, from which every starknet_getEvents call rejects; failReceipts, where given, the transactions whose every receipt and trace read rejects; nonceError, where given, the JSON-RPC error with which every is_valid_outside_execution_nonce call rejects; classes, where given, the class hash the node gives for the payer's account by block number, null where it does not serve that block's state, and class, below, at every block a node gives none for, save that a node whose nonceError is CONTRACT_NOT_FOUND rejects every starknet_getClassHashAt call with it too. A row's transaction is the one the caller adds as named by the settler. ref is S4's expectReference with H added as h, and with the row's position, where it gives one, as the position at issue the reference states: a block number and a block_hash. blocks is the hashes the node answers for the blocks a row's position names, by number: Starknet Sepolia's own, as starknet-sepolia-rpc.publicnode.com answered starknet_getBlockWithTxHashes for blocks 800 and 900 on 2026-12-11; a node that gives its own blocks answers those in their place, and BLOCK_NOT_FOUND for any other. payment, and a search position's payment, is the digest of the reference it is for, here ref at the position at issue of block 800 (the profile's rule 12), computed with Node.js 26.13.1's crypto over the JSON text that rule states, its held whether a call held the position at issue to the ledger by that hash (rule 14), its acts the transactions a call found to consume the nonce below the final mark, each with its block (rule 13), and its below whether its listing runs past the final block (rule 15). Block numbers, amounts and positions are decimal strings. Every expected answer is derived from the profile's rules 11 to 22 and read-status.md, none taken from the package's output.",
+  "about": "status over a constructed node (no answer of a live node is recorded yet). final and latest are the newest blocks at ACCEPTED_ON_L1 and ACCEPTED_ON_L2, each with its number and its own timestamp in Unix seconds; used lists the nonces the account reads used, each from block at on (is_valid_outside_execution_nonce answers false at a block at or after it, true before); stateFrom, where given, is the lowest block whose state the node serves (null below it); events are what starknet_getEvents serves, filtered by address, the first key and the block range, pageSize to a page, the continuation the decimal offset of the next page, and null for a range that starts below eventsFrom; transactions are the receipts and traces by hash, a REVERTED transaction's trace being what a node gives for one, its revert_reason alone and no call (REVERTIBLE_FUNCTION_INVOCATION, @starknet-io/types-js dist/types/api/components.d.ts); fail, every call rejects; failFrom, where given, the page of a range's events, counted from 1, from which every starknet_getEvents call rejects; failReceipts, where given, the transactions whose every receipt and trace read rejects; nonceError, where given, the JSON-RPC error with which every is_valid_outside_execution_nonce call rejects; classes, where given, the class hash the node gives for the payer's account by block number, null where it does not serve that block's state, and class, below, at every block a node gives none for, save that a node whose nonceError is CONTRACT_NOT_FOUND rejects every starknet_getClassHashAt call with it too. A row's transaction is the one the caller adds as named by the settler. ref is S4's expectReference with H added as h, and with the row's position, where it gives one, as the position at issue the reference states: a block number and a block_hash. blocks is the hashes the node answers for the blocks a row's position names, by number: Starknet Sepolia's own, as starknet-sepolia-rpc.publicnode.com answered starknet_getBlockWithTxHashes for blocks 800 and 900 on 2026-12-11; a node that gives its own blocks answers those in their place, and BLOCK_NOT_FOUND for any other. payment, and a search position's payment, is the digest of the reference it is for, here ref at the position at issue of block 800 (the profile's rule 12), computed with Node.js 26.13.1's crypto over the JSON text that rule states, its check the digest that rule states of that payment and of its other members but undecoded, computed the same way and not by the package, its held whether a call held the position at issue to the ledger by that hash (rule 14), its acts the transactions a call found to consume the nonce below the final mark, each with its block (rule 13), and its below whether its listing runs past the final block (rule 15). Block numbers, amounts and positions are decimal strings. Every expected answer is derived from the profile's rules 11 to 22 and read-status.md, none taken from the package's output.",
   "ref": {
    "network": "starknet:SN_SEPOLIA",
    "from": "0x3f16efeb2ae57f7d8befb03af08a3a370562dde15149c3506ac2038ffa9be24",
@@ -244,6 +244,7 @@
      "finality": "ACCEPTED_ON_L1",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x2dae994f12a7122852ae685fa9473b6c2272a69de4618a4ce19f84b490af3540",
       "from": "950"
      }
     },
@@ -252,6 +253,7 @@
      "reason": "instrument-live",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x3f1a64b65550256e42da5e7fe8b7fb2d5cd70657c6ae6e3c60a98998a0c3b75c",
       "from": "1001",
       "held": true
      },
@@ -1216,6 +1218,7 @@
      "finality": "ACCEPTED_ON_L1",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x84b2d4981eeaaad8b6fce9d59cef2ad51390a8e057558912972989fe4b98dd96",
       "from": "800",
       "to": "1000",
       "undecoded": [
@@ -2488,6 +2491,7 @@
      "reason": "below-mark",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x6bf02b3f61292eb5ba08fb3c0fbbae8f47c1b969334404968ed58deacb6cb408",
       "from": "800",
       "acts": [
        {
@@ -3333,6 +3337,7 @@
      "reason": "search-incomplete",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x47866ea8fa97b1b52921c88cd97a680c5af23eba9c692bf3188b8b0b3939302d",
       "from": "800",
       "to": "1000",
       "continuation": "8",
@@ -3368,6 +3373,7 @@
      "finality": "ACCEPTED_ON_L1",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x47866ea8fa97b1b52921c88cd97a680c5af23eba9c692bf3188b8b0b3939302d",
       "from": "800",
       "to": "1000",
       "continuation": "8",
@@ -3379,6 +3385,7 @@
      "reason": "search-incomplete",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x47866ea8fa97b1b52921c88cd97a680c5af23eba9c692bf3188b8b0b3939302d",
       "from": "800",
       "to": "1000",
       "continuation": "8",
@@ -3414,6 +3421,7 @@
      "finality": "ACCEPTED_ON_L1",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x835acb8a917abc1bf0c4feafb3dc26fe9f1141f860f9b15e63f047b95cba361f",
       "from": "800",
       "to": "1010",
       "continuation": "8",
@@ -3426,6 +3434,7 @@
      "reason": "search-incomplete",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x835acb8a917abc1bf0c4feafb3dc26fe9f1141f860f9b15e63f047b95cba361f",
       "from": "800",
       "to": "1010",
       "continuation": "8",
@@ -3462,6 +3471,7 @@
      "finality": "ACCEPTED_ON_L1",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x835acb8a917abc1bf0c4feafb3dc26fe9f1141f860f9b15e63f047b95cba361f",
       "from": "800",
       "to": "1010",
       "continuation": "8",
@@ -3702,6 +3712,7 @@
      "finality": "ACCEPTED_ON_L1",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x88929316322a8d638eb3cb48f6f19fbbdc027a92676ba01277816eef6df83ad0",
       "from": "800",
       "to": "1000",
       "continuation": "8"
@@ -3806,6 +3817,7 @@
      "reason": "search-incomplete",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x25377fd0e0a8e10d0f4977c05572f8a8a6c38ac754c611cbe048671baf667267",
       "from": "800",
       "to": "1000",
       "continuation": "2",
@@ -3949,6 +3961,7 @@
      "reason": "search-incomplete",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x153b56519f9a89461b8fe57150bd9ceaee5969debc1e092231a7ed4daac9d09d",
       "from": "800",
       "to": "1000",
       "continuation": "1",
@@ -4086,6 +4099,7 @@
      "finality": "ACCEPTED_ON_L1",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x883a89ccc55abe632535f131f3baa58135af649fcf61bc430cec3c5a5262571b",
       "from": "800",
       "to": "1000",
       "continuation": "1",
@@ -4176,6 +4190,7 @@
      "reason": "search-incomplete",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x153b56519f9a89461b8fe57150bd9ceaee5969debc1e092231a7ed4daac9d09d",
       "from": "800",
       "to": "1000",
       "continuation": "1",
@@ -4313,6 +4328,7 @@
      "finality": "ACCEPTED_ON_L1",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x883a89ccc55abe632535f131f3baa58135af649fcf61bc430cec3c5a5262571b",
       "from": "800",
       "to": "1000",
       "continuation": "1",
@@ -6718,6 +6734,7 @@
      "reason": "search-incomplete",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x49d964ec1781e5bc7cfe79393715293e0957faf9fb77366bec03c6dd774f323f",
       "from": "800",
       "to": "1000",
       "continuation": "1",
@@ -6876,6 +6893,7 @@
      "reason": "search-incomplete",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x49d964ec1781e5bc7cfe79393715293e0957faf9fb77366bec03c6dd774f323f",
       "from": "800",
       "to": "1000",
       "continuation": "1",
@@ -7034,6 +7052,7 @@
      "reason": "search-incomplete",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x6d3503dd34b82b5df2c47f90b1ee6c5528a1a0eaf807c558eab35ae2b13c5267",
       "from": "800",
       "to": "1000",
       "continuation": "1",
@@ -7189,6 +7208,7 @@
      "reason": "search-incomplete",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0xd7eddfafb5674982563aa61cc0e580a7a66f613f6e1a148a693db7fad9b4bb8d",
       "from": "800",
       "to": "1000",
       "skip": 1,
@@ -7449,6 +7469,7 @@
      "finality": "ACCEPTED_ON_L1",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x883a89ccc55abe632535f131f3baa58135af649fcf61bc430cec3c5a5262571b",
       "from": "800",
       "to": "1000",
       "continuation": "1",
@@ -7800,6 +7821,7 @@
      "finality": "ACCEPTED_ON_L1",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x178c80b6dc78cabfc7b3ad02b250feda707794cc2ba211f455f618fc943c13d1",
       "from": "950",
       "held": true
      }
@@ -7838,6 +7860,7 @@
      "finality": "ACCEPTED_ON_L1",
      "search": {
       "payment": "0x9ac78c45b8cd4b5e0e79898e3b108c4b95d47e4f0b66242273919b3508acf9b5",
+      "check": "0x6159aeb90ca0e4eb5d45ce9a04759f3038595be2b8dab19d200f6817e12f25ea",
       "from": "950"
      }
     },
@@ -8613,6 +8636,7 @@
      "finality": "ACCEPTED_ON_L1",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x6bf02b3f61292eb5ba08fb3c0fbbae8f47c1b969334404968ed58deacb6cb408",
       "from": "800",
       "acts": [
        {
@@ -8628,6 +8652,7 @@
      "reason": "search-incomplete",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0xca409b2b2f145e27cc63e58eca9e30b85d25071e1215d4699296d6741b064826",
       "from": "1001",
       "acts": [
        {
@@ -8667,6 +8692,7 @@
      "finality": "ACCEPTED_ON_L1",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x6bf02b3f61292eb5ba08fb3c0fbbae8f47c1b969334404968ed58deacb6cb408",
       "from": "800",
       "acts": [
        {
@@ -8777,6 +8803,7 @@
      "finality": "ACCEPTED_ON_L1",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x6bf02b3f61292eb5ba08fb3c0fbbae8f47c1b969334404968ed58deacb6cb408",
       "from": "800",
       "acts": [
        {
@@ -8792,6 +8819,7 @@
      "reason": "search-incomplete",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x3aefa12c29328938017e1b775f0f52e982c735a5f0fec5870d76da80e69d7563",
       "from": "1006",
       "acts": [
        {
@@ -8903,6 +8931,7 @@
      "finality": "ACCEPTED_ON_L1",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x6bf02b3f61292eb5ba08fb3c0fbbae8f47c1b969334404968ed58deacb6cb408",
       "from": "800",
       "acts": [
        {
@@ -9063,6 +9092,7 @@
      "reason": "search-incomplete",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x153b56519f9a89461b8fe57150bd9ceaee5969debc1e092231a7ed4daac9d09d",
       "from": "800",
       "to": "1000",
       "continuation": "1",
@@ -9236,6 +9266,7 @@
      "reason": "search-incomplete",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x835acb8a917abc1bf0c4feafb3dc26fe9f1141f860f9b15e63f047b95cba361f",
       "from": "800",
       "to": "1010",
       "continuation": "8",
@@ -9278,6 +9309,7 @@
      "finality": "ACCEPTED_ON_L1",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x835acb8a917abc1bf0c4feafb3dc26fe9f1141f860f9b15e63f047b95cba361f",
       "from": "800",
       "to": "1010",
       "continuation": "8",
@@ -9290,6 +9322,7 @@
      "reason": "search-incomplete",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0xf5c63e04cccd345226b75bc9527ebfabded9e7910f64a9b701cf1883501633f5",
       "from": "800",
       "held": true
      },
@@ -9410,6 +9443,7 @@
      "finality": "ACCEPTED_ON_L1",
      "search": {
       "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "check": "0x835acb8a917abc1bf0c4feafb3dc26fe9f1141f860f9b15e63f047b95cba361f",
       "from": "800",
       "to": "1010",
       "continuation": "8",
@@ -9462,6 +9496,7 @@
      "finality": "ACCEPTED_ON_L1",
      "search": {
       "payment": "0xe6f5b3f960a08d48cf58b461a6aa70a68b8a0fa3b17d3953cbe201a4e49b15cc",
+      "check": "0x800ec0809e5aa63c33081391a02ce3ea07b4e0d323f37842e0eaca2c307a200c",
       "from": "950"
      }
     },
@@ -9497,6 +9532,7 @@
      "finality": "ACCEPTED_ON_L1",
      "search": {
       "payment": "0x07c49e79dcd7d7703ce9ae97bdbef3b93af2db99caae365d89d0658733d571a8",
+      "check": "0x330366949b941c07bc6225a704079b50af19a0c718a379e5ce33b31129cae26b",
       "from": "950"
      }
     },
@@ -9532,6 +9568,7 @@
      "finality": "ACCEPTED_ON_L1",
      "search": {
       "payment": "0x15a5f0c55c6df58c5e34f526083e02570949883429fd595270b8db15145864ed",
+      "check": "0x49020119146bd4ac55aba449729921a2115aca39e07a3a2fba37f213ae23b2d3",
       "from": "950"
      }
     },

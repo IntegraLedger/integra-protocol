@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { ReaderError } from "../src/evm.js";
 import { agreementValue } from "../src/core.js";
 import { pairingOf } from "../src/index.js";
+import { checkOf } from "../src/internal/search-position.js";
 import { counting } from "./fixtures/counting-reader.js";
 import { rowsOf } from "./rows.js";
 import {
@@ -58,6 +59,8 @@ const pay = async (required: PaymentRequired = advertised(), act?: "payment" | "
   return p;
 };
 const plain = (v: unknown) => JSON.parse(JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x)));
+/** A search position with the `check` that binds its members to its `payment` (profile rule 12). */
+const sealedAt = <C extends { payment: string }>(c: C): C & { check: string } => ({ ...c, check: checkOf([c.payment], c) });
 
 type Rec = { finality: string; execution: string; blockNumber: string | null; events: StarknetReceipt["events"] };
 type Tx = { receipt: Rec; trace: StarknetInvocation | null };
@@ -398,25 +401,56 @@ describe("x402-exact-starknet.json", () => {
       expect(more.calls).toEqual([]);
     });
 
+    // Each search position here carries the `check` its members give, so that its form alone makes it none.
     it("a query or a search position that is not one is unreadable unparseable, with nothing read", async () => {
       const row = V.S5.rows[0];
       const queries = [
         { act: "refund", finality: "ACCEPTED_ON_L1" },
         { act: "payment", finality: "PRE_CONFIRMED" },
-        { act: "payment", finality: "ACCEPTED_ON_L1", search: { payment: V.S5.payment, from: "800" } },
-        { act: "payment", finality: "ACCEPTED_ON_L1", search: { payment: V.S5.payment, from: 800n, continuation: "8" } },
-        { act: "payment", finality: "ACCEPTED_ON_L1", search: { payment: V.S5.payment, from: 800n, to: 1000n, continuation: "" } },
-        { act: "payment", finality: "ACCEPTED_ON_L1", search: { payment: V.S5.payment, from: 800n, to: 1000n, skip: -1 } },
-        { act: "payment", finality: "ACCEPTED_ON_L1", search: { payment: V.S5.payment, from: 800n, below: true } },
-        { act: "payment", finality: "ACCEPTED_ON_L1", search: { payment: V.S5.payment, from: 800n, held: false } },
-        { act: "payment", finality: "ACCEPTED_ON_L1", search: { payment: V.S5.payment, from: 800n, acts: [{ transaction: "4c2f", block: 900n }] } },
-        { act: "payment", finality: "ACCEPTED_ON_L1", search: { payment: V.S5.payment, from: 800n, acts: [{ transaction: "0x4c2f", block: "900" }] } },
+        { act: "payment", finality: "ACCEPTED_ON_L1", search: sealedAt({ payment: V.S5.payment, from: "800" }) },
+        { act: "payment", finality: "ACCEPTED_ON_L1", search: sealedAt({ payment: V.S5.payment, from: 800n, continuation: "8" }) },
+        { act: "payment", finality: "ACCEPTED_ON_L1", search: sealedAt({ payment: V.S5.payment, from: 800n, to: 1000n, continuation: "" }) },
+        { act: "payment", finality: "ACCEPTED_ON_L1", search: sealedAt({ payment: V.S5.payment, from: 800n, to: 1000n, skip: -1 }) },
+        { act: "payment", finality: "ACCEPTED_ON_L1", search: sealedAt({ payment: V.S5.payment, from: 800n, below: true }) },
+        { act: "payment", finality: "ACCEPTED_ON_L1", search: sealedAt({ payment: V.S5.payment, from: 800n, held: false }) },
+        { act: "payment", finality: "ACCEPTED_ON_L1", search: sealedAt({ payment: V.S5.payment, from: 800n, acts: [{ transaction: "4c2f", block: 900n }] }) },
+        { act: "payment", finality: "ACCEPTED_ON_L1", search: sealedAt({ payment: V.S5.payment, from: 800n, acts: [{ transaction: "0x4c2f", block: "900" }] }) },
       ];
       for (const q of rowsOf(queries, "the malformed queries", { exact: 10 })) {
         const { reader, calls } = counting(nodeReader(row.node));
         expect(await exactStarknet.status(refOf(row) as never, reader, q as never)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
         expect(calls).toEqual([]);
       }
+    });
+
+    // A search position binds its own members as well as its payment (profile rule 12): one a writer edited, its
+    // `payment` and `check` kept, is none of this read's. Each edit here would otherwise change what the read rests on:
+    // the act it carries dropped, the read would answer the nonce valid and lapsed `failed`, `instrument-unused`.
+    it("a search position whose member was edited, its payment and check kept, is unreadable unparseable, with nothing read", async () => {
+      const carrying = V.S5.rows.find((r: { case: string }) => r.case.startsWith("the nonce valid at both and lapsed, from a search position carrying a transaction found at block 1005"));
+      const listing = V.S5.rows.find((r: { case: string }) => r.case.startsWith("the nonce valid at both and lapsed, through a node whose final block is 990"));
+      type Row = { node: FixtureNode; query: Query; position?: Position; expect: unknown };
+      const edited = (row: Row, edit: (c: Record<string, unknown>) => Record<string, unknown>) => {
+        const q = queryOf(row.query);
+        return { row, query: { ...q, search: edit({ ...(q.search as Record<string, unknown>) }) } };
+      };
+      const without = (c: Record<string, unknown>, k: string) => Object.fromEntries(Object.entries(c).filter(([n]) => n !== k));
+      const edits = [
+        edited(carrying, (c) => without(c, "acts")),
+        edited(carrying, (c) => ({ ...c, acts: [{ transaction: "0x4c2f9a1b", block: 1001n }] })),
+        edited(carrying, (c) => ({ ...c, from: 1006n })),
+        edited(carrying, (c) => without(c, "held")),
+        edited(carrying, (c) => ({ ...c, to: 990n })),
+        edited(listing, (c) => ({ ...c, to: 990n })),
+        edited(listing, (c) => without(c, "continuation")),
+      ];
+      for (const { row, query } of rowsOf(edits, "the edited search positions", { exact: 7 })) {
+        const { reader, calls } = counting(nodeReader(row.node));
+        expect(await exactStarknet.status(refOf(row) as never, reader, query as never)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+        expect(calls).toEqual([]);
+      }
+      // The same positions as an answer gave them are read.
+      for (const row of [carrying, listing]) expect(await status(row)).toEqual(row.expect);
     });
 
     // lcp's bound on the events of one page a call: the reader's page is its own choice, so a page that gives more is
@@ -426,7 +460,7 @@ describe("x402-exact-starknet.json", () => {
       const stranger = V.S5.rows.find((r: { case: string }) => r.case.startsWith("the act on the third page"));
       const filler = stranger.node.events[0];
       const node = { ...row.node, pageSize: STARKNET_MAX_EVENTS + 2, events: [...Array(STARKNET_MAX_EVENTS + 2).fill(filler), ...row.node.events] };
-      const held = { payment: V.S5.payment, from: 800n, to: 1000n, skip: STARKNET_MAX_EVENTS, held: true };
+      const held = sealedAt({ payment: V.S5.payment, from: 800n, to: 1000n, skip: STARKNET_MAX_EVENTS, held: true as const });
       expect(await exactStarknet.status(refOf(row) as never, nodeReader(node), queryOf(row.query) as never)).toEqual({
         state: "pending",
         reason: "search-incomplete",
