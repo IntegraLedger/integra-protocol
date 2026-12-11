@@ -15,16 +15,16 @@
 // position runs with a reference that states none, and one whose position is above the final head the reader serves
 // runs through an index whose stated last block is the one before it (read-status rule 28); every other case is read
 // from the position at issue its reference states, the case's, or block 1, with the root hash the index serves that
-// block under, or, where the case gives the position under another hash, with another. A search held at a position is a list that ends, after a transaction it read, at a transaction the index
-// gives without the account's states, which shows it does not hold them (`history-gap`), so that the search moved on
-// and holds there (profile rule 6, *The search position*); and an item it could not decode that gives no position is the
-// request itself, found by its body alone, whose delivery the read cannot decode. A W5 wallet's list holds a transaction
-// that runs nothing where the case gives none before the one that holds it, so that a search read to its end has a
-// transaction to give as the position it reached. Marks: `included` and `safe` are `confirmed`, `final` is `finalized`,
-// and each comes back as the case's own; positions are masterchain block sequence numbers, and a search position, a
-// `TvmSearch`, comes back as the case's number of the transaction it reads next, or, read to its end, as the case's own
-// position where it gives one. A wallet that is not W5 makes no search beyond the request's body hash, and gives no
-// position.
+// block under, or, where the case gives the position under another hash, with another. A search held at a position is a
+// list that ends, after a transaction it read, at a transaction the index gives without the account's states, which
+// shows it does not hold them (`history-gap`), so that the search moved on and holds there (profile rule 6, *The search
+// position*); and an item it could not decode that gives no position is the request itself, found by its body alone,
+// whose delivery the read cannot decode. A W5 wallet's list holds a transaction that runs nothing where the case gives
+// none before the one that holds it, so that a search read to its end has a transaction to give as the position it
+// reached. Marks: `included` and `safe` are `confirmed`, `final` is `finalized`, and each comes back as the case's own;
+// positions are masterchain block sequence numbers, and a search position, a `TvmSearch`, comes back as the case's
+// number of the transaction it reads next, or, read to its end, as the case's own position where it gives one. A wallet
+// that is not W5 makes no search beyond the request's body hash, and gives no position.
 import { exactTvm, type TvmRef, type TvmStatus } from "../../../src/tvm.js";
 import { isObject } from "../../../src/fields.js";
 import type { Act } from "../../../src/internal/read.js";

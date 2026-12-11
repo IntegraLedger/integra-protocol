@@ -47,7 +47,7 @@ const FELT_LIMIT = (1n << 251n) + 17n * (1n << 192n) + 1n;
 const BASE64_DIGEST = /^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$/;
 const HEDERA_0X = /^0x([0-9a-f]{64}|[0-9a-f]{96})$/;
 const BASE32_DIGEST = /^[A-Z2-7]{52}$/;
-/** A hash on a network no pairing reads a ledger on, whose spelling is held to none: printable ASCII but space, 1 to 128 characters. */
+/** A hash on a network no pairing reads a ledger on: 1 to 128 printable ASCII characters but space. */
 const TOKEN = /^[\x21-\x7e]{1,128}$/;
 
 /** Whether `s` is the base58 of exactly 32 bytes, as Solana writes a blockhash, Sui a checkpoint digest, NEAR a block hash. */

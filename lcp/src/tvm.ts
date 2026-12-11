@@ -1308,9 +1308,10 @@ const TEXT_COMMENT = 0;
  * block the index holds under another proves nothing from the position, and the answer is `unreadable`,
  * `position-mismatch`, unless the act is found (read-status rule 19); one it does not hold is `unreadable`,
  * `history-gap`, and a read of it that fails `unreadable` by its reason, unless the act is found. Where the reference
- * states no position, the list reads back to the wallet's first transaction, the listing from the earliest history the index serves, and where
- * the read would state an absence, `not-found` or, its history unshown, `history-gap` among them, it answers `pending`,
- * `absence-unproven` (read-status rule 18). The head the read reaches is that last block the index states, which a
+ * states no position, the list reads back to the wallet's first transaction, the listing from the earliest history the
+ * index serves, and where the read would state an absence, `not-found` or, its history unshown, `history-gap` among
+ * them, it answers `pending`, `absence-unproven` (read-status rule 18). The head the read reaches is that last block
+ * the index states, which a
  * `failed` answer states as `through`. On a `pending` answer it gives the position it reached, its `top` the wallet's
  * last transaction, from which the next call reads only the transactions of `again` and what landed above it. A run
  * whose Jetton `transfer`, or whose `internal_transfer`, no transaction the index gives has taken is in flight: TON

@@ -495,11 +495,12 @@ export const MAX_SUI_CURSOR_LENGTH = 5000;
  * checkpoint at its number (`SuiReader.checkpointDigest`), once a search, whose position carries it held: an endpoint
  * that serves that checkpoint under another digest proves nothing from the position, and the answer is unreadable
  * `position-mismatch` unless the act is found (read-status rule 19); one that serves none is unreadable `history-gap`,
- * a digest out of form `unparseable`, and a read it fails `transport`, unless the act is found. The digest's own read rejected is unreadable `transport`; its answer out of the reader's form `unparseable`; transaction
- * bytes over the bound `too-large`; a reader for another network `chain-mismatch`; a ref, a reader, a query or a search
- * position that is not one, a ref whose position is not a checkpoint sequence number below 2^64 as a bigint and a
- * checkpoint digest in base58 and a search position that carries another position at issue than the reference's among
- * them, is `unparseable`, with nothing read.
+ * a digest out of form `unparseable`, and a read it fails `transport`, unless the act is found. The digest's own read
+ * rejected is unreadable `transport`; its answer out of the reader's form `unparseable`; transaction bytes over the
+ * bound `too-large`; a reader for another network `chain-mismatch`; a ref, a reader, a query or a search position that
+ * is not one, a ref whose position is not a checkpoint sequence number below 2^64 as a bigint and a checkpoint digest
+ * in base58 and a search position that carries another position at issue than the reference's among them, is
+ * `unparseable`, with nothing read.
  */
 export async function suiStatus(
   ref: SuiRef & { h: AtrHash },

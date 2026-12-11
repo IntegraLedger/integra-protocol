@@ -134,8 +134,8 @@ export interface AptosReader {
    * hex digits; null where the node answers that it holds none, 404 `block_not_found` or `version_not_found`, or 410
    * `version_pruned` (aptos-core at `dad589e62`, `api/types/src/block.rs`, `Block`; `api/src/context.rs`,
    * `get_block_by_version`). The hash is the consensus block's id, the hash of its data: its payload, and the quorum
-   * certificate of its parent, which names the parent's id and the ledger's accumulator root after it, so it fixes
-   * every block up to its own (`consensus/consensus-types/src/block_data.rs`, `BlockData`).
+   * certificate of its parent, which names the parent's id, so it fixes every block up to its own
+   * (`consensus/consensus-types/src/block_data.rs`, `BlockData`).
    */
   blockHash(version: bigint): Promise<Hex | null>;
 }
@@ -350,9 +350,8 @@ const FUNGIBLE_STORE = `${FRAMEWORK}::fungible_asset::FungibleStore`;
  * (`AptosReader.blockHash`): a node that serves that block under another hash proves nothing from the position, and the
  * answer is `unreadable`, `position-mismatch` (read-status rule 19); one that serves none is `unreadable`,
  * `history-gap`, and a read of it that fails `unreadable` by its reason, unless the payment is found. A `failed` answer
- * states as `through` the ledger version at which the read read
- * the value: the account answer's where nothing is at the number, and otherwise the ledger's latest version, or the
- * transaction's own where it is later. A reader for another network, or a ledger for another chain, is
+ * states as `through` the ledger version at which the read read the value: the account answer's where nothing is at the
+ * number, and otherwise the ledger's latest version, or the transaction's own where it is later. A reader for another network, or a ledger for another chain, is
  * `chain-mismatch`; a rejected read is `transport`, or by a `ReaderError`'s kind `too-large` or `unparseable`; an
  * answer of another shape, or a deposit whose store's owner the answer does not show, or a committed answer without its
  * events or its changes, is `unparseable`, never a transaction that deposited nothing; a ref or query that is not one,

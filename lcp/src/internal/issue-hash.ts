@@ -63,5 +63,6 @@ export function issuedIs(search: unknown, ref: unknown): boolean {
   const issued = isObject(search) ? search["issued"] : undefined;
   if (issued === undefined) return true;
   const position = isObject(ref) ? ref["position"] : undefined;
-  return isObject(issued) && isObject(position) && issued["number"] === position["number"] && issued["hash"] === position["hash"];
+  if (!isObject(issued) || !isObject(position)) return false;
+  return issued["number"] === position["number"] && issued["hash"] === position["hash"];
 }

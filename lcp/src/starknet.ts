@@ -1096,18 +1096,19 @@ async function headAt(reader: StarknetReader, mark: StarknetMark): Promise<Stark
  * hash (`StarknetReader.blockHash`) before the nonce is read, once a search, whose position carries it held: a block
  * the node holds under another hash proves nothing from the position, and the answer is `unreadable`,
  * `position-mismatch`, unless the act is found (read-status rule 19); one it does not hold is `unreadable`,
- * `history-gap`, and a read of it that fails `unreadable` by its reason, unless the act is found. The act found decides first, wherever it lies, at or before the position at issue included; a
- * transaction at or before the position that consumed the nonce and is not the act answers `failed`,
- * `before-position`, only once the search proves absence (read-status rule 16). A position at issue above the newest
- * `ACCEPTED_ON_L1` block is a range the node has not reached: the nonce is not read and no search is made, and the
- * answer is `pending`, `search-incomplete`, with range left, at the search position given where one was, a transaction
- * read before standing. Where the reference states no position the nonce is read as with one, and the event search
- * reads from block 0; an absence no read of state proves is `pending`, `absence-unproven` (read-status rule 18); and a
- * node that answers that it does not hold the events from block 0 leaves that listing unread, which with no position is
- * no fault: a nonce read consumed whose transaction is not found is then `pending`, `search-incomplete`, with no range
- * left, never `history-gap`. Every `failed` answer states as `through` the newest block read, at the mark
- * `ACCEPTED_ON_L2`, or the block of the transaction that consumed the nonce where that is later. Felts compare as numbers, and transactions are named in their shortest lowercase spelling. On
- * `settled` the answer states `presented`.
+ * `history-gap`, and a read of it that fails `unreadable` by its reason, unless the act is found. The act found decides
+ * first, wherever it lies, at or before the position at issue included; a transaction at or before the position that
+ * consumed the nonce and is not the act answers `failed`, `before-position`, only once the search proves absence
+ * (read-status rule 16). A position at issue above the newest `ACCEPTED_ON_L1` block is a range the node has not
+ * reached: the nonce is not read and no search is made, and the answer is `pending`, `search-incomplete`, with range
+ * left, at the search position given where one was, a transaction read before standing. Where the reference states no
+ * position the nonce is read as with one, and the event search reads from block 0; an absence no read of state proves
+ * is `pending`, `absence-unproven` (read-status rule 18); and a node that answers that it does not hold the events from
+ * block 0 leaves that listing unread, which with no position is no fault: a nonce read consumed whose transaction is
+ * not found is then `pending`, `search-incomplete`, with no range left, never `history-gap`. Every `failed` answer
+ * states as `through` the newest block read, at the mark `ACCEPTED_ON_L2`, or the block of the transaction that
+ * consumed the nonce where that is later. Felts compare as numbers, and transactions are named in their shortest
+ * lowercase spelling. On `settled` the answer states `presented`.
  */
 export async function starknetStatus(
   ref: StarknetRefRead,
