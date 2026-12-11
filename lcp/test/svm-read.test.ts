@@ -5,7 +5,7 @@
 // exclusive, its memo rendered `[length] text`; getTransaction with `meta.err`, the token balances and the inner
 // instructions; isBlockhashValid with its context slot; getFirstAvailableBlock; getAccountInfo of a nonce account).
 // A row names its transactions by id and its keys by role; the answer is put back in those names, slots as decimal
-// strings. A position that carries the walk writes its `for` as `ref` and its `check` as `sealed`: this file puts in
+// strings. A position writes its `for` as `ref` and its `check` as `sealed`: this file puts in
 // the reference's digest and the position's check for a position a row gives, and writes an answer's back so only where
 // each is the reference's and the position's own. A row's `asks` holds what the read must and must not call. A row's
 // reader may stand for a load-balanced endpoint whose nodes differ (`behind`), for a node that does not hold the
@@ -232,7 +232,7 @@ function landedOf(t: Tx): { landed: SvmLanded; memo: string | null } {
 }
 
 /**
- * An answer whose position carries the walk, in the row's terms: its `for`, where it is the reference's, written `ref`,
+ * An answer with a position, in the row's terms: its `for`, where it is the reference's, written `ref`,
  * and its `check`, where it is the check of the position's members, written `sealed`; any other value stays as it is.
  */
 function sealedAs(a: SvmStatus, ref: SvmRef): SvmStatus {
@@ -418,7 +418,7 @@ describe("the Solana read: a listing that ends above the position at issue (read
 
   it("a handle whose head the node no longer lists, as one whose history has moved past it: its listing ends where the node's does, and the walk goes on", async () => {
     const txs: Tx[] = [{ id: "o1", ...none, slot: 1050 }, { id: "o2", ...none, slot: 1060 }];
-    expect((await run(fresh(txs, { act: "payment", finality: "finalized", search: { head: "o0" } }))).answer).toEqual(FAILED);
+    expect((await run(fresh(txs, { act: "payment", finality: "finalized", search: { head: "o0", for: "ref", check: "sealed" } }))).answer).toEqual(FAILED);
   });
 });
 
@@ -487,7 +487,7 @@ describe("the Solana read: a candidate's lookup answered out of the reader's for
 
   it("holds the pass at the candidate once the pass listed a signature before it, and the next call, whose lookup the node answers in its form, settles on it", async () => {
     const first = (await run(row("malformed", undefined, true))).answer as { search?: Record<string, string | string[]> };
-    expect(first).toEqual({ state: "pending", reason: "search-incomplete", search: { head: "o2", before: "o2" }, rangeLeft: true, foreign: [] });
+    expect(first).toEqual({ state: "pending", reason: "search-incomplete", search: { head: "o2", before: "o2", for: "ref", check: "sealed" }, rangeLeft: true, foreign: [] });
     expect((await run(row("finalized", first.search, true))).answer).toMatchObject({ state: "settled", transaction: "t1", finality: "finalized" });
   });
 
@@ -564,6 +564,6 @@ describe("the Solana read: a node that does not hold what a listing named (read-
   });
 
   it("a transaction in the handle's met that neither lookup finds, with nothing else read past the handle: unreadable, history-gap", async () => {
-    expect((await run(dropped({ head: "t1", met: ["t1"] }))).answer).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+    expect((await run(dropped({ head: "t1", met: ["t1"], for: "ref", check: "sealed" }))).answer).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
   });
 });

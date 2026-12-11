@@ -519,7 +519,7 @@ block of the whole chain from the position to that end, at most 32 reader calls 
 mainnet about 0.35 GB for the earliest `failed`, and about 37 GB more for each hour between the position and the call
 that first shows that the message can no longer land. Each second by which the position is stale when you state it adds about 7 to 17 MB to the walk of every sale
 that is not paid, so refresh the final head you state every second or two. The
-search position that carries the walk is bound to the read it was made for, its reference and the position at issue
+search position is bound to the payment it was made for, its reference and the position at issue
 among its keys, and one that is not is `unreadable`, `unparseable`; it is the read's own state, so keep it as the read gave it. The proof rests on the
 endpoint serving the chain's blocks as its node holds them: `getBlock` carries no commitment an RPC read can check, so an
 endpoint, or an intermediary, that drops a transaction from both a `getBlock` answer and the listing can make the walk

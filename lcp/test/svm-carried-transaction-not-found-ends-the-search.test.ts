@@ -10,6 +10,7 @@
 // handle carrying, in `met`, a signature the node does not hold; the handle has no `head`, so the pass reads the whole
 // listing, from the head down, and moves the search on.
 import { base58 } from "@scure/base";
+import { checkOf, forOf } from "../src/internal/svm-read.js";
 import { describe, expect, it } from "vitest";
 import { svmStatus } from "../src/svm.js";
 import type { SvmReader } from "../src/internal/svm-read.js";
@@ -45,7 +46,9 @@ describe("a Solana handle carrying a transaction in met that the node does not h
     async (_short, r) => {
       // The reference states the read's position at issue, the recorded block at that slot.
       const ref = { ...(await unnamed(decoded(landedAt(r.transaction)), r.payee)), position: { number: BigInt(r.after), hash: r.hash } };
-      const query = { act: "payment" as const, finality: "finalized" as const, search: { met: [CARRIED] } };
+      // The handle, bound to this payment.
+      const carrying = { met: [CARRIED], for: forOf(ref) };
+      const query = { act: "payment" as const, finality: "finalized" as const, search: { ...carrying, check: checkOf(carrying) } };
 
       const asked: string[] = [];
       const a = await svmStatus(ref, node(r.transaction, true, asked), query);

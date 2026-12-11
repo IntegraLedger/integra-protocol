@@ -22,13 +22,13 @@ const SEARCH =
   "block's parent read by the slot and blockhash the block names, every transaction the buyer signed examined; a block " +
   "is served whole or refused and the walk asks " +
   "only for slots the chain names, so the walk, read whole, proves absence, at most 32 reader calls a call, each block " +
-  "read moving the search on; a position that carries the walk is bound to the read it was made for, its issue slot, " +
+  "read moving the search on; a search position is bound to the payment it was made for, its issue slot, " +
   "its reference and its own members, and one that is not is `unreadable`, `unparseable`. The walk holds the issue slot to " +
   "the chain by the blockhash the offer states with it, at no further call: the first block above it must name that slot " +
   "and that blockhash as its parent's, and where it does not the answer is `unreadable`, `position-mismatch`, an act found " +
   "standing; a seller takes both from one `getLatestBlockhash` answer at `finalized`. The call that first shows that the message presented can no longer land fixes the search's end at the " +
-  "highest slot any call has reached, its own latest head among them: the walk reads to that end across calls and no " +
-  "further, and a `failed` answer states it as `through`. Each `pending` answer carries each act met only above the " +
+  "highest slot any call has reached, its own latest head among them: the walk reads to that end across calls, and " +
+  "on above it only while an item it could not decode holds every absence, and a `failed` answer states it as `through`. Each `pending` answer carries each act met only above the " +
   "final head and each candidate no lookup found, which every later call looks up first, and that highest slot, which " +
   "the walk reads to before the read states any absence, so that a call a node behind answers is `pending`, never " +
   "`failed`. Where the walk meets no block whose blockhash is the message's, it ends 151 slots past the latest head the " +

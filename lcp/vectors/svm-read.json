@@ -1,5 +1,5 @@
 {
- "about": "Vectors for the Solana read (lcp/src/internal/svm-read.ts) as the profile read-status and the Solana profiles' read (profiles/x402-exact-solana.md, 6) state it: the search for H by the buyer's own account, its handle and bounds, its pages asked at or past the slots the single-use value was read at, each page after a range's first listing again the last signature the page before it listed, the listing ending at a signature below the position at issue or at a page that lists nothing below the last signature listed, the walk of the chain's blocks, the position held to the chain by its hash, the search's fixed end and the blockhash's window of 151 blocks, the one mark, the party facts from the landed data, presented, a failed result, a durable nonce, the history, and coverage none. Every row's ledger is constructed, not recorded: test/svm-read.test.ts encodes each transaction as a legacy wire (Solana's documented message layout) and answers each call as the JSON-RPC method documents it (solana.com/docs/rpc: getSignaturesForAddress, newest first, before and until exclusive, its memo field the transaction's memos rendered [length] text; getTransaction with meta.err, meta.postTokenBalances and meta.innerInstructions; getBlock at finalized with parentSlot, previousBlockhash and blockhash; getFirstAvailableBlock; getAccountInfo of a nonce account, @solana/rpc-api 8.4.0). Keys are named by role: the fee payer, the buyer (payer), the option's payee, another account, the mint and the token accounts, each a 32-byte key of one repeated byte. A ref holds the message (its digest, its id and its blockhash), the message unsigned in its fee payer's slot (unsigned: its digest and its blockhash, no id, as a buyer presents an x402 Solana payment its settler signs as fee payer), a transaction alone, or a durable nonce, and, where the row gives one, position, the position at issue the option states, as its reference carries it (read-status rule 4): the slot, number, as a decimal string, and that slot's blockhash, hash, the block of the row's chain at that slot, the presented blockhash where the slot is the chain's base, but in the rows about a position the chain does not bear out; a ref with no position is a read with no position at issue (read-status rule 18), and no row gives a position in its query; txs list each transaction with its signer, where its transfer goes, the commitment the node holds it at and its slot; reader holds the node's first available block, its finalized and confirmed slots, and in chain the chain of finalized blocks the walk reads: one block at each slot from its from to the finalized slot but those skipped, each naming the one below it as its parent, its blockhash SHA-256 of the slot's decimal digits in base58 but at base, the block whose blockhash is the presented message's, each transaction the node holds at finalized in the block at its slot, and no block where a row gives no chain; filler, that many signatures of the buyer's with no memo, newer than every transaction; and an endpoint's faults: failFrom, the page of getSignaturesForAddress, counted from 1, from which the node fails it, and lookupFailFrom, the getTransaction call from which it fails it, as a rate limit does; emptyFrom, the page from which a page asked with before lists nothing, as a node that does not hold that signature answers below Agave 4.0.0 (ledger/src/blockstore.rs, get_confirmed_signatures_for_address2); page, the signatures its pages hold where they are fewer than asked; behind, the confirmed slot of a node of a load-balanced pool that answers each page asked with a minContextSlot at or below it, listing no signature above it, a node that has reached a higher one answering the rest; and floor, the first slot the node that lists the signatures holds, with no long-term storage, below which it lists none; o0, in a row's txs, is a transaction of the buyer's with no memo below the position; asks, the calls the read must or must never make; rules, the read-status rules and the part of the Solana read the row holds. A position that carries the walk is bound to the read (profiles/x402-exact-solana.md, 6): it carries for, the digest of the reference's search keys, the position at issue among them, written ref where it is the reference's, anchor, the first block above the position, above, the transactions met only above the final head, each with its slot, began, the latest head the search's first call read, reached, the highest slot any call has read as the head or met an act at, end, the search's fixed end once the call that first shows that the message presented can no longer land fixes it at the highest slot reached, and check, the digest of its other members but undecoded, written sealed where it is the position's own; the test puts each in for a position a row gives. Each expect is status's answer in those names, slots as decimal strings, after the read is called again with the position each answer gives while the walk's pass is in progress. The listing read whole proves no absence (read-status rule 25): a node that has reached the minContextSlot a page is asked with can still list less than the ledger holds, and says nothing of it (profiles/x402-exact-solana.md, 6). Where the reference states a position and no durable nonce, and what the listing found leaves absence to state, the read walks the chain's finalized blocks from the first above the position, which must name the position's slot and blockhash as its parent's, each linked to its child by the parent's slot and blockhash the child names, and that walk read whole proves absence, to the fixed end a failed answer states as through; a lookup of the reference's transaction that finds nothing reads no value.",
+ "about": "Vectors for the Solana read (lcp/src/internal/svm-read.ts) as the profile read-status and the Solana profiles' read (profiles/x402-exact-solana.md, 6) state it: the search for H by the buyer's own account, its handle and bounds, its pages asked at or past the slots the single-use value was read at, each page after a range's first listing again the last signature the page before it listed, the listing ending at a signature below the position at issue or at a page that lists nothing below the last signature listed, the walk of the chain's blocks, the position held to the chain by its hash, the search's fixed end and the blockhash's window of 151 blocks, the one mark, the party facts from the landed data, presented, a failed result, a durable nonce, the history, and coverage none. Every row's ledger is constructed, not recorded: test/svm-read.test.ts encodes each transaction as a legacy wire (Solana's documented message layout) and answers each call as the JSON-RPC method documents it (solana.com/docs/rpc: getSignaturesForAddress, newest first, before and until exclusive, its memo field the transaction's memos rendered [length] text; getTransaction with meta.err, meta.postTokenBalances and meta.innerInstructions; getBlock at finalized with parentSlot, previousBlockhash and blockhash; getFirstAvailableBlock; getAccountInfo of a nonce account, @solana/rpc-api 8.4.0). Keys are named by role: the fee payer, the buyer (payer), the option's payee, another account, the mint and the token accounts, each a 32-byte key of one repeated byte. A ref holds the message (its digest, its id and its blockhash), the message unsigned in its fee payer's slot (unsigned: its digest and its blockhash, no id, as a buyer presents an x402 Solana payment its settler signs as fee payer), a transaction alone, or a durable nonce, and, where the row gives one, position, the position at issue the option states, as its reference carries it (read-status rule 4): the slot, number, as a decimal string, and that slot's blockhash, hash, the block of the row's chain at that slot, the presented blockhash where the slot is the chain's base, but in the rows about a position the chain does not bear out; a ref with no position is a read with no position at issue (read-status rule 18), and no row gives a position in its query; txs list each transaction with its signer, where its transfer goes, the commitment the node holds it at and its slot; reader holds the node's first available block, its finalized and confirmed slots, and in chain the chain of finalized blocks the walk reads: one block at each slot from its from to the finalized slot but those skipped, each naming the one below it as its parent, its blockhash SHA-256 of the slot's decimal digits in base58 but at base, the block whose blockhash is the presented message's, each transaction the node holds at finalized in the block at its slot, and no block where a row gives no chain; filler, that many signatures of the buyer's with no memo, newer than every transaction; and an endpoint's faults: failFrom, the page of getSignaturesForAddress, counted from 1, from which the node fails it, and lookupFailFrom, the getTransaction call from which it fails it, as a rate limit does; emptyFrom, the page from which a page asked with before lists nothing, as a node that does not hold that signature answers below Agave 4.0.0 (ledger/src/blockstore.rs, get_confirmed_signatures_for_address2); page, the signatures its pages hold where they are fewer than asked; behind, the confirmed slot of a node of a load-balanced pool that answers each page asked with a minContextSlot at or below it, listing no signature above it, a node that has reached a higher one answering the rest; and floor, the first slot the node that lists the signatures holds, with no long-term storage, below which it lists none; o0, in a row's txs, is a transaction of the buyer's with no memo below the position; asks, the calls the read must or must never make; rules, the read-status rules and the part of the Solana read the row holds. Every position is bound to the payment it was made for (profiles/x402-exact-solana.md, 6): it carries for, the digest of the reference's search keys, the position at issue among them, written ref where it is the reference's, anchor, the first block above the position, above, the transactions met only above the final head, each with its slot, began, the latest head the search's first call read, reached, the highest slot any call has read as the head or met an act at, end, the search's fixed end once the call that first shows that the message presented can no longer land fixes it at the highest slot reached, and check, the digest of its other members but undecoded, written sealed where it is the position's own; the test puts each in for a position a row gives. Each expect is status's answer in those names, slots as decimal strings, after the read is called again with the position each answer gives while the walk's pass is in progress. The listing read whole proves no absence (read-status rule 25): a node that has reached the minContextSlot a page is asked with can still list less than the ledger holds, and says nothing of it (profiles/x402-exact-solana.md, 6). Where the reference states a position and no durable nonce, and what the listing found leaves absence to state, the read walks the chain's finalized blocks from the first above the position, which must name the position's slot and blockhash as its parent's, each linked to its child by the parent's slot and blockhash the child names, and that walk read whole proves absence, to the fixed end a failed answer states as through; a lookup of the reference's transaction that finds nothing reads no value.",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1"
@@ -1998,7 +1998,9 @@
      "met": [
       "t1",
       "t2"
-     ]
+     ],
+     "for": "ref",
+     "check": "sealed"
     }
    },
    "txs": [
@@ -2073,7 +2075,9 @@
     "rangeLeft": true,
     "search": {
      "head": "f0",
-     "before": "f998"
+     "before": "f998",
+     "for": "ref",
+     "check": "sealed"
     },
     "foreign": []
    }
@@ -2110,7 +2114,9 @@
     "rangeLeft": true,
     "search": {
      "head": "f0",
-     "before": "f4"
+     "before": "f4",
+     "for": "ref",
+     "check": "sealed"
     },
     "foreign": []
    }
@@ -2966,7 +2972,9 @@
     "rangeLeft": true,
     "search": {
      "head": "s0",
-     "before": "s49"
+     "before": "s49",
+     "for": "ref",
+     "check": "sealed"
     },
     "foreign": []
    }
@@ -3006,7 +3014,9 @@
     "rangeLeft": true,
     "search": {
      "head": "a1",
-     "before": "f9988"
+     "before": "f9988",
+     "for": "ref",
+     "check": "sealed"
     },
     "foreign": [
      {
@@ -3038,7 +3048,9 @@
     "search": {
      "met": [
       "t1"
-     ]
+     ],
+     "for": "ref",
+     "check": "sealed"
     }
    },
    "txs": [
@@ -3121,7 +3133,9 @@
      ],
      "met": [
       "t3"
-     ]
+     ],
+     "for": "ref",
+     "check": "sealed"
     }
    },
    "txs": [
@@ -3531,7 +3545,9 @@
     "search": {
      "met": [
       "t1"
-     ]
+     ],
+     "for": "ref",
+     "check": "sealed"
     }
    },
    "asks": {

@@ -96,6 +96,32 @@ describe("the walk's position is bound to the read it was made for", () => {
     expect(last(await walked(ref, reader))).toMatchObject({ state: "settled", transaction: PAYMENT.transaction, position: LANDING });
   });
 
+  it.each(["a blockhash", "a durable nonce", "no position at issue"] as const)(
+    "a position the read gave for one sale, with %s, given for another sale of the same payer's, the same position at issue stated, is refused",
+    async (life) => {
+      const of = async (w: Uint8Array): Promise<SvmRef> => {
+        const ref = await refOf(w, life === "no position at issue" ? null : POSITION);
+        if (life !== "a durable nonce") return ref;
+        const { blockhash: _blockhash, ...rest } = ref;
+        return { ...rest, nonce: { account: F.buyer, value: recorded(531_155_835n).blockhash } };
+      };
+      // The sale's own search, held at the payment its listing names, whose lookup the node fails.
+      const newer = { signature: keyString(new Uint8Array(64).fill(9)), slot: 531_155_860n, memo: null };
+      const reader: SvmReader = {
+        ...node(531_155_986n),
+        transaction: async () => Promise.reject(new Error("rate limited")),
+        signatures: async (a, p) => [newer, ...(await node(531_155_986n).signatures(a, p))],
+        account: async () => ({ slot: 531_155_986n, value: null }),
+      };
+      const own = await of(wire);
+      const held = positionOf(await svmStatus(own, reader, query));
+      expect(held).toMatchObject({ head: newer.signature, for: forOf(own) });
+      expect(await svmStatus(await of(hPrime), reader, { ...query, search: held })).toEqual(UNPARSEABLE);
+      // The control: the same position, given for its own sale, is read.
+      expect(await svmStatus(own, node(531_155_986n), { ...query, search: held })).not.toEqual(UNPARSEABLE);
+    },
+  );
+
   it("P2: the position the read gave at head 531,155,900, its walk.read edited to 151 while the window is open, is refused, never failed", async () => {
     const ref = await refOf(hPrime);
     const first = await svmStatus(ref, node(531_155_900n), query);

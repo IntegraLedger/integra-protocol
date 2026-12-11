@@ -8,10 +8,10 @@
 // the window closed, and it read on past that head to whatever block was final when its last descent began.
 import { describe, expect, it } from "vitest";
 import { svmStatus, type SvmCursor, type SvmReader, type SvmRef, type SvmStatus } from "../src/svm.js";
-import { decodeSvmTx } from "../src/internal/svm.js";
+import { decodeSvmTx, keyString } from "../src/internal/svm.js";
 import { recordedAt, recordedBlock } from "./svm-devnet-blocks.js";
 import { F, decoded, landedAt, unnamed } from "./svm-devnet-replay.js";
-import { BASE, LANDING, WINDOW_END, hPrime, index, landing, nodeAt, positionIn, recorded, refOf, type Heads } from "./svm-devnet-payment.js";
+import { BASE, LANDING, PAYMENT, WINDOW_END, hPrime, index, landing, nodeAt, positionIn, recorded, refOf, type Heads } from "./svm-devnet-payment.js";
 
 const query = { act: "payment" as const, finality: "finalized" as const };
 const HEAD = 531_155_992n;
@@ -131,20 +131,59 @@ describe("the search's end, fixed in the call that first shows the message can n
     expect(answers.at(-1)).toMatchObject({ state: "failed", reason: "before-position", transaction: failed.transaction, through: 530_741_893n });
   });
 
-  it("read to the end while an item it could not decode holds the answer: no range left, and a later call, the chain's head run on, reads no block", async () => {
+  // Constructed: the payment's own transaction, which the buyer signed, answered with no `meta`, an item the search cannot
+  // decode; and the payer's retry, H′'s message with its first signature and its recent blockhash changed, landed in
+  // block 531,155,992, above the end.
+  const held = async (retried: boolean, listed: boolean) => {
+    const tx = decodeSvmTx(hPrime);
+    if ("code" in tx) throw new Error(tx.code);
+    const retry = Uint8Array.from(hPrime);
+    retry[64] = 7;
+    retry[Buffer.from(retry).indexOf(Buffer.from(tx.blockhash)) + 31] = 7;
+    const retryTx = decodeSvmTx(retry);
+    if ("code" in retryTx) throw new Error(retryTx.code);
+    const signature = keyString(retryTx.signatures[0]!);
+    const landed = { ...landing.transactions[index]!, wire: retry, slot: HEAD };
     const ref = await refOf(hPrime);
     const heads: Heads = { confirmed: WINDOW_END, finalized: WINDOW_END };
     const asked: bigint[] = [];
-    // The payment's own transaction, which the buyer signed, answered with no `meta`.
-    const reader = nodeAt(heads, asked, async (slot) =>
-      slot === LANDING ? { ...landing, transactions: landing.transactions.map((t, i) => (i === index ? { ...t, err: undefined } : t)) } : recordedBlock(slot),
-    );
-    const held = (await calls(ref, reader, undefined, undefined, 6)).at(-1);
-    expect(held).toMatchObject({ state: "pending", reason: "search-incomplete", rangeLeft: false, search: { end: WINDOW_END.toString() } });
+    const inner = nodeAt(heads, asked, async (slot) => {
+      if (slot === LANDING) return { ...landing, transactions: landing.transactions.map((t, i) => (i === index ? { ...t, err: undefined } : t)) };
+      if (retried && slot === HEAD) return { ...recorded(slot), transactions: [...recorded(slot).transactions, landed] };
+      return recordedBlock(slot);
+    });
+    const reader: SvmReader = {
+      ...inner,
+      transaction: async (s, c) => (retried && s === signature && heads.finalized >= HEAD ? landed : inner.transaction(s, c)),
+      signatures: async (a, p) => [
+        ...(listed && heads.confirmed >= HEAD && p.before === undefined ? [{ signature, slot: HEAD, memo: `[77] lcp:sha256:${ref.h}` }] : []),
+        ...(await inner.signatures(a, p)),
+      ],
+    };
+    const first = (await calls(ref, reader, undefined, undefined, 6)).at(-1);
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", rangeLeft: false, undecoded: [PAYMENT.transaction], search: { end: WINDOW_END.toString() } });
     asked.length = 0;
     heads.confirmed = heads.finalized = HEAD;
-    const { search: _held, ...same } = held as Extract<SvmStatus, { state: "pending" }>;
-    expect(await svmStatus(ref, reader, { ...query, search: positionIn(held) })).toMatchObject({ ...same, search: { end: WINDOW_END.toString() } });
+    return { ref, reader, asked, signature, position: positionIn(first) };
+  };
+
+  it.each([
+    ["the listing names it", true],
+    ["the listing leaves it out, and the walk reads on above the end", false],
+  ] as const)("read to the end while an item it could not decode holds the answer, and the payer's retry then lands above it: settled, %s", async (_name, listed) => {
+    const { ref, reader, signature, position } = await held(true, listed);
+    expect(await svmStatus(ref, reader, { ...query, search: position })).toMatchObject({ state: "settled", transaction: signature, position: HEAD, presented: "no" });
+  });
+
+  it("the same, and nothing lands above it: each block read once, the end kept; and once the caller gives the item as another act, failed through the end, with no block read", async () => {
+    const { ref, reader, asked, position } = await held(false, false);
+    const on = await svmStatus(ref, reader, { ...query, search: position });
+    expect(on).toMatchObject({ state: "pending", reason: "search-incomplete", rangeLeft: false, search: { end: WINDOW_END.toString(), top: { slot: HEAD.toString() } } });
+    expect(asked).toEqual([HEAD, 531_155_987n]);
+    asked.length = 0;
+    const others = [{ transaction: PAYMENT.transaction }];
+    expect(await svmStatus(ref, reader, { ...query, others, search: positionIn(on) })).toMatchObject({ state: "failed", reason: "instrument-unused", through: WINDOW_END });
+    expect(await svmStatus(ref, reader, { ...query, others, search: position })).toMatchObject({ state: "failed", reason: "instrument-unused", through: WINDOW_END });
     expect(asked).toEqual([]);
   });
 });
