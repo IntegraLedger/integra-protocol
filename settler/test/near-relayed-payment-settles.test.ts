@@ -140,3 +140,30 @@ describe("a relayed NEAR payment carrying H to the payee, read through the settl
     expect(asked.filter((a) => a.startsWith("EXPERIMENTAL_tx_status"))).toEqual([`EXPERIMENTAL_tx_status ${RELAYER}`]);
   });
 });
+
+// A client retry's shape on NEAR: the payment landed at 200,000,010, after the option was issued at 200,000,000 and
+// before the claim, when the final block was 200,000,050. The settler used to read that final block at the claim and
+// start lcp's read after it, which never meets the change; the read now starts at the position at issue the option
+// states (NEAR's read holds it to no hash: rule 7 of the rule of the end).
+describe("a NEAR payment that landed between the option's issue and the claim, read from the position at issue the option states", () => {
+  /** The payment under its option stating `at` as its position at issue, a height and a block hash, as the seller writes it. */
+  const stating = (at: number) => {
+    const option = { ...O, extra: { ...O.extra, legalContextPosition: { number: String(at), hash: "11111111111111111111111111111111" } } } as PaymentRequirements;
+    return { payload: { ...payment.payload, accepted: option } as PaymentPayload, requirements: option };
+  };
+
+  it("control: started after the final block at the claim, 200,000,050, the read never meets the payment, and never settles", async () => {
+    const asked: string[] = [];
+    const m = nearModule({ network: NETWORK, signer, rpc: await node("reads", asked) });
+    const read = await m.record.read(stating(FINAL), { deadline: performance.now() + 10_000 });
+    // The search from 200,000,051 to the final block holds no change of the payer's key: the sale, though paid, waits.
+    expect(read).toMatchObject({ outcome: "live", answer: { state: "pending", reason: "search-incomplete", search: { height: BigInt(FINAL) } } });
+  });
+
+  it("started at the option's position at issue, 200,000,000, below the payment: settled", async () => {
+    const asked: string[] = [];
+    const m = nearModule({ network: NETWORK, signer, rpc: await node("reads", asked) });
+    const read = await m.record.read(stating(ISSUED), { deadline: performance.now() + 10_000 });
+    expect(read).toEqual({ outcome: "final", answer: settled });
+  });
+});
