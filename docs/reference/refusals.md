@@ -43,8 +43,8 @@ of the rail that may answer differently later, with nothing the caller must chan
 |---|---|---|
 | [`core`](#core) | 6 | The core: `assemble` and the JSON checks under it. |
 | [`discovery`](#discovery) | 20 | The discovery document (`@integraledger/lcp/discovery`). |
-| [`x402`](#x402) | 40 | x402 documents, the request commitment, and the checks every x402 pairing shares (`@integraledger/lcp/x402` and the x402 pairings on each rail). |
-| [`mpp`](#mpp) | 61 | MPP challenges and credentials, and the checks every MPP pairing shares (`@integraledger/lcp/mpp`, and the MPP Lightning pairings of `@integraledger/lcp/lightning`). |
+| [`x402`](#x402) | 41 | x402 documents, the request commitment, and the checks every x402 pairing shares (`@integraledger/lcp/x402` and the x402 pairings on each rail). |
+| [`mpp`](#mpp) | 62 | MPP challenges and credentials, and the checks every MPP pairing shares (`@integraledger/lcp/mpp`, and the MPP Lightning pairings of `@integraledger/lcp/lightning`). |
 | [`ack`](#ack) | 10 | ACK Payment Requests and receipts (`@integraledger/lcp/ack`). |
 | [`acp`](#acp) | 16 | ACP checkout sessions and delegated payments (`@integraledger/lcp/acp`). |
 | [`ap2`](#ap2) | 21 | AP2 checkouts, Checkout Mandates and the SD-JWT reader under them (`@integraledger/lcp/ap2`, and the AP2 Mandate pairings of `@integraledger/lcp/ucp`). |
