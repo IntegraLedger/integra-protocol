@@ -73,7 +73,6 @@ describe("x402/exact/stellar/precondition read by the transaction the caller nam
       passphrase: async () => (calls++, r.passphrase()),
       latestLedger: async () => (calls++, r.latestLedger()),
       transaction: async (h) => (calls++, r.transaction(h)),
-      ledgerHash: async (n) => (calls++, r.ledgerHash(n)),
       events: async (q) => (calls++, r.events(q)),
     };
     const answer = await exactStellarPrecondition.status(

@@ -12,8 +12,8 @@
 // ledger 100 + the case's number, at application order 1, and come back as the case's number; the mark `finalized`
 // comes back as `final`. Each transaction's memo is the SHA-256 of its name, and the RPC names it, as a node does, by the
 // hash of its envelope. The case's position is the position at issue its reference states (`position`, as `reference`
-// takes it from the option, its hash the one the RPC answers for that ledger, or another where the case gives the
-// position under another hash): the issue ledger, from which the read searches, that ledger included, and against which it places a
+// takes it from the option, its hash any ledger hash in Stellar's spelling, which the read does not hold to the
+// ledger): the issue ledger, from which the read searches, that ledger included, and against which it places a
 // transaction (read-status rule 16). A case that gives no position is made with the option stating ledger 100, the
 // first the RPC holds, at which no transaction of the case lies; the cases about a read with none are those of a read
 // with no means to read the value, which are declared. The RPC lists every event of the case's ledger, those before the ledger a search
@@ -86,7 +86,7 @@ const DECLARED: readonly Inapplicable[] = once([
 
 const BASE = 100;
 const ledgerOf = (n: number): number => BASE + n;
-/** A ledger hash in Stellar's spelling, the hash of the case's issue ledger as its reference states it. */
+/** A ledger hash in Stellar's spelling, the hash of the case's issue ledger, which the read does not hold to the ledger. */
 const ISSUE_HASH = createHash("sha256").update("the case's issue ledger").digest("hex");
 const positionOf = (n: number): string => stellarPosition(ledgerOf(n), 1) as string;
 const numberOf = (p: string): number => Number(BigInt(p) >> 32n) - BASE;
@@ -213,7 +213,6 @@ function arrange(c: ReadCase, act: Act): Arranged | { inapplicable: string } {
       if (f.unreadable === "transport" || f.unreadable === "too-large") fail();
       return f.unreadable === "unparseable" ? ({ sequence: "x" } as never) : { sequence: latest };
     },
-    ledgerHash: async () => (f.start === "mismatch" ? sha256("another ledger").toString("hex") : ISSUE_HASH),
     transaction: async (hash) => {
       const t = txs.get(hash);
       return t === undefined
@@ -272,5 +271,5 @@ function arrange(c: ReadCase, act: Act): Arranged | { inapplicable: string } {
 // A search read through gives the last position of the latest closed ledger it read, which is final
 // (x402-exact-stellar-precondition.md, rule 15).
 export const forms: readonly DeclaredForm[] = [
-  { form: { subject: "x402/exact/stellar/precondition", arrange, reached: true, ties: true }, inapplicable: DECLARED },
+  { form: { subject: "x402/exact/stellar/precondition", arrange, reached: true }, inapplicable: DECLARED },
 ];

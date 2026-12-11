@@ -23,7 +23,7 @@ export const PAYEE = key(4);
 export const ELSEWHERE = key(10);
 /** The ledger every search starts from: the issue ledger, the position at issue the option states. */
 export const BASE = 100;
-/** The issue ledger's hash as the option states it, 64 hex digits in lower case, which this RPC answers for every ledger it holds. */
+/** The issue ledger's hash as the option states it, 64 hex digits in lower case, which the read does not hold to the ledger. */
 export const ISSUE_HASH = createHash("sha256").update("the issue ledger").digest("hex");
 /** The position at issue the reference carries: the issue ledger `BASE` and its hash. */
 export const ISSUED = { number: BASE, hash: ISSUE_HASH };
@@ -110,7 +110,6 @@ export function readerOf(txs: readonly Tx[], at: { readonly latest?: number; rea
   return {
     passphrase: async () => PASSPHRASE["stellar:testnet"],
     latestLedger: async () => ({ sequence: latest }),
-    ledgerHash: async (sequence) => (sequence >= oldest && sequence <= latest ? ISSUE_HASH : null),
     transaction: async (hash) => {
       const t = byHash.get(hash);
       return t === undefined

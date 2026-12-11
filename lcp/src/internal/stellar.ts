@@ -169,11 +169,6 @@ export interface StellarReader {
     topics: readonly (readonly string[])[];
     cursor?: string;
   }): Promise<{ events: readonly StellarEventRow[]; cursor?: string; oldestLedger: number; latestLedger: number }>;
-  /**
-   * `getLedgers` of one ledger, `startLedger` that sequence and `limit` 1: the closed ledger's hash, 64 lowercase hex
-   * digits, or null where the RPC does not hold that ledger. Stellar RPC answers it with the ledger's whole metadata.
-   */
-  ledgerHash(sequence: number): Promise<string | null>;
   /** `getLedgerEntries` of an account: its sequence number, or null where the account does not exist. */
   sequence?(account: string): Promise<bigint | null>;
 }
@@ -200,9 +195,8 @@ export interface StellarRef {
    * The position at issue the option the agreement answers states, as the seller issued it (read-status rule 4): a
    * closed ledger's sequence, the issue ledger, and that ledger's hash, 64 hex digits in lower case. The pairing's
    * `reference` takes it from that option alone; absent where it states none. The read searches from the issue ledger,
-   * that ledger included, and holds its hash to the ledger's (`StellarReader.ledgerHash`). Without it the read has no
-   * position (read-status rule 18): it lists the buyer's acts from the oldest ledger the RPC holds. It proves no
-   * absence, with a position or without.
+   * that ledger included, and does not hold its hash to the ledger's, proving no absence from it. Without it the read
+   * has no position (read-status rule 18): it lists the buyer's acts from the oldest ledger the RPC holds.
    */
   readonly position?: AtIssue<number>;
 }
@@ -1369,10 +1363,8 @@ function hex0x(b: Uint8Array): string {
  * absence: read through, it is whole, and every answer that would be `failed`, `before-position` included, is
  * `pending`, `absence-unproven`. The head the read reached, which a `failed` answer would state as `through`, is the
  * last position of the latest closed ledger the search reads to. Giving no `failed`, the read fixes no end to its
- * search, which reads to the latest closed ledger at every call. A call given no search position that finds no act holds
- * the position at issue to the ledger by its hash, by one `getLedgers` call (`StellarReader.ledgerHash`): a ledger of
- * another hash at its sequence answers `unreadable`, `position-mismatch`; one the RPC does not hold, or does not answer
- * for, shows nothing and leaves the answer as it is, no absence resting on the position (read-status rule 4). A position at issue above that ledger is a range the
+ * search, which reads to the latest closed ledger at every call, and it does not hold the position at issue to the
+ * ledger by its hash, no absence resting on it (read-status rule 4). A position at issue above that ledger is a range the
  * reader has not reached: the search reads nothing, and the answer is `pending`, `search-incomplete`, with range left,
  * at the search position given (read-status rules 18 and 19). `presented` is `yes` where the landed entry's digest and
  * payload are the reference's, `no` otherwise. Each transfer is named by its transaction and its event's id; a
@@ -1495,27 +1487,7 @@ export async function stellarStatus(
     through: head,
     ...none,
   };
-  const answer = decide(facts, positioned, LEDGER);
-  // The position at issue, held to the ledger by its hash (read-status rule 4) on the call that begins the search, where
-  // no act is found: an RPC answers a ledger's hash only with the ledger's whole metadata, so the calls that read the
-  // search on do not ask again. The read proves no absence from the position, so one the RPC does not show held or
-  // another's leaves the answer as it is.
-  if (r.position === undefined || query.search !== undefined || answer.state !== "pending") return answer;
-  const other = await hasOtherHash(reader, r.position);
-  return other ? decide({ ...facts, start: "mismatch" }, positioned, LEDGER) : answer;
-}
-
-/**
- * Whether the RPC holds the ledger a position at issue names under another hash than the position states; false where it
- * holds it under that one, does not hold it, or gives no hash of it.
- */
-async function hasOtherHash(reader: StellarReader, position: AtIssue<number>): Promise<boolean> {
-  try {
-    const hash = await reader.ledgerHash(position.number);
-    return typeof hash === "string" && LEDGER_HASH.test(hash) && hash !== position.hash;
-  } catch {
-    return false;
-  }
+  return decide(facts, positioned, LEDGER);
 }
 
 /**

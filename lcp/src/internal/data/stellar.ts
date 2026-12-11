@@ -16,16 +16,14 @@ export const STELLAR = /* @__PURE__ */ freeze({
     option: { extra: { assetTransferMethod: "lcp-precondition", areFeesSponsored: true } },
     read: {
       endpoint: ["json-rpc"],
-      note: "a Stellar RPC: `getNetwork`, `getLatestLedger`, `getLedgers`, `getEvents` and `getTransaction`",
+      note: "a Stellar RPC: `getNetwork`, `getLatestLedger`, `getEvents` and `getTransaction`",
       search:
         "`getEvents` on every contract, by a filter that names none: `transfer` and `burn` events whose `from` topic is " +
         "the buyer, from the issue ledger, the position at issue the option states, that ledger included, to the latest " +
         "closed ledger at the read, each candidate's " +
         "transaction read whole; at most 50 candidates and 10 pages in one call. The listing can answer short without " +
         "saying so, so the search proves no absence: read through, it answers `pending`, `absence-unproven` where it " +
-        "would answer `failed`, `before-position` included, or `instrument-live` on a nonce only it counts unconsumed. " +
-        "A call that begins the search and finds no act holds the issue ledger's hash to the one the option states: " +
-        "another is `unreadable`, `position-mismatch`. A latest closed ledger below the issue ledger is a range not " +
+        "would answer `failed`, `before-position` included, or `instrument-live` on a nonce only it counts unconsumed. A latest closed ledger below the issue ledger is a range not " +
         "reached: `pending`, `search-incomplete`, with range left. Where the option states no position, the search lists " +
         "the buyer's events from the oldest ledger the RPC holds, a transaction the caller names looked up by its hash " +
         "before it, and an absence, the nonce counted unconsumed among them, is `pending`, `absence-unproven`.",
