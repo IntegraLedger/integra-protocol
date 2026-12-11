@@ -264,6 +264,10 @@ the payer's first nonce, as it does on the Stacks charge (`mpp/charge/usdc/stack
   security parameter below the tip: 2,160 blocks on mainnet and Preprod, about 12 hours, and 432 on Preview. From a
   block nearer the tip it makes no search, and answers `pending`, `search-incomplete`, until that block is as deep,
   unless it finds the payment by its id.
+- **On Cardano, read through a provider that stays.** Blockfrost closes Preview on 2026-12-15, Preprod on 2026-12-30
+  and Mainnet on 2027-01-31: read the block, and the payment, through a Blockfrost-compatible API, such as Demeter's,
+  or through Koios. `@x402/cardano` 2.31.0 reads a transaction's confirmations from Blockfrost alone, so over Koios an
+  option it settles states `extra.confirmationPolicy` as `{ "l1Confirmations": 0 }` ([Settler](./settler.md)).
 - **Write it before the ATR is tied**, with `withPosition`, so that the option the ATR binds states it.
 - **Serve exactly the same one when the buyer returns to pay**, from your own record of H, whatever the timer has read
   since: one H states one starting point on each chain, its agreement's options included. `reference` refuses a payment
