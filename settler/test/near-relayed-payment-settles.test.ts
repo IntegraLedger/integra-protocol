@@ -124,7 +124,7 @@ describe("a relayed NEAR payment carrying H to the payee, read through the settl
   it("settles by the search alone, the change its receipt caused read back to the relayer's transaction", async () => {
     const asked: string[] = [];
     const m = nearModule({ network: NETWORK, signer, rpc: await node("reads", asked) });
-    const read = await m.record.read(payment, { deadline: performance.now() + 10_000, from: BigInt(ISSUED) });
+    const read = await m.record.read(payment, { deadline: performance.now() + 10_000 });
     expect(read).toEqual({ outcome: "final", answer: settled });
     // The exercise: the change's receipt read back to its transaction, and that transaction read with its signer.
     expect(asked).toContain("EXPERIMENTAL_receipt_to_tx");
@@ -134,7 +134,7 @@ describe("a relayed NEAR payment carrying H to the payee, read through the settl
   it("settles through the transaction the settler relayed, read with its relayer's account, where the node reads no receipt back", async () => {
     const asked: string[] = [];
     const m = nearModule({ network: NETWORK, signer, rpc: await node("unsupported", asked) });
-    const read = await m.record.read(payment, { deadline: performance.now() + 10_000, from: BigInt(ISSUED), transaction: TX });
+    const read = await m.record.read(payment, { deadline: performance.now() + 10_000, transaction: TX });
     expect(read).toEqual({ outcome: "final", answer: settled });
     expect(asked).toContain("EXPERIMENTAL_receipt_to_tx");
     expect(asked.filter((a) => a.startsWith("EXPERIMENTAL_tx_status"))).toEqual([`EXPERIMENTAL_tx_status ${RELAYER}`]);

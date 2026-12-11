@@ -241,12 +241,6 @@ describe("the module gives lcp's read no position", () => {
   const payload: PaymentPayload = { x402Version: 2, accepted: OPTION, payload: { paymentGroup: V.V2.expectPaymentGroup, paymentIndex: V.V2.expectPaymentIndex } };
   const payment: X402Payment = { payload, requirements: OPTION };
 
-  it("states no position, so the core keeps none at a claim, on either path", () => {
-    const r = algorandRegistration({ network: NETWORK, signer, indexer: "http://127.0.0.1:9", algod: "http://127.0.0.1:9" });
-    expect(r.module.record.position).toBeUndefined();
-    expect(r.own?.map((o) => o.module.record.position)).toEqual([undefined]);
-  });
-
   it("reads the Indexer's listing, which proves no absence: pending, absence-unproven, and asks algod nothing", async () => {
     node = await algod((_path, res) => {
       res.writeHead(500);

@@ -481,20 +481,17 @@ export function casperModule(c: CasperConfig, p: Awaited<ReturnType<typeof publi
           keep: { until: "lapse", at: Math.min(k.ref.settleBy * 1000, Number.MAX_SAFE_INTEGER) },
         };
       },
-      async position(_p, at) {
-        return (await reader(at.deadline).head()).height;
-      },
+      // lcp's read, from the position at issue the option states, which lcp's reference takes, or resuming from the
+      // search position the last answer gave.
       async read(p, at) {
         const k = await checked(p);
         if (isRefusal(k)) return outcomeOf({ state: "unreadable", reason: "unparseable", foreign: [] });
         const search = at.search as CasperCursor | undefined;
-        const after = at.from as bigint | undefined;
         return outcomeOf(
           await exactCasper.status({ ...k.ref, h: k.h }, reader(at.deadline), {
             act: k.act,
             finality: "finalized",
             ...(search === undefined ? {} : { search }),
-            ...(after === undefined ? {} : { after }),
           }),
         );
       },

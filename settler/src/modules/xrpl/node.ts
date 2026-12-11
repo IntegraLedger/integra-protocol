@@ -197,12 +197,6 @@ export function xrplReader(network: XrplNetwork, url: string, deadline: number):
   };
 }
 
-/** The index of the server's latest validated ledger, its call ending by `deadline`. */
-export async function validatedLedger(url: string, deadline: number): Promise<number> {
-  const r = await xrplRpc(url, "ledger", { ledger_index: "validated" }, deadline);
-  return int(r["ledger_index"]) ?? failedOf("ledger", r);
-}
-
 /** The account's flag that disables its master key (`lsfDisableMaster`). */
 const DISABLE_MASTER = 0x00100000;
 

@@ -243,8 +243,9 @@ function waiting(reason: "below-mark" | "instrument-live" | "search-incomplete",
 
 /**
  * The read of an escrow's later message, at the mark `finalized`. `at.transaction` is the transaction the record names
- * for the claim, the last one the module named before sending it; `at.from` the block the module read just before the
- * claim (`escrowPosition`), after which anything the settler sent lands. In this order:
+ * for the claim, the last one the module named before sending it; `at.from` the position at issue the hold's option
+ * states, which every later message of the payment answers: a block at or below the chain as it stood when H was made,
+ * before the hold, so before anything of the payment. In this order:
  *
  * - The transaction the record names, where the node shows its receipt: reverted, `failed` (`transaction-failed`),
  *   naming it; executed with the escrow's event of this message, `settled`, naming it. Either in a block above the
@@ -267,7 +268,9 @@ function waiting(reason: "below-mark" | "instrument-live" | "search-incomplete",
  *   `pending` (`below-mark`) before. The event of this message applied where its expected
  *   amounts stood is the message landing, `settled` naming its transaction; else the first event after which the
  *   message can never be taken as signed, `failed` (`instrument-consumed`) naming it; either above the finalized block
- *   is `pending` (`below-mark`). Where neither is found, or without `from`, `pending` (`search-incomplete`).
+ *   is `pending` (`below-mark`). Where neither is found, `pending` (`search-incomplete`). Where the hold's option
+ *   states no position (`from` absent), no events are searched: the message is read by the transactions the record
+ *   names alone, and otherwise stays `pending` (`search-incomplete`), as no block bounds where its events start.
  *
  * Every `pending` answer states `rangeLeft` false: the read reads the events to the fixed block in one call and keeps no
  * search position, so no range is left unread below that block, and only a later block changes what it waits for. A
@@ -635,10 +638,3 @@ export async function unexecutedAt(rpc: string, p: X402Payment, at: FinalizedBlo
   return collected && stands(m, { collected, capturable, refundable });
 }
 
-/**
- * The block an escrow's later message is read from: the latest block, read just before the settler claims the message,
- * as a decimal string, so that anything the settler sends for it lands after it.
- */
-export async function escrowPosition(rpc: string, deadline: number): Promise<string> {
-  return (await latest(rpc, deadline)).toString(10);
-}

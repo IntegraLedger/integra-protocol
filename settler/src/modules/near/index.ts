@@ -557,20 +557,17 @@ export function nearModule(c: NearConfig): Module {
           keep: { until: "settler" },
         };
       },
-      async position(_p, at) {
-        return nearReader(c.network, c.rpc, at.deadline).finalHeight();
-      },
+      // lcp's read, from the position at issue the option states, which lcp's reference takes, or resuming from the
+      // search position the last answer gave.
       async read(p, at) {
         const ref = await checked(p);
         if (isRefusal(ref)) return outcomeOf({ state: "unreadable", reason: "unparseable", foreign: [] });
         const search = at.search as NearCursor | undefined;
-        const after = at.from as bigint | undefined;
         return outcomeOf(
           await exactNear.status(at.transaction === undefined ? ref : { ...ref, transaction: at.transaction }, nearReader(c.network, c.rpc, at.deadline, c.signer.getRelayerIds()), {
             act: "payment",
             finality: "final",
             ...(search === undefined ? {} : { search }),
-            ...(after === undefined ? {} : { after }),
           }),
         );
       },

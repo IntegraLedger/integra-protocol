@@ -29,7 +29,7 @@ import {
   type Refused,
   type Registration,
 } from "../../module.js";
-import { validatedLedger, xrplNode, xrplReader, type XrplNode } from "./node.js";
+import { xrplNode, xrplReader, type XrplNode } from "./node.js";
 import { uptoModule } from "./upto.js";
 
 export interface XrplConfig {
@@ -94,11 +94,6 @@ type Signed = XrplRef;
 
 const isRef = (v: Signed | Failure): v is Signed => !("reason" in v);
 
-/** The position the core keeps at a claim: the validated ledger then, before any ledger a later submission lands in. */
-interface Position {
-  readonly ledger: number;
-}
-
 function verifyFailure(f: Failure, payer?: string): VerifyResponse {
   return { isValid: false, invalidReason: f.reason, ...(f.code ? { invalidMessage: f.code } : {}), ...(payer ? { payer } : {}) };
 }
@@ -157,9 +152,6 @@ function recordOf(c: XrplConfig): Module["record"] {
       if (signed.lastLedgerSequence !== null && account.ledgerIndex > signed.lastLedgerSequence) return "passed";
       if (signed.ticket !== undefined) return (await reader.ticket(signed.account, signed.ticket, "current")).present ? "open" : "passed";
       return account.sequence <= signed.sequence ? "open" : "passed";
-    },
-    async position(_p, at): Promise<Position> {
-      return { ledger: await validatedLedger(c.node, at.deadline) };
     },
   };
 }

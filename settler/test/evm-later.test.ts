@@ -90,12 +90,26 @@ afterEach(async () => {
   settler = node = undefined;
 }, 60_000);
 
+/**
+ * The position at issue every hold's option here states: the stub chain's head before anything is sent, block 1000, and
+ * its hash as the stub names it. The escrow's events for a later message are read from it.
+ */
+const ISSUED = { number: "1000", hash: keccak256(`0x${(1000).toString(16).padStart(64, "0")}`) };
+
+/**
+ * The requirements as the caller gives them to the settler: with the hold option's position at issue, which x402's
+ * lifecycle manager does not carry into a later message's requirements, as a caller that keeps the hold's option adds it.
+ */
+const withIssued = (q: PaymentRequirements): PaymentRequirements =>
+  q.scheme !== "auth-capture" || q.extra?.["legalContextPosition"] !== undefined ? q : { ...q, extra: { ...q.extra, legalContextPosition: ISSUED } };
+
 /** The settler as x402's resource server takes a facilitator, each /settle it is given kept as sent. */
 function facilitatorOf(s: Settler, settled: { payload: PaymentPayload; requirements: PaymentRequirements }[], keep = false) {
   return {
     getSupported: () => s.supported(),
-    verify: (p: PaymentPayload, q: PaymentRequirements) => s.verify(p, q),
-    settle: (p: PaymentPayload, q: PaymentRequirements) => {
+    verify: (p: PaymentPayload, q: PaymentRequirements) => s.verify(p, withIssued(q)),
+    settle: (p: PaymentPayload, given: PaymentRequirements) => {
+      const q = withIssued(given);
       settled.push({ payload: structuredClone(p), requirements: structuredClone(q) });
       // `keep`: the message is kept, not sent, and the caller told it failed.
       return keep ? Promise.resolve({ success: false, errorReason: "kept", transaction: "", network: q.network }) : s.settle(p, q);
@@ -327,7 +341,7 @@ describe("x402/auth-capture/eip155: the escrow's capture, void and refund after 
       price: { amount: "1000000", asset: USDC, extra: { name: "USDC", version: "2" } },
       network: NETWORK,
       maxTimeoutSeconds: 600,
-      extra: { captureDeadlineSeconds: 3600, refundDeadlineSeconds: 7200, feeRecipient, minFeeBps: 0, maxFeeBps: 100, ...extra },
+      extra: { captureDeadlineSeconds: 3600, refundDeadlineSeconds: 7200, feeRecipient, minFeeBps: 0, maxFeeBps: 100, legalContextPosition: ISSUED, ...extra },
     } as never);
     const signed = await new AuthCaptureClient(payer as never).createPaymentPayload(2, requirements as never);
     const payment = { x402Version: 2, accepted: requirements!, payload: signed.payload } as PaymentPayload;
@@ -352,24 +366,28 @@ describe("x402/auth-capture/eip155: the escrow's capture, void and refund after 
 
     // The same capture again is answered from its row, and nothing is sent.
     expect(await s.settle(capture.payload, capture.requirements)).toMatchObject({ success: false, errorReason: "invalid_transaction_state" });
-    // A capture for more than its receiver authorizer signed: the class refuses it, and nothing is sent.
+    // A capture for more than its receiver authorizer signed: the class refuses it, and nothing is sent. The escrow's
+    // events, read from the position at issue the hold's option states, show the capture before it consumed the amounts
+    // it expects: refused naming that capture.
     const more = { ...capture.payload, payload: { ...(capture.payload.payload as object), amount: "500000" } } as PaymentPayload;
     const refused = await s.settle(more, capture.requirements);
-    expect(refused).toMatchObject({ success: false, transaction: "" });
-    expect(refused.errorReason).not.toMatch(/^invalid_(payload|payment_requirements|transaction_state)$/);
+    expect(refused).toMatchObject({ success: false, errorReason: "invalid_transaction_state", transaction: captured.transaction });
     expect(calls()).toEqual(["authorize", "capture"]);
 
     expect(await manager.voidPayment(stored!.paymentInfoHash)).toMatchObject({ success: true });
     expect(await manager.refund(stored!.paymentInfoHash, { amount: "100000" })).toMatchObject({ success: true });
     expect(calls()).toEqual(["authorize", "capture", "void", "refund"]);
-    // The hold by its payer's ERC-3009 nonce; each later message by the digest of what it carries.
+    // The hold by its payer's ERC-3009 nonce; each later message by the digest of what it carries, the capture its
+    // authorizer did not sign among them, final as consumed, as the chain shows it.
     const rows = await s.rows();
     expect(rows.map((x) => [JSON.parse(x.key)[0], x.final])).toEqual([
       ["single-use", true],
       ["digest", true],
       ["digest", true],
       ["digest", true],
+      ["digest", true],
     ]);
+    expect((await s.claims()).map((c) => c.outcome)).toContain("instrument-consumed");
   });
 
   for (const step of ["capture", "refund"] as const) {
@@ -1058,14 +1076,17 @@ describe("x402/auth-capture/eip155: the escrow's capture, void and refund after 
     expect(calls()).toEqual([...h.before, "capture", "void"]);
   }, 30_000);
 
-  it("keeps the class's refusal of a capture that voids its remainder whose expected amounts another capture consumed: nothing is claimed or sent", async () => {
+  it("refuses a capture that voids its remainder whose expected amounts another capture consumed, naming that capture from the escrow's events: nothing is sent", async () => {
     const h = await held("capture");
     // The capture with the void, signed on the amounts the hold left, kept; another capture of another amount lands.
     await h.keeping.capture(h.hash, { amount: "400000", voidRemainder: true } as never);
     const late = h.settled.at(-1)!;
-    expect(await h.manager.capture(h.hash, { amount: "300000" })).toMatchObject({ success: true });
+    const other = await h.manager.capture(h.hash, { amount: "300000" });
+    expect(other).toMatchObject({ success: true });
     const before = calls();
-    expect(await h.s.settle(late.payload, late.requirements)).toMatchObject({ success: false, errorReason: "invalid_auth_capture_evm_unexpected_payment_state" });
+    // The class refuses it (its expected amounts no longer stand); the events read from the hold option's position show
+    // the other capture consumed them.
+    expect(await h.s.settle(late.payload, late.requirements)).toMatchObject({ success: false, errorReason: "invalid_transaction_state", transaction: other.transaction });
     expect(calls()).toEqual(before);
   }, 30_000);
 

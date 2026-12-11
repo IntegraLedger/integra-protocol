@@ -286,13 +286,11 @@ describe("the Hedera module, x402/exact/hedera", () => {
     });
     const m = hederaModule({ network: NETWORK, signer: signerStub([]), mirror: node.url });
     const payment = { payload: v2(), requirements: O };
-    const from = m.record.position === undefined ? undefined : await m.record.position(payment, { deadline: performance.now() + 5_000 });
-    const read = await m.record.read(payment, { deadline: performance.now() + 5_000, ...(from === undefined ? {} : { from }) });
+    const read = await m.record.read(payment, { deadline: performance.now() + 5_000 });
     expect(read).toMatchObject({
       outcome: "final",
       answer: { state: "settled", transaction: "0.0.1235@1699999900.000000000", position: "1699999901.000000001", signer: "0.0.5555", presented: "no" },
     });
-    expect(m.record.position).toBeUndefined();
     expect(node.calls.some((c) => c.path.includes("block.number"))).toBe(false);
   });
 

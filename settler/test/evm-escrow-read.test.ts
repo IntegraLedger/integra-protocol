@@ -1,7 +1,8 @@
 // What the read of an auth-capture escrow message (a capture, void or refund) answers, and what the module sends for it
 // again, where the node's answers are late, missing or a block behind: the escrow's events by their real topics; a
-// message its own transaction executed, never refused for good on a lookup that found nothing; a row whose position
-// could not be read at its claim; a mined transaction whose receipt the node no longer shows; a call the node dropped
+// message its own transaction executed, never refused for good on a lookup that found nothing; the position at issue
+// the hold's option states, from which the escrow's events are read, and a message under an option that states none; a
+// mined transaction whose receipt the node no longer shows; a call the node dropped
 // for its price; a replacement's fee against the fee budget; and the checks of an event against its message.
 // Built as test/evm-later.test.ts builds its cases: x402's own client, server scheme and lifecycle manager
 // (@x402/evm 2.31.0) over the settler's HTTP surface, on the stub node of evm-node.ts, which runs no EVM, behind a
@@ -112,12 +113,18 @@ async function relayOf(url: string): Promise<Stub> {
   });
 }
 
-/** The settler as x402's resource server takes a facilitator, each /settle it is given kept as sent. */
-function facilitatorOf(s: Settler, settled: { payload: PaymentPayload; requirements: PaymentRequirements }[], keep = false) {
+/**
+ * The settler as x402's resource server takes a facilitator, each /settle it is given kept as sent. `extra`, where
+ * given, is added to the requirements of each call, as a caller adds the members of the option the hold answered that
+ * x402's lifecycle manager does not carry into a later message's requirements.
+ */
+function facilitatorOf(s: Settler, settled: { payload: PaymentPayload; requirements: PaymentRequirements }[], keep = false, extra?: Record<string, unknown>) {
+  const of = (q: PaymentRequirements): PaymentRequirements => (extra === undefined ? q : { ...q, extra: { ...q.extra, ...extra } });
   return {
     getSupported: () => s.supported(),
-    verify: (p: PaymentPayload, q: PaymentRequirements) => s.verify(p, q),
-    settle: (p: PaymentPayload, q: PaymentRequirements) => {
+    verify: (p: PaymentPayload, q: PaymentRequirements) => s.verify(p, of(q)),
+    settle: (p: PaymentPayload, given: PaymentRequirements) => {
+      const q = of(given);
       settled.push({ payload: structuredClone(p), requirements: structuredClone(q) });
       // `keep`: the message is kept, not sent, and the caller told it failed.
       return keep ? Promise.resolve({ success: false, errorReason: "kept", transaction: "", network: q.network }) : s.settle(p, q);
@@ -356,8 +363,16 @@ describe("x402/auth-capture/eip155: the escrow's read of a later message where t
       server.settlePayment(payment, requirements!, undefined, undefined, undefined, phase as never) as Promise<{ success: boolean }>;
     return { scheme, server, requirements: requirements!, payment, settle };
   }
-  /** A held payment, its manager on the settler, and the escrow message `step` (a refund after a full capture). */
-  async function held(step: "capture" | "void" | "refund", signer: typeof authorizer | typeof reSigning | "delegated" = authorizer) {
+  /**
+   * The position at issue the hold's option states: the stub chain's head before anything is sent, block 1000, and its
+   * hash as the stub names it, the seller's statement that nothing of the payment lies at or before it.
+   */
+  const ISSUED = { number: "1000", hash: keccak256(`0x${(1000).toString(16).padStart(64, "0")}`) };
+  /**
+   * A held payment, its manager on the settler, and the escrow message `step` (a refund after a full capture). The hold's
+   * option states `ISSUED` as its position at issue, unless `stated` is false.
+   */
+  async function held(step: "capture" | "void" | "refund", signer: typeof authorizer | typeof reSigning | "delegated" = authorizer, stated = true) {
     // A delegated receiver authorizer: the class signs each later message for it, its key the settler's configuration.
     const delegated =
       signer === "delegated"
@@ -365,10 +380,13 @@ describe("x402/auth-capture/eip155: the escrow's read of a later message where t
         : {};
     const s = await escrowSettler({ refundFunding: true, ...delegated });
     const settled: { payload: PaymentPayload; requirements: PaymentRequirements }[] = [];
-    const r = await route(s, { captureMode: "deferred" }, settled, signer);
+    const r = await route(s, { captureMode: "deferred", ...(stated ? { legalContextPosition: ISSUED } : {}) }, settled, signer);
     expect(await r.settle("before-handler")).toMatchObject({ success: true });
     const [stored] = await r.scheme.getStorage().list();
-    const manager = r.scheme.createLifecycleManager(facilitatorOf(s, settled) as never);
+    // x402's lifecycle manager builds each later message's requirements anew, without the hold option's position: the
+    // caller carries it, where the hold's option states one.
+    const carried = stated ? { legalContextPosition: ISSUED } : undefined;
+    const manager = r.scheme.createLifecycleManager(facilitatorOf(s, settled, false, carried) as never);
     const hash = stored!.paymentInfoHash;
     if (step === "refund") expect(await manager.capture(hash, { amount: "1000000" })).toMatchObject({ success: true });
     const send = () =>
@@ -378,7 +396,7 @@ describe("x402/auth-capture/eip155: the escrow's read of a later message where t
         transaction: string;
       }>;
     // The manager's message as it would be sent, kept here and not sent.
-    const keeping = r.scheme.createLifecycleManager(facilitatorOf(s, settled, true) as never);
+    const keeping = r.scheme.createLifecycleManager(facilitatorOf(s, settled, true, carried) as never);
     return { s, settled, send, manager, keeping, hash, before: calls() };
   }
 
@@ -731,27 +749,12 @@ describe("x402/auth-capture/eip155: the escrow's read of a later message where t
     expect(calls()).toEqual([...h.before, "capture"]);
   }, 60_000);
 
-  for (const fault of ["none", "fails", "behind"] as const) {
-    it(`makes a capture's row final once the payment's void consumed it${fault === "fails" ? ", where the node's head could not be read once as the capture was claimed" : fault === "behind" ? ", where the head read as the capture was claimed came from a node one block behind" : " (control: the head was read)"}`, async () => {
-      const h = await held("capture");
-      let failed = 0;
-      const methods: string[] = [];
-      if (fault === "fails") {
-        chain.hook = async (method) => {
-          methods.push(method);
-          if (method === "eth_blockNumber" && failed++ === 0) throw new Error("the gateway failed");
-        };
-      }
-      if (fault === "behind") {
-        rewrite = (method, _params, result) => (method === "eth_blockNumber" && failed++ === 0 ? `0x${(BigInt(result as string) - 1n).toString(16)}` : result);
-      }
+  for (const stated of [true, false] as const) {
+    it(`${stated ? "makes a capture's row final once the payment's void consumed it, its events read from the position at issue the hold's option states" : "keeps a capture pending, never refused, once the payment's void consumed it, where the hold's option states no position: no block bounds where its events start, and no head is read for one"}`, async () => {
+      const h = await held("capture", authorizer, stated);
       // The capture is signed and named, and its send never reaches the node.
       sendFault = "throws";
       const first = await h.send();
-      chain.hook = undefined;
-      rewrite = undefined;
-      // The one call that failed is the read of the head made for the claim: after the class's check, before anything is signed.
-      if (fault !== "none") expect(failed, methods.join(",")).toBeGreaterThanOrEqual(1);
       const m = h.settled.at(-1)!;
       expect(first, JSON.stringify(first)).toMatchObject({ success: false });
       expect(calls()).toEqual(h.before);
@@ -768,28 +771,28 @@ describe("x402/auth-capture/eip155: the escrow's read of a later message where t
         vi.useRealTimers();
       }
       expect(calls()).toEqual([...h.before, "void"]);
-      // Never pending for good: the row is final, and the capture refused.
-      expect((await h.s.claims()).filter((c) => !c.final), JSON.stringify(answers)).toHaveLength(0);
-      expect(answers.at(-1)).toMatchObject({ success: false, errorReason: "invalid_transaction_state" });
+      if (stated) {
+        // Never pending for good: the row is final, and the capture refused.
+        expect((await h.s.claims()).filter((c) => !c.final), JSON.stringify(answers)).toHaveLength(0);
+        expect(answers.at(-1)).toMatchObject({ success: false, errorReason: "invalid_transaction_state" });
+      } else {
+        // Never refused: the read finds the capture's own transaction nowhere, and searches no events without a start.
+        expect(answers.every((a) => !refusal(a as { success: boolean; errorReason?: string })), JSON.stringify(answers)).toBe(true);
+        expect((await h.s.claims()).filter((c) => !c.final)).toHaveLength(1);
+      }
     }, 60_000);
   }
 
-  it("signs nothing for a message whose position could be read neither at its claim nor before its first signing", async () => {
-    const h = await held("capture");
-    const named = (await h.s.claims()).flatMap((c) => c.sent).length;
-    const sent = chain.sent.length;
-    chain.hook = async (method) => {
-      if (method === "eth_blockNumber") throw new Error("the gateway failed");
-    };
+  it("signs and sends a message whose hold's option states no position, reading no head for one, and settles it by its own transaction, whose answer was lost", async () => {
+    const h = await held("capture", authorizer, false);
+    // The capture lands; the answer to its send is lost. The module named the transaction before it sent it, and the
+    // read of that transaction settles it.
+    sendFault = "lost";
     const first = await h.send();
-    chain.hook = undefined;
-    expect(first, JSON.stringify(first)).toMatchObject({ success: false });
-    expect(chain.sent).toHaveLength(sent);
-    expect((await h.s.claims()).flatMap((c) => c.sent)).toHaveLength(named);
-    // The next repeat reads the head, and the capture is sent and lands.
-    const m = h.settled.at(-1)!;
-    expect(await h.s.settle(m.payload, m.requirements)).toMatchObject({ success: true });
+    expect(first, JSON.stringify(first)).toMatchObject({ success: true });
     expect(calls()).toEqual([...h.before, "capture"]);
+    expect((await h.s.claims()).filter((c) => !c.final)).toHaveLength(0);
+    expect((await h.s.claims()).filter((c) => c.outcome === "settled")).toHaveLength(2);
   }, 60_000);
 
   for (const logs of ["answered", "dropped"] as const) {

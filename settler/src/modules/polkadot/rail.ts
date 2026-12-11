@@ -306,7 +306,30 @@ interface Local {
   dest: string;
 }
 
-export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: number, log: OperatorLog) {
+/**
+ * Where the rail keeps what the read of each extrinsic it submits starts with (`startAt`), by network and extrinsic
+ * hash: durable, so that a read after a restart has it too. The settler's module state is one.
+ */
+export interface PolkadotStarts {
+  get(key: string): Promise<unknown>;
+  /** Writes `value` only where nothing is kept under `key`, as the module state's `swap` from no value does. */
+  swap(key: string, expected: undefined, value: unknown): Promise<boolean>;
+  delete(key: string): Promise<void>;
+}
+
+/** What `starts` keeps an extrinsic's start under. */
+function startKey(network: string, id: string): string {
+  return `start:${network}:${id}`;
+}
+
+/** What the read of a payment starts with, as `starts` gives it back; undefined where it is not one. */
+function startOf(v: unknown): PolkadotCursor | undefined {
+  if (typeof v !== "object" || v === null) return undefined;
+  const { next, validated } = v as Record<string, unknown>;
+  return typeof next === "bigint" && typeof validated === "bigint" ? { next, validated } : undefined;
+}
+
+export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: number, log: OperatorLog, starts?: PolkadotStarts) {
   const byNetwork = new Map(nodes.map((n) => [n.network as string, n]));
   const apis = new Map<string, Promise<ApiPromise>>();
   /** The fields that name a payment in an operator entry: the payer once the extrinsic is decoded. */
@@ -587,12 +610,13 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
   /**
    * lcp's read of the payment, the act `payment` at the final mark, `finalized`, resuming from `search`, the search
    * position an earlier answer returned, or else starting after the position at issue the option states. `start` is what
-   * the settler read at the claim (`startAt`): the head at which the chain answered the extrinsic valid, which proves
-   * the era's last block and no later read of an ended era gives again; and a block, taken as the search's start only
-   * where the option states no position. lcp's read then makes no search without a search position (read-status rule
-   * 18), and finds a landed extrinsic by that search alone, so that a payment that landed would never be named. Such a
-   * search states no absence but as unproven, so what it leaves unread, the blocks before the claim, is never answered
-   * as a failure. A
+   * `settle` read before it submitted the extrinsic and kept (`startAt`, `kept`): the head at which the chain answered
+   * the extrinsic valid, which proves the era's last block and no later read of an ended era gives again; and a block,
+   * taken as the search's start only where the option states no position, a place to start and never a bound. lcp's
+   * read then makes no search without a search position (read-status rule 18), and finds a landed extrinsic by that
+   * search alone, so that a payment that landed would never be named. Such a search states no absence but as unproven,
+   * so what it leaves unread, the blocks before the submission, is never answered as a failure, and it proves nothing.
+   * A
    * request whose payment the form's checks refuse, or that lcp's `reference` or `bound` refuses, is read as nothing:
    * `unreadable`, `unparseable`. One whose metadata cannot be loaded is `unreadable`, `transport`.
    */
@@ -636,9 +660,11 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
       if (deadline - performance.now() <= 0) return pending(c.id, c.network);
       const st = await read(c, r, deadline, start, search);
       if (st.state === "settled" && st.presented === "yes") {
+        await forget(c.network, c.id);
         return { success: true, transaction: st.transaction, network: c.network, payer: c.payer };
       }
       if (st.state === "failed") {
+        await forget(c.network, c.id);
         log({ event: "settlement-failed", ...about(c), why: st.reason, ...(st.transaction === undefined ? {} : { at: st.transaction }) });
         return failed("invalid_transaction_state", st.transaction ?? c.id, c.network);
       }
@@ -701,7 +727,39 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
     if ("spent" in v) return unexpectedSettle(log, deadlinePassed(c, v.spent));
     const waitUntil = deadline - Math.min(1_000, settleWaitMs / 4);
     if (waitUntil - performance.now() <= 0) return unexpectedSettle(log, deadlinePassed(c, "author_submitExtrinsic"));
-    return submit(c, r, startAt(c, finalized, v.best), waitUntil);
+    const start = startAt(c, finalized, v.best);
+    // Kept before the submission, so that every later read of the extrinsic, after a restart too, starts with it; where
+    // it cannot be kept, nothing is submitted. The first one kept for the extrinsic stays.
+    try {
+      await starts?.swap(startKey(c.network, c.id), undefined, start);
+    } catch (e) {
+      return unexpectedSettle(log, { event: "store-call-failed", ...about(c), call: "start" }, e);
+    }
+    return submit(c, r, start, waitUntil);
+  }
+
+  /**
+   * What the read of the payment `r` starts with, as `settle` kept it before it submitted the extrinsic (`startAt`):
+   * the head the chain validated it at, and the block its search starts from, which `read` takes only where the option
+   * states no position. Undefined where nothing is kept: a payment the form's checks refuse, or one this rail never
+   * submitted.
+   */
+  async function kept(r: FacilitatorRequest): Promise<PolkadotCursor | undefined> {
+    if (starts === undefined) return undefined;
+    const l = await local(r);
+    if (typeof l === "string") return undefined;
+    return startOf(await starts.get(startKey(l.node.network, l.id)));
+  }
+
+  /** Drops what `settle` kept for the extrinsic once a read shows it final; a failure leaves it, and changes no answer. */
+  async function forget(network: string, id: string): Promise<void> {
+    await starts?.delete(startKey(network, id)).catch(() => undefined);
+  }
+
+  /** `forget` for the payment `r`, once the settler's read of it is final. */
+  async function done(r: FacilitatorRequest): Promise<void> {
+    const l = await local(r);
+    if (typeof l !== "string") await forget(l.node.network, l.id);
   }
 
   /** Whether the option the payment answers states a position at issue, from which lcp's read of the payment searches. */
@@ -720,24 +778,6 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
     const birth = c.era.birth(best);
     const since = Math.min(finalized === undefined ? birth : Math.max(birth, finalized + 1), lastBlock(c, best));
     return { next: BigInt(since), validated: BigInt(best) };
-  }
-
-  /**
-   * What the settler's read of the payment `r` starts with (`startAt`), read before anything is submitted as `/settle`
-   * reads it: the finalized head, where the option states no position at issue, then the validation at the best block.
-   * Undefined for a payment the form's checks refuse, where a read fails, and where the chain does not answer the
-   * extrinsic valid.
-   */
-  async function position(r: FacilitatorRequest, deadline: number): Promise<PolkadotCursor | undefined> {
-    const l = await local(r);
-    if (typeof l === "string") return undefined;
-    const c = await decode(l, deadline - performance.now());
-    if (typeof c === "string" || "spent" in c) return undefined;
-    const finalized = statesPosition(r) ? undefined : await finalizedHeight(c, l.node.rpc, deadline);
-    if (typeof finalized === "object") return undefined;
-    const v = await validate(c, deadline - performance.now());
-    if (typeof v === "string" || "spent" in v) return undefined;
-    return startAt(c, finalized, v.best);
   }
 
   /**
@@ -787,7 +827,7 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
     );
   }
 
-  return { verify, settle, local, status, position, validity, close, networks: nodes.map((n) => n.network as string) };
+  return { verify, settle, local, status, kept, done, validity, close, networks: nodes.map((n) => n.network as string) };
 }
 
 /**

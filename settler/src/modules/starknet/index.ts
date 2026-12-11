@@ -548,20 +548,16 @@ export function starknetModule(c: StarknetNetworkConfig, core: Core): Module {
           keep: { until: "lapse", at: Number(i.executeBefore) * 1000 },
         };
       },
-      /** The newest block, read just before the claim: no settlement of the payment can land at or before it. */
-      async position(_p, at) {
-        return (await node.head("ACCEPTED_ON_L2", at.deadline)).number;
-      },
       async read(p, at) {
         const i = await inspect(p.payload, p.requirements);
         if (isNo(i)) return outcomeOf({ state: "unreadable", reason: "unparseable", foreign: [] });
-        // The transaction the module's settle named is read first; the search starts at the block before the claim.
+        // The transaction the module's settle named is read first; the search starts at the position at issue the option
+        // states, which lcp's reference takes, or resumes from the search position the last answer gave.
         const named = felt(at.transaction);
         const ref = { ...i.ref, h: i.h, ...(named === undefined ? {} : { transaction: named }) };
         const query = {
           act: i.act,
           finality: "ACCEPTED_ON_L1" as const,
-          ...(typeof at.from === "bigint" ? { after: at.from } : {}),
           ...(at.search === undefined ? {} : { search: at.search as never }),
         };
         return outcomeOf(await exactStarknet.status(ref, node.reader(at.deadline), query));

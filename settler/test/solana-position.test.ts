@@ -1,5 +1,5 @@
-// A client retry under one H, through the Solana module's record as the core drives it: the module's `position` read
-// at the claim, kept, and given back to each `read` as `from`. The payment presented is lcp's vector V2 of
+// A client retry under one H, through the Solana module's record as the core drives it: each `read` given back the
+// search position the read before answered, and no position of the settler's own. The payment presented is lcp's vector V2 of
 // x402/exact/solana (vectors/x402-exact-solana.json), which never lands. Before the claim, another message of the same
 // payer under the same H, its transfer to the same payee, landed at slot 1,010: V4's landed wire with its recent
 // blockhash and its first signature changed, constructed, so that it is the client's first transaction, which the
@@ -124,21 +124,19 @@ async function exactOn(url: string): Promise<Module> {
 }
 
 /**
- * The record as the core drives it for the retry: the module's position at the claim, where it gives one, then each read
- * given it as `from` and the search position the read before answered, until the read is final or gives none.
+ * The record as the core drives it for the retry, claimed with the node at `CLAIM`: each read given the search position
+ * the read before answered, until the read is final or gives none.
  */
 async function claimAndRead(head: number, listsFirst: boolean): Promise<ChainRead> {
   const clock = { head: CLAIM };
   node = await nodeAt(clock, listsFirst);
   const module = await exactOn(node.url);
-  const since = module.record.position === undefined ? undefined : await module.record.position(retry, { deadline: performance.now() + 10_000 });
   clock.head = head;
   let search: unknown;
   for (let i = 0; i < 40; i++) {
     const read = await module.record.read(retry, {
       deadline: performance.now() + 10_000,
       ...(search === undefined ? {} : { search }),
-      ...(since === undefined ? {} : { from: since }),
     });
     search = (read.answer as { search?: unknown }).search;
     if (read.outcome === "final" || search === undefined) return read;

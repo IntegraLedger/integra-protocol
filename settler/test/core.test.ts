@@ -117,6 +117,15 @@ class Ledger {
   proves = true;
   /** True where the chain's state shows the payment's own validity passed, whatever its `validBefore` states. */
   expired = false;
+  /** The search position a `/read` that is not final answers, in the stub's JSON (`toWire`), where set. */
+  search?: unknown;
+  /**
+   * True where the pairing is at coverage `none` and the read does not yet show the agreement before a payment it finds:
+   * `/read` answers a consumed nonce `pending`, `agreement-unshown`, naming the transaction, never `settled`.
+   */
+  unshown = false;
+  /** True where a consumed nonce's transaction is above the mark the read reads at: `pending`, `below-mark`, naming it. */
+  belowMark = false;
   static key(b: { signer: string; token: string; value: string }): string {
     return `${b.signer}|${b.token}|${b.value}`;
   }
@@ -138,19 +147,23 @@ class Ledger {
     }
     if (path === "/read") {
       const transaction = this.consumed.get(Ledger.key(b));
+      if (transaction !== undefined && this.unshown) return { state: "pending", reason: "agreement-unshown", transaction, rangeLeft: false, foreign: [] };
+      if (transaction !== undefined && this.belowMark) {
+        return { state: "pending", reason: "below-mark", transaction, ...(this.search === undefined ? {} : { search: this.search }), rangeLeft: false, foreign: [] };
+      }
       if (transaction !== undefined) {
         return { state: "settled", transaction, finality: "finalized", presented: this.presented, foreign: [] };
       }
-      if (!this.proves) return { state: "pending", reason: "absence-unproven", foreign: [] };
+      const search = this.search === undefined ? {} : { search: this.search };
+      if (!this.proves) return { state: "pending", reason: "absence-unproven", ...search, foreign: [] };
       return Number(b.validBefore) <= LEDGER_NOW
         ? { state: "failed", reason: "instrument-unused", finality: "finalized", foreign: [] }
-        : { state: "pending", reason: "instrument-live", foreign: [] };
+        : { state: "pending", reason: "instrument-live", ...search, foreign: [] };
     }
     if (path === "/validity") {
       const passed = this.expired || this.consumed.has(Ledger.key(b)) || Number(b.validBefore) <= LEDGER_NOW;
       return { validity: passed ? "passed" : "open" };
     }
-    if (path === "/head") return { block: "9007199254740993" };
     if (path === "/fee") return { fee: "100", included: true };
     return {};
   }
@@ -326,17 +339,43 @@ describe("the record", () => {
     sender = await stub((path, b) => ledger.answer(path, b), () => false);
     await sender.close();
     await start({ sender: sender.url });
+    // The read answers a search position carrying a height past 2^53 and an act it named, as a search position carries
+    // one below the final mark.
+    ledger.search = { end: { bigint: "9007199254740993" }, acts: [{ transaction: `0x${"ab".repeat(32)}`, at: { bigint: "9007199254740990" } }] };
     expect(await settle(body())).toEqual({ success: false, errorReason: "node_unreachable", transaction: "", network: NETWORK });
-    // That answer is the class's own, after a read of the chain, and never pending.
-    expect(nodePaths()).toEqual(["/check", "/head", "/read"]);
+    // That answer is the class's own, after a read of the chain, and never pending; nothing reads a position of the
+    // settler's own at the claim.
+    expect(nodePaths()).toEqual(["/check", "/read"]);
     expect((await db.pool.query("SELECT final, held_until FROM instrument")).rows).toEqual([{ final: false, held_until: "0" }]);
     await sender.listen();
     expect(await settle(body())).toEqual(success());
     expect(sender.calls.map((c) => c.path)).toEqual(["/send"]);
     expect((await db.pool.query("SELECT final, outcome FROM instrument")).rows).toEqual([{ final: true, outcome: "settled" }]);
-    // Each read searched from the block read at the claim, a height past 2^53 kept whole in the row.
-    const reads = node!.calls.filter((c) => c.path === "/read").map((c) => (c.body as { from: unknown }).from);
-    expect(reads).toEqual(["9007199254740993", "9007199254740993"]);
+    // The first read searched from the option's own position; the repeat's resumed from the search position the first
+    // answered, kept whole in the row, the act it named among it and each height past 2^53 a bigint again.
+    const reads = node!.calls.filter((c) => c.path === "/read").map((c) => (c.body as { search: unknown }).search);
+    expect(reads).toEqual([null, ledger.search]);
+  });
+
+  it("keeps whole the search position of a read that names a transaction the row does not name, one that landed by another route: the next read resumes from it", async () => {
+    sender = await stub((path, b) => ledger.answer(path, b), () => false);
+    await sender.close();
+    await start({ sender: sender.url });
+    const first = { end: { bigint: "9007199254740993" }, acts: [] };
+    ledger.search = first;
+    expect(await settle(body())).toMatchObject({ success: false, transaction: "" });
+    // The payment lands by another route, above the read's mark; the search position that names it carries the act.
+    const landed = nonce("landed by the payer");
+    ledger.landed(V2, landed);
+    ledger.belowMark = true;
+    const named = { end: { bigint: "9007199254740993" }, acts: [{ transaction: landed, at: { bigint: "9007199254740990" } }] };
+    ledger.search = named;
+    expect(await settle(body())).toEqual(pendingAt(landed));
+    expect(await settle(body())).toEqual(pendingAt(landed));
+    const reads = node!.calls.filter((c) => c.path === "/read").map((c) => (c.body as { search: unknown }).search);
+    // The third read resumes from the position the second gave, the act it named among it, never from the first.
+    expect(reads).toEqual([null, first, named]);
+    expect(ledger.sends).toEqual([]);
   });
 
   it("answers a success that names no transaction, as x402's upto class answers a settle of zero, only once it is stored final: a repeat sends nothing", async () => {
@@ -481,6 +520,35 @@ describe("the record", () => {
     // The row is final: a repeat is answered from it alone.
     expect(await settle(body())).toEqual(held(landed));
     expect(nodePaths()).toEqual(["/check", "/read"]);
+  });
+});
+
+describe("a payment the read shows landed, at coverage none, before its agreement is shown", () => {
+  it("is answered settlement_pending naming its transaction where the class refuses it as used, never the refusal: the payer is never told it did not pay", async () => {
+    await start();
+    const landed = nonce("landed by the payer");
+    ledger.landed(V2, landed);
+    ledger.unshown = true;
+    expect(await settle(body())).toEqual(pendingAt(landed));
+    expect(ledger.sends).toEqual([]);
+    // Nothing is claimed: a repeat reads the chain again, and answers what it then shows.
+    expect(await rows()).toBe(0);
+    ledger.unshown = false;
+    expect(await settle(body())).toEqual(held(landed));
+  });
+
+  it("is answered settlement_pending naming its transaction on a repeat of a claim whose row names none, and is sent nothing again", async () => {
+    // The module's sends go to its own endpoint, which is down for the first settle: the claim is held, naming nothing.
+    sender = await stub((path, b) => ledger.answer(path, b), () => false);
+    await sender.close();
+    await start({ sender: sender.url });
+    expect(await settle(body())).toMatchObject({ success: false, transaction: "" });
+    // The payment then lands by another route, its agreement not yet shown.
+    const landed = nonce("landed by the payer");
+    ledger.landed(V2, landed);
+    ledger.unshown = true;
+    expect(await settle(body())).toEqual(pendingAt(landed));
+    expect(ledger.sends).toEqual([]);
   });
 });
 

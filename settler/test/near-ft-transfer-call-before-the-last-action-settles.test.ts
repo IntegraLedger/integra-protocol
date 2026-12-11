@@ -136,7 +136,7 @@ describe("a NEAR payment whose ft_transfer_call carrying H is not its receipt's 
   it("settles, the call moving what the token's callback returned, partial", async () => {
     const asked: string[] = [];
     const m = nearModule({ network: NETWORK, signer, rpc: await node(asked) });
-    const read = await m.record.read(payment, { deadline: performance.now() + 10_000, from: BigInt(ISSUED) });
+    const read = await m.record.read(payment, { deadline: performance.now() + 10_000 });
     expect(read).toEqual({
       outcome: "final",
       answer: {

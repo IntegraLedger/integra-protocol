@@ -276,15 +276,16 @@ export type ReadAnswer = StatusAnswer<unknown, unknown, unknown>;
 /**
  * The answers after which the instrument can never land again: `settled`, a success; `failed`, with a failed result
  * that consumed the single-use value (`transaction-failed`), a value another act consumed (`instrument-consumed`), a
- * validity that passed with the value unconsumed (`instrument-unused`), or an act at or before the position the read
- * was given (`before-position`), which consumed the value before anything the settler sent could land.
+ * validity that passed with the value unconsumed (`instrument-unused`), or an act at or before the position at issue
+ * the option states, or at coverage `none` at or before the agreement (`before-position`).
  */
 export type FinalAnswer = Extract<ReadAnswer, { readonly state: "settled" | "failed" }>;
 
 /**
- * Every other answer: the instrument may still land (`instrument-live`, `below-mark`), or the read could not tell
- * (`search-incomplete`, `absence-unproven`, `not-found`, `unreadable`). A row whose read is live is not final, and a
- * repeat reads again.
+ * Every other answer: the instrument may still land (`instrument-live`), a transaction of it landed and waits for the
+ * final mark (`below-mark`) or, at coverage `none`, for the agreement to be shown before it (`agreement-unshown`), or
+ * the read could not tell (`search-incomplete`, `absence-unproven`, `not-found`, `unreadable`). A row whose read is
+ * live is not final, and a repeat reads again.
  */
 export type LiveAnswer = Extract<ReadAnswer, { readonly state: "pending" | "unreadable" }>;
 
@@ -312,24 +313,15 @@ export interface RecordNeeds<P = X402Payment> {
    * lcp's read of the payment's instrument, by the pairing's search, at the pairing's final mark: what `/settle` answers
    * where a check or the node shows the single-use value used, and what a claim the record already holds reads before
    * anything is sent again. Called only for a payment `instrument` accepted. Its node calls end by `deadline`, a
-   * `performance.now()` time. `search` is the search position an earlier live answer returned, which the read resumes
-   * from. `from` is what `position` answered at the payment's claim, where the module gives `position` and the record
-   * holds a claim; a read without it searches as the pairing does with no position given. `transaction` is the
-   * transaction the record holds for the claim, the one the module's `settle` named (or the instrument's own id), where
-   * it holds one, for a pairing whose read reads a transaction its caller names.
+   * `performance.now()` time. The read searches from the position at issue lcp's `reference` takes from the option the
+   * payment answers, as the seller issued it, and from no position the settler reads: where the option states none, it
+   * searches as its pairing does with no position. `search` is the search position the last live answer for the
+   * payment returned, as that answer gave it, which the read resumes from: the record stores it whole and gives it back
+   * unchanged, and only for the body that claimed the row, a position being bound to the payment it was made for.
+   * `transaction` is the transaction the record holds for the claim, the one the module's `settle` named (or the
+   * instrument's own id), where it holds one, for a pairing whose read reads a transaction its caller names.
    */
-  read(
-    payment: P,
-    at: { readonly deadline: number; readonly search?: unknown; readonly from?: unknown; readonly transaction?: string },
-  ): Promise<ChainRead>;
-  /**
-   * Where a pairing's read searches from a position at issue that no x402 call carries (a ledger, a slot, a round): the
-   * chain's position for the payment, read from the module's node just before the settler claims it, so that nothing
-   * the settler submits can land before it. The core calls it once per claim, keeps what it answers in the row, and
-   * gives it back to every later `read` of the payment as `from`. Its node calls end by `deadline`. A failure leaves the
-   * row without one.
-   */
-  position?(payment: P, at: { readonly deadline: number }): Promise<unknown>;
+  read(payment: P, at: { readonly deadline: number; readonly search?: unknown; readonly transaction?: string }): Promise<ChainRead>;
   /**
    * For a module that names its transaction before it sends it (`Core.naming`) and keeps what it signed: called for each
    * transaction the row holds, before a repeat that holds the claim reads the chain. It sends the signed bytes again
