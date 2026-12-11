@@ -106,6 +106,15 @@ describe("usdc/stacks status: the search's fixed end", () => {
     expect(answers).toHaveLength(2);
   });
 
+  it("is unparseable below the signed nonce, which no read of this payment fixed there", async () => {
+    const search: StacksCursor = { from: 3n, nonce: 4n, end: { nonce: 3n, height: TIP } };
+    expect(await stacksStatus(ref(5n, INDEX_BLOCK_HASH), reader([...before, aborted, ...busy(43)]), { ...Q, search })).toEqual({
+      state: "unreadable",
+      reason: "unparseable",
+      foreign: [],
+    });
+  });
+
   it("a node whose tip is below it does not hold the range it bounds: history-gap, never failed", async () => {
     const search: StacksCursor = { from: 3n, nonce: 36n, end: { nonce: 43n, height: TIP } };
     expect(await stacksStatus(ref(3n, INDEX_BLOCK_HASH), reader([...before, aborted, ...busy(43)], TIP - 1n), { ...Q, search })).toEqual({

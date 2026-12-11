@@ -749,8 +749,8 @@ async function classify(
  * the account's between them is left unread. A node that holds no block of the position's hash, though it holds the
  * tip's, shows the position to be none of this ledger's: the read proves nothing from it, looks for the act from where
  * the nonce route answers the origin stood at the position's height, and with none found answers `unreadable`,
- * `position-mismatch` (read-status rules 4 and 19). A search position whose `from` is not the nonce the search starts at
- * is `unparseable`. A transaction counts only on
+ * `position-mismatch` (read-status rules 4 and 19). A search position whose `from` is not the nonce the search starts at,
+ * or whose `end` is below the signed nonce, is `unparseable`. A transaction counts only on
  * the canonical chain and included; its mark is `bitcoin` once 6 Bitcoin blocks stand on the block that anchors it
  * (`nextTenureBurn` against the tip's Bitcoin height), else `block`. A Stacks transaction has no expiry, so the signed
  * nonce never lapses; read at the tip, a nonce unconsumed there is unconsumed at the final mark. Two transactions that
@@ -939,6 +939,8 @@ async function readStacks(
   }
   const given = query.search;
   if (given !== undefined && !mismatch && given.from !== first) return endedBefore(unread("unparseable"), value);
+  // An end below the signed nonce was fixed by no read of this payment, whose nonce was read consumed at or below it.
+  if (given?.end !== undefined && given.end.nonce < k.nonce) return endedBefore(unread("unparseable"), value);
   // The search's end: the last nonce taken at the tip, or, once a call read the signed nonce consumed, the last taken at
   // that call's tip, which the position given carries, so that the search ends however many nonces the origin takes
   // after it (the profile mpp-charge-usdc-stacks.md, rule 13). A node whose tip is below that call's does not hold the
