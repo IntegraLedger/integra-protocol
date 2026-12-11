@@ -952,7 +952,7 @@ describe("x402-exact-eip155-erc7710.json and x402-exact-eip155-erc7710-salt.json
   });
   it("reference on both levels gives the position at issue the option states, and refuses an accepted whose position the buyer changed", async () => {
     const ctx = encode([{ ...L, signature: ES.EV8.expectSignature }]);
-    const stated = { number: "23904051", hash: "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b" };
+    const stated = { number: "69871048", hash: "0xd6e68ae65fe772fd62dc35fd7eafb4590598375916642db018ed825134fe50f4" };
     for (const [b, manager] of [
       [exactErc7710Salt, ES.fixed.delegationManager],
       [exactErc7710, ERC7710.EV7.otherManager],
@@ -960,7 +960,7 @@ describe("x402-exact-eip155-erc7710.json and x402-exact-eip155-erc7710-salt.json
       const bare = await payment(ctx, manager);
       const option = withPosition(bare.accepted, stated) as PaymentRequirements;
       const p = { ...bare, accepted: option };
-      expect([b.id, ((await b.reference(p, option)) as { position?: unknown }).position]).toEqual([b.id, { number: 23904051n, hash: stated.hash }]);
+      expect([b.id, ((await b.reference(p, option)) as { position?: unknown }).position]).toEqual([b.id, { number: 69871048n, hash: stated.hash }]);
       expect([b.id, await b.reference(bare, option)]).toEqual([b.id, { refused: true, code: "x402/accepted-not-option" }]);
       expect([b.id, await b.reference(p, bare.accepted)]).toEqual([b.id, { refused: true, code: "x402/accepted-not-option" }]);
     }
@@ -1302,7 +1302,7 @@ describe("reference refuses a presented accepted that is not the option it is gi
   // option it is given, the seller's, as a block number and that block's hash, and an `accepted` whose position the
   // buyer changed, dropped or added is another option.
   it("on the Permit2, upto and auth-capture pairings, gives the option's position at issue and refuses an accepted whose position the buyer changed", async () => {
-    const stated = { number: "23904051", hash: "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b" };
+    const stated = { number: "69871048", hash: "0xd6e68ae65fe772fd62dc35fd7eafb4590598375916642db018ed825134fe50f4" };
     const later = { number: "23904052", hash: `0x${"7c".repeat(32)}` };
     for (const [b, f] of [
       [exactPermit2, P2.fixed],
@@ -1314,7 +1314,7 @@ describe("reference refuses a presented accepted that is not the option it is gi
       const p = await signed(b as { build: typeof exactPermit2.build }, f, option);
       expect([b.id, p.accepted]).toEqual([b.id, option]);
       const ref = (await b.reference(p, option)) as { position?: unknown };
-      expect([b.id, ref.position]).toEqual([b.id, { number: 23904051n, hash: stated.hash }]);
+      expect([b.id, ref.position]).toEqual([b.id, { number: 69871048n, hash: stated.hash }]);
       // The buyer's accepted states another position, none, or one the option does not state.
       const changed = withPosition(f.option as PaymentRequirements, later) as PaymentRequirements;
       expect([b.id, await b.reference({ ...p, accepted: changed }, option)]).toEqual([b.id, { refused: true, code: "x402/accepted-not-option" }]);

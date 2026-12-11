@@ -2104,7 +2104,7 @@
   ]
  },
  "positionAtIssue": {
-  "about": "The position at issue (read-status rule 4) rides in the option as extra.legalContextPosition: the number of a block as a decimal string and that block's hash, 0x and 64 hex digits in lower case. reference takes it from the option it is given, the seller's, never from the payment's accepted, and gives it as position, the number a bigint, from which status reads; a payment whose accepted is not that option, a position the buyer changed, dropped or added among its members, is x402/accepted-not-option, and a malformed position x402/issue-position-malformed. Each row's payment is V2.expectPayload with accepted as the row states it; reference is given the row's option. expect is the reference's position, its number as a decimal string, or the refusal.",
+  "about": "The position at issue (read-status rule 4) rides in the option as extra.legalContextPosition: the number of a block as a decimal string and that block's hash, 0x and 64 hex digits in lower case. reference takes it from the option it is given, the seller's, never from the payment's accepted, and gives it as position, the number a bigint, from which status reads; a payment whose accepted is not that option, a position the buyer changed, dropped or added among its members, is x402/accepted-not-option, and a malformed position x402/issue-position-malformed. Each row's payment is V2.expectPayload with accepted as the row states it; reference is given the row's option. expect is the reference's position, its number as a decimal string, or the refusal. The position stated is Base Sepolia's block 69871048 and the later one its block 69871049, their hashes as https://sepolia.base.org answered them on 2026-12-10 (test/fixtures/evm-blocks.json.gz).",
   "rows": [
    {
     "case": "the option states the position, and the payment's accepted is that option: the reference carries it",
@@ -2119,8 +2119,8 @@
       "name": "USDC",
       "version": "2",
       "legalContextPosition": {
-       "number": "23904051",
-       "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+       "number": "69871048",
+       "hash": "0xd6e68ae65fe772fd62dc35fd7eafb4590598375916642db018ed825134fe50f4"
       }
      }
     },
@@ -2135,15 +2135,15 @@
       "name": "USDC",
       "version": "2",
       "legalContextPosition": {
-       "number": "23904051",
-       "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+       "number": "69871048",
+       "hash": "0xd6e68ae65fe772fd62dc35fd7eafb4590598375916642db018ed825134fe50f4"
       }
      }
     },
     "expect": {
      "position": {
-      "number": "23904051",
-      "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+      "number": "69871048",
+      "hash": "0xd6e68ae65fe772fd62dc35fd7eafb4590598375916642db018ed825134fe50f4"
      }
     }
    },
@@ -2160,8 +2160,8 @@
       "name": "USDC",
       "version": "2",
       "legalContextPosition": {
-       "number": "23904052",
-       "hash": "0x7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c"
+       "number": "69871049",
+       "hash": "0x65794df1db0a2050467edaadd33a605cb823d2c6294607b26f1cf5512b8831d4"
       }
      }
     },
@@ -2176,8 +2176,8 @@
       "name": "USDC",
       "version": "2",
       "legalContextPosition": {
-       "number": "23904051",
-       "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+       "number": "69871048",
+       "hash": "0xd6e68ae65fe772fd62dc35fd7eafb4590598375916642db018ed825134fe50f4"
       }
      }
     },
@@ -2211,8 +2211,8 @@
       "name": "USDC",
       "version": "2",
       "legalContextPosition": {
-       "number": "23904051",
-       "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+       "number": "69871048",
+       "hash": "0xd6e68ae65fe772fd62dc35fd7eafb4590598375916642db018ed825134fe50f4"
       }
      }
     },
@@ -2234,8 +2234,8 @@
       "name": "USDC",
       "version": "2",
       "legalContextPosition": {
-       "number": "23904051",
-       "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+       "number": "69871048",
+       "hash": "0xd6e68ae65fe772fd62dc35fd7eafb4590598375916642db018ed825134fe50f4"
       }
      }
     },
@@ -2269,8 +2269,8 @@
       "name": "USDC",
       "version": "2",
       "legalContextPosition": {
-       "number": "23904051",
-       "hash": "0x5D8A3B1E0C2F4A6B9D7E1F3A5C7B9D1E3F5A7C9B1D3E5F7A9C1B3D5E7F9A1C3B"
+       "number": "69871048",
+       "hash": "0xD6E68AE65FE772FD62DC35FD7EAFB4590598375916642DB018ED825134FE50F4"
       }
      }
     },
@@ -2285,8 +2285,8 @@
       "name": "USDC",
       "version": "2",
       "legalContextPosition": {
-       "number": "23904051",
-       "hash": "0x5D8A3B1E0C2F4A6B9D7E1F3A5C7B9D1E3F5A7C9B1D3E5F7A9C1B3D5E7F9A1C3B"
+       "number": "69871048",
+       "hash": "0xD6E68AE65FE772FD62DC35FD7EAFB4590598375916642DB018ED825134FE50F4"
       }
      }
     },

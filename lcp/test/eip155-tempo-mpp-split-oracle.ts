@@ -199,9 +199,9 @@ const PAYER = privateKeyToAccount(DEV_KEY).address;
  * the position at issue a challenge states in its `opaque`, which `reference` carries, a buyer's change of it refused,
  * and a malformed one refused.
  */
-const STATED = { number: "23904051", hash: "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b" };
-const LATER = { number: "23904052", hash: `0x${"7c".repeat(32)}` };
-const MALFORMED = JSON.stringify({ number: "023904051", hash: STATED.hash });
+const STATED = { number: "48276466", hash: "0xff4483257185b1899280b4e7f81b42b9fdee78b1999089b7edd9464e7b711a5c" };
+const LATER = { number: "48276467", hash: "0xecfe11eef62a75c24f5a2c88b00b7b4d8bbb3afe26052782cb6332e564e27938" };
+const MALFORMED = JSON.stringify({ number: "048276466", hash: STATED.hash });
 const POSITION_AT_ISSUE = {
   about:
     "The position at issue (read-status rule 4) rides in the issued challenge's opaque as legalContextPosition, " +
@@ -213,7 +213,9 @@ const POSITION_AT_ISSUE = {
     "mpp/challenge-not-option, and a malformed position mpp/issue-position-malformed. Each row's credential is buyer " +
     "B6's presented with its echoed challenge stating echoed, and reference is given B6's challenge stating " +
     "option: an object written by withPosition, null for none, a string for the member's text as it stands. " +
-    "expect is the reference's position, its number as a decimal string, or the refusal.",
+    "expect is the reference's position, its number as a decimal string, or the refusal. The position stated is Tempo " +
+    "Moderato's block 48276466 and the later one its block 48276467, their hashes as https://rpc.moderato.tempo.xyz " +
+    "answered them on 2026-12-10 (test/fixtures/evm-blocks.json.gz).",
   rows: [
     { case: "the challenge states the position, and the credential echoes it: the reference carries it", option: STATED, echoed: STATED, expect: { position: STATED } },
     { case: "the echoed challenge states a later position than the challenge: mpp/challenge-not-option", option: STATED, echoed: LATER, expect: { refused: true, code: "mpp/challenge-not-option" } },

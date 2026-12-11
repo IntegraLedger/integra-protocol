@@ -213,6 +213,9 @@ interface Chain {
   readonly logs?: readonly { readonly address: `0x${string}`; readonly topics: readonly `0x${string}`[]; readonly data: `0x${string}` }[];
 }
 
+/** The time of the block both sales' positions name, Base Sepolia's block 69871048, as its header states it. */
+const POSITION_TIME = 1796896078n;
+
 /** A reader of `chain` on the row's network, the block each of its log searches starts from kept in `froms`. */
 function readerOf(chain: Chain, network: string, froms: bigint[]): EvmReader {
   const block = BigInt(chain.block ?? 0);
@@ -230,10 +233,11 @@ function readerOf(chain: Chain, network: string, froms: bigint[]): EvmReader {
       froms.push(f.fromBlock);
       return entries.filter((e) => e.blockNumber >= f.fromBlock && e.blockNumber <= f.toBlock);
     },
-    // Each block a second after the one before, every head before the authorization's validBefore.
+    // Each block two seconds after the one before, from the position's own block and time, every head before the
+    // authorization's validBefore.
     block: async (at: unknown) => {
       const n = typeof at === "bigint" ? at : heads(at);
-      return { number: n, timestamp: 1790000000n + n - 39270108n };
+      return { number: n, timestamp: POSITION_TIME + 2n * (n - BigInt(V.endToEnd.option.extra.legalContextPosition.number)) };
     },
   } as unknown as EvmReader;
 }
