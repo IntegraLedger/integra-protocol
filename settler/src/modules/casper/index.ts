@@ -194,8 +194,9 @@ function whole(v: unknown, what: string): bigint {
   throw new NodeError("malformed", true, what);
 }
 
-/** A block as the reader needs it: its height, its own timestamp, its state root and its transactions in its order. */
+/** A block as the reader needs it: its hash, its height, its own timestamp, its state root and its transactions in its order. */
 interface Block {
+  readonly hash: string;
   readonly height: bigint;
   readonly timestamp: bigint;
   readonly stateRoot: string;
@@ -214,7 +215,8 @@ function blockOf(r: unknown): Block {
   if (!isObject(header) || !isObject(body)) throw new NodeError("malformed", true, "a block");
   const time = typeof header["timestamp"] === "string" ? Date.parse(header["timestamp"]) : Number.NaN;
   const root = header["state_root_hash"];
-  if (!Number.isSafeInteger(time) || typeof root !== "string") throw new NodeError("malformed", true, "a block header");
+  const hash = (block as Record<string, unknown>)["hash"];
+  if (!Number.isSafeInteger(time) || typeof root !== "string" || typeof hash !== "string") throw new NodeError("malformed", true, "a block header");
   const transactions: { hash: string; tag: "Version1" | "Deploy" }[] = [];
   if (isObject(v2)) {
     // A Version2 block holds its transactions by lane; its order is the lanes' in their ids' order.
@@ -236,7 +238,7 @@ function blockOf(r: unknown): Block {
       }
     }
   }
-  return { height: whole(header["height"], "a block height"), timestamp: BigInt(time), stateRoot: root, transactions };
+  return { hash: hash.toLowerCase(), height: whole(header["height"], "a block height"), timestamp: BigInt(time), stateRoot: root, transactions };
 }
 
 /** An argument's account hash or package hash, as lcp spells an address: its tag, `00` or `01`, then 32 bytes. */
@@ -373,6 +375,9 @@ export function casperReader(network: CasperNetwork, url: string, deadline: numb
       const cl = isObject(stored) ? stored["CLValue"] : undefined;
       if (!isObject(cl) || typeof cl["parsed"] !== "boolean") throw new NodeError("malformed", true, "a used nonce");
       return cl["parsed"];
+    },
+    async blockHash(height) {
+      return (await blockAt(height))?.hash ?? null;
     },
     async blockCalls(height, start): Promise<CasperBlockPage | null> {
       const block = await blockAt(height);

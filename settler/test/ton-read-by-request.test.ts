@@ -46,6 +46,7 @@ function replay(r: Recorded): TvmReader {
       return i === null ? null : { first: BigInt(i.first), last: BigInt(i.last), utime: i.utime };
     },
     walletState: async (a) => answer("walletState", [a]) as Awaited<ReturnType<TvmReader["walletState"]>>,
+    masterchainRootHash: async (n) => answer("masterchainRootHash", [n.toString()]) as string | null,
     jettonMaster: async (jw) => answer("jettonMaster", [jw]) as string,
     jettonWallet: async (m, o) => answer("jettonWallet", [m, o]) as string,
   };

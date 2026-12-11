@@ -361,6 +361,18 @@ export function starknetNode(network: StarknetNetwork, url: string): StarknetNod
           return out[0] === "0x1";
         },
         events: (q) => node.events(q, deadline),
+        async blockHash(block) {
+          let b: unknown;
+          try {
+            b = await rpc("starknet_getBlockWithTxHashes", { block_id: { block_number: Number(block) } }, deadline);
+          } catch (e) {
+            if (e instanceof RpcFault && e.code === RPC.BLOCK_NOT_FOUND) return null;
+            throw e;
+          }
+          const hash = isObject(b) ? felt(b["block_hash"]) : undefined;
+          if (hash === undefined) throw malformed("a block's hash");
+          return hash;
+        },
       };
     },
   };

@@ -374,6 +374,20 @@ export function nearReader(network: NearNetwork, url: string, deadline: number, 
       if (!isObject(r) || typeof r["nonce"] !== "number") throw new NodeError("malformed", true, "an access key");
       return { nonce: BigInt(r["nonce"]), blockHeight: height(r["block_height"]) };
     },
+    /**
+     * `block` by its height: its header's `hash` (nearcore `core/primitives/src/views.rs`, `BlockHeaderView`). Null where
+     * the node answers that it holds no block there, one NEAR never produced or one it pruned.
+     */
+    async blockHash(h) {
+      const a = await rpc("block", { block_id: Number(h) });
+      if (a.error !== undefined) {
+        const cause = causeOf(a.error);
+        if (cause === "UNKNOWN_BLOCK" || cause === "GARBAGE_COLLECTED_BLOCK") return null;
+        throw new NodeError("http-status", true, `block: ${cause ?? "error"}`);
+      }
+      const header = isObject(a.result) ? a.result["header"] : undefined;
+      return text(isObject(header) ? header["hash"] : undefined, "a block's hash");
+    },
     async accountKeyChanges(account, from, to) {
       return range(from, to, { changes_type: "all_access_key_changes", account_ids: [account] });
     },

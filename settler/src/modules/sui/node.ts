@@ -289,6 +289,12 @@ export function suiNode(network: SuiNetwork, url: string): SuiNode {
                 : ({ first: looseBig(first), last: looseBig(last["sequenceNumber"]), epoch: looseBig(isObject(last["epoch"]) ? last["epoch"]["epochId"] : undefined) } as never),
           };
         },
+        async checkpointDigest(n) {
+          const data = await query(`query($n: UInt53!) { checkpoint(sequenceNumber: $n) { digest } }`, { n: Number(n) }, deadline);
+          const cp = data["checkpoint"];
+          // Null: the checkpoint is not in the node's store, never there or pruned.
+          return (isObject(cp) ? cp["digest"] : (cp ?? null)) as never;
+        },
         async search(sender, after, before, cursor): Promise<SuiPage> {
           const data = await query(
             `query($s: SuiAddress!, $a: UInt53!, $b: UInt53!, $c: String) {
