@@ -5,6 +5,8 @@
 import { isRefusal } from "../../src/refusal.js";
 import { withPosition as withChallengePosition, type MppChallenge } from "../../src/mpp.js";
 import { withPosition, type IssuePosition, type PaymentRequirements } from "../../src/x402.js";
+import { sealed } from "../../src/internal/search-position.js";
+import type { XrplChannelRef, XrplCursor, XrplRef } from "../../src/xrpl.js";
 
 /**
  * The `ledger_hash` the tests' options state for their issue ledger: 64 hex digits in upper case, as rippled writes a
@@ -30,4 +32,18 @@ export function challengeStating<C extends MppChallenge>(challenge: C, at: numbe
   const written = withChallengePosition(challenge, wire(at));
   if (isRefusal(written)) throw new Error(written.code);
   return written as C;
+}
+
+/** A search position as the read of `ref` writes it: with its `check`, over what the read is for and the position's members. */
+export function positionFor(ref: XrplRef | XrplChannelRef, at: Omit<XrplCursor, "check">): XrplCursor {
+  const issued = [ref.payee, ref.position?.number, ref.position?.hash];
+  return sealed("channel" in ref ? ["channel", ref.network, ref.channel, ref.payer, ...issued] : ["payment", ref.network, ref.transaction, ref.h, ...issued], at);
+}
+
+/** An answer, its search position, if it has one, without its `check`, as a vector file writes it. */
+export function unchecked<A>(answer: A): A {
+  const a = answer as { search?: { check?: unknown } };
+  if (a.search?.check === undefined) return answer;
+  const { check: _check, ...search } = a.search;
+  return { ...answer, search };
 }

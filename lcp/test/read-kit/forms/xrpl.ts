@@ -424,13 +424,9 @@ function formOf(form: Form, subject: DeclaredForm["form"]["subject"], status: (r
       const { reader, query, back, blobs, lls } = ledgerOf(form, c);
       // A payment presented by its hash alone, read with no position, is asked by its hash over no range: no search.
       const unsearched = byHashOf(form, c) && noneOf(c);
-      // A listing the payer's account shows short gives no position, so that the next call lists from its start again: one
-      // of a case whose search proves no absence, or whose value was taken by a transaction no page holds.
-      const consumer = c.facts.seen.some((s) => s.consumed);
-      const short = (unprovenOf(c) && !noneOf(c)) || (c.facts.value?.consumed === true && c.facts.value.mark === "final" && !consumer);
       return {
         run: async () => back(await status((await refOf(form, c, blobs, lls)) as never, reader, { ...query, act } as never)),
-        ...(unsearched || short ? { searched: false as const } : {}),
+        ...(unsearched ? { searched: false as const } : {}),
       };
     },
   };

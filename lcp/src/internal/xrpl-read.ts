@@ -18,6 +18,7 @@ import {
   type Moved,
   type OtherAct,
   type Seen,
+  type StatusAnswer,
   type Undecoded,
   type UnreadableReason,
 } from "./read.js";
@@ -54,6 +55,7 @@ import {
 } from "./xrpl.js";
 import { xrplChannelId } from "./xrpl-session.js";
 import type { AtIssue } from "./position.js";
+import { checkOf, sealed } from "./search-position.js";
 
 /**
  * The most `account_tx` pages one read takes, the most `tx` ranges the lookup of a payment presented by its hash alone
@@ -65,6 +67,20 @@ export const XRPL_MAX_PAGES = 16;
 
 /** The form in which a pairing carries H: x402's `InvoiceID` digest, MPP's `InvoiceID`, or an opening's one LCP memo. */
 export type XrplForm = "x402" | "mpp" | "memo";
+
+/** A search position as a read builds it, before it is bound to what the read is for (`answered`). */
+type Unsealed = Omit<XrplCursor, "check">;
+/** An XRPL read's answer, its search position not yet bound. */
+type XrplUnsealed = StatusAnswer<number, XrplReached, Unsealed>;
+
+/** The keys a search position is bound to: the payment's, or the channel's, and the position at issue. */
+const paymentKeys = (r: XrplRef): readonly unknown[] => ["payment", r.network, r.transaction.toUpperCase(), r.h, r.payee, r.position?.number, r.position?.hash];
+const channelKeys = (r: XrplChannelRef): readonly unknown[] => ["channel", r.network, r.channel.toUpperCase(), r.payer, r.payee, r.position?.number, r.position?.hash];
+
+/** A read's answer, its search position, where it gives one, bound to `keys` by its `check`. */
+function answered(keys: () => readonly unknown[], a: XrplUnsealed): XrplStatus {
+  return a.state === "pending" && a.search !== undefined ? { ...a, search: sealed(keys(), a.search) } : (a as XrplStatus);
+}
 
 /** What `decide` takes for an XRPL read: the query, with the position at issue the reference states (`fromReference`). */
 type XrplDecideQuery<Ref> = DecideQuery<Ref, number, XrplMark, XrplCursor>;
@@ -609,12 +625,13 @@ function normalised<Ref>(query: XrplDecideQuery<Ref>): XrplDecideQuery<Ref> {
  * of sequence numbers not negative, the ledger of the lookup that found a payment presented by its hash alone, and the
  * search's fixed end, a ledger at or past its own; or a
  * transaction's hash on a channel's thread, with an index in that ledger where it names one, and none of the others; or
- * the mark of the lookup of a payment presented by its hash alone, with none of them; and, where it carries them, the
- * items the search could not decode, each a transaction's hash.
+ * the mark of the lookup of a payment presented by its hash alone, with none of them; its `check`, a string; and, where
+ * it carries them, the items the search could not decode, each a transaction's hash.
  */
 function isCursor(c: unknown): c is XrplCursor {
   if (!isObject(c)) return false;
   const v = c as Partial<XrplCursor>;
+  if (typeof v.check !== "string") return false;
   const u: unknown = v.undecoded;
   if (u !== undefined && !(Array.isArray(u) && u.every((t) => typeof t === "string" && HASH256.test(t)))) return false;
   if (!isIndex(v.ledger)) return false;
@@ -641,12 +658,12 @@ function isCursor(c: unknown): c is XrplCursor {
 }
 
 /**
- * The checks every read makes before it calls: the query and its search position, the reference, the reader and its
- * network.
+ * The checks every read makes before it calls: the query and its search position, bound to `keys`, the reference, the
+ * reader and its network.
  */
-function precheck(query: unknown, refOk: boolean, reader: unknown, network: XrplNetwork | undefined): XrplStatus | undefined {
-  if (!isXrplQuery(query) || !refOk) return unreadableAnswer("unparseable");
-  if (query.search !== undefined && !isCursor(query.search)) return unreadableAnswer("unparseable");
+function precheck(query: unknown, keys: (() => readonly unknown[]) | undefined, reader: unknown, network: XrplNetwork | undefined): XrplStatus | undefined {
+  if (!isXrplQuery(query) || keys === undefined) return unreadableAnswer("unparseable");
+  if (query.search !== undefined && (!isCursor(query.search) || query.search.check !== checkOf(keys(), query.search))) return unreadableAnswer("unparseable");
   const r = reader as { network?: unknown } | null;
   if (typeof r !== "object" || r === null || !isXrplNetwork(r.network)) return unreadableAnswer("unparseable");
   if (r.network !== network) return unreadableAnswer("chain-mismatch");
@@ -724,7 +741,7 @@ async function lookupByHash(
  * the position carries having moved its own range on. `found`, `counted` and `undecoded` carry what the search met, and
  * move it nowhere.
  */
-function movedOn(at: XrplCursor, begun: XrplCursor): boolean {
+function movedOn(at: Unsealed, begun: Unsealed): boolean {
   if ((at.lookup === true) !== (begun.lookup === true)) return begun.lookup === true;
   if (past(at, begun) || past(begun, at)) return past(at, begun);
   return at.lookup !== true && at.looked !== undefined && begun.looked !== undefined && at.looked > begun.looked;
@@ -790,8 +807,8 @@ const NONE = xrplLedger("none");
  * ledger is below it ends the search, `history-gap`. A search read whole gives the ledger after the last it read as its
  * position, with no end, from which the next call reads on with the ledger; but where the read asks for the payer's
  * account, as it does before a `failed` and where the instrument was taken by a transaction no page holds, and the
- * account does not show the listing whole, it gives none, so that the next call lists the payer's transactions again
- * from the start. A position at issue above the latest validated ledger `server_info` states, the issue ledger, is a
+ * account does not show the listing whole, it gives the search's start, so that the next call lists the payer's
+ * transactions again from there. A position at issue above the latest validated ledger `server_info` states, the issue ledger, is a
  * range the server has not reached: the read makes no search and reads no value; it looks the
  * presented transaction up by its hash over no range, and an act it finds there stands; otherwise the answer is
  * `pending`, `search-incomplete`, with range left, at the search position given (read-status rules 18 and 19). A
@@ -804,8 +821,8 @@ const NONE = xrplLedger("none");
  * the account's state.
  */
 export function xrplPaymentStatus(form: XrplForm) {
-  return async (ref: XrplRef, reader: XrplReader, query: XrplQuery<XrplRef>): Promise<XrplStatus> => {
-    const fault = precheck(query, isRef(ref), reader, isObject(ref) ? (ref as XrplRef).network : undefined);
+  const read = async (ref: XrplRef, reader: XrplReader, query: XrplQuery<XrplRef>): Promise<XrplUnsealed> => {
+    const fault = precheck(query, isRef(ref) ? () => paymentKeys(ref) : undefined, reader, isObject(ref) ? (ref as XrplRef).network : undefined);
     if (fault !== undefined) return fault;
     // The issue ledger, the position at issue the reference states (read-status rule 4): the search reads from it, that
     // ledger included, and a transaction in it or before it is at or before the position (read-status rule 16). A
@@ -818,13 +835,15 @@ export function xrplPaymentStatus(form: XrplForm) {
     // The position the call began from: the search position given, or the search's start, which for a payment presented
     // by its hash alone is its lookup's (read-status rule 19), and which with no position at issue `server_info` names,
     // ledger 0 until it does.
-    let begun: XrplCursor = query.search ?? (byHash && issued !== undefined ? { ledger: issued, lookup: true } : { ledger: issued ?? 0 });
+    let begun: Unsealed = query.search ?? (byHash && issued !== undefined ? { ledger: issued, lookup: true } : { ledger: issued ?? 0 });
     const met = new Map<string, Seen<number, XrplReached>>();
     // Where the lookup of a payment presented by its hash alone answered a range before the one that found it, the
     // position of that range, or the position given with the lookup at that range: a read that ends the read after it,
     // before the search, keeps that progress, and the next call asks the lookup again from there and finds the payment
     // before it reads anything.
-    let reached: XrplCursor | undefined;
+    let reached: Unsealed | undefined;
+    // Where the search of `account_tx` starts from the position at issue, as a position of it.
+    let began: Unsealed | undefined;
     try {
       const server = await serverOf(reader);
       if (server.networkId !== undefined && server.networkId !== networkId(ref.network)) return unreadableAnswer("chain-mismatch");
@@ -860,7 +879,7 @@ export function xrplPaymentStatus(form: XrplForm) {
           const c = await classify(contextOf(signed), l.landed, presentedHash, l.decoded);
           if (c !== undefined && c !== "undecodable") met.set(c.transaction, c);
         }
-        const above: Facts<number, XrplReached, XrplCursor> = {
+        const above: Facts<number, XrplReached, Unsealed> = {
           seen: [...met.values()],
           search: { whole: false, ...(query.search === undefined ? {} : { at: query.search }) },
           history: true,
@@ -892,7 +911,7 @@ export function xrplPaymentStatus(form: XrplForm) {
         if (signed === undefined) unparseable();
       }
       let value: Facts<number, XrplReached>["value"];
-      let search: Facts<number, XrplReached, XrplCursor>["search"];
+      let search: Facts<number, XrplReached, Unsealed>["search"];
       let history = from !== undefined && holds(ranges, from, server.validated);
       let accountShown = true;
       let undecoded: Undecoded[] = [];
@@ -911,7 +930,7 @@ export function xrplPaymentStatus(form: XrplForm) {
         // Read whole, the lookup gives the ledger after the last it asked, from which the next call asks on, no validated
         // ledger changing (read-status rule 19).
         const next = l.at ?? (issued === undefined ? undefined : Math.max(lookupAt ?? issued, server.validated + 1));
-        const at: XrplCursor | undefined = next === undefined ? undefined : resumed === undefined ? { ledger: next, lookup: true } : { ...resumed, looked: next };
+        const at: Unsealed | undefined = next === undefined ? undefined : resumed === undefined ? { ledger: next, lookup: true } : { ...resumed, looked: next };
         // A lookup held at a range the server holds and answers without `searchedAll` waits there for a later validated
         // ledger: the next call makes the reads this one made, so it has no range left (read-status rule 13).
         search = { whole: l.whole, ...(at === undefined ? {} : { at }), ...(l.waits === true ? { rangeLeft: false } : {}) };
@@ -991,14 +1010,15 @@ export function xrplPaymentStatus(form: XrplForm) {
         // lookup that found it.
         const found = [...met.values()].find((t) => t.consumed)?.transaction;
         const lookedAt = byHash && "found" in looked ? looked.at : undefined;
-        const cursor = (at: Place): XrplCursor => ({
+        const cursor = (at: Place): Unsealed => ({
           ledger: at.ledger,
           ...(at.seq === undefined ? {} : { seq: at.seq }),
           ...(found === undefined ? {} : { found }),
           ...(counted === undefined ? {} : { counted }),
           ...(lookedAt === undefined ? {} : { looked: lookedAt }),
-          ...(dead && !s.whole ? { end: to } : {}),
+          ...(dead && !s.whole && issued !== undefined ? { end: to } : {}),
         });
+        if (issued !== undefined) began = { ledger: issued, counted: { sequence: 0, tickets: 0 }, ...(lookedAt === undefined ? {} : { looked: lookedAt }) };
         // Read whole, the search gives the ledger after the last it read, from which the next call reads on, no validated
         // ledger changing (read-status rule 19); a listing the server began above the ledger asked gives none, so that the
         // next call asks for the ledgers it left out.
@@ -1013,7 +1033,7 @@ export function xrplPaymentStatus(form: XrplForm) {
       // Without the history a value read consumed or lapsed is no evidence; with no position at issue the read proves no
       // absence, and what the read of the account's state shows stands (read-status rule 18).
       if (issued !== undefined && !history && value !== undefined && (value.consumed || value.lapsed)) value = undefined;
-      const facts: Facts<number, XrplReached, XrplCursor> = {
+      const facts: Facts<number, XrplReached, Unsealed> = {
         seen: [...met.values()],
         ...(value === undefined ? {} : { value }),
         search,
@@ -1048,10 +1068,11 @@ export function xrplPaymentStatus(form: XrplForm) {
         short = shown !== "whole";
       }
       // A listing the payer's account does not show whole, its counts other than the pages' or unread, or, with no count
-      // to ask for, its instrument taken by a transaction no page holds, gives no position: the next call lists the
-      // payer's transactions again from its start, where one left out lies. Counts equal to the pages' show none left
-      // out, the transaction that took the instrument then lying before the issue ledger.
-      if (short && answer.state === "pending") answer = decide({ ...facts, search: { whole: true } }, asked, FULL);
+      // to ask for, its instrument taken by a transaction no page holds, gives the search's start as its position: the
+      // next call lists the payer's transactions again from there, where one left out lies, and on to its own ledger.
+      // Counts equal to the pages' show none left out, the transaction that took the instrument then lying before the
+      // issue ledger.
+      if (short && answer.state === "pending") answer = decide({ ...facts, search: { whole: true, ...(began === undefined ? {} : { at: began }) } }, asked, FULL);
       // An account the validated ledger does not show gives no read of the value: the search decides, and with no act
       // found the answer is search-incomplete, never not-found, since a deleted account may have taken the value.
       if (!accountShown && answer.state === "pending" && answer.reason === "not-found") {
@@ -1068,6 +1089,7 @@ export function xrplPaymentStatus(form: XrplForm) {
       return decide(movedOn(at, begun) ? facts : { ...facts, ended: e.reason }, asked, FULL);
     }
   };
+  return async (ref: XrplRef, reader: XrplReader, query: XrplQuery<XrplRef>): Promise<XrplStatus> => answered(() => paymentKeys(ref), await read(ref, reader, query));
 }
 
 /** The read of an in-band opening, `mpp/session/xrpl`: `xrplPaymentStatus` of the opening's one LCP memo. */
@@ -1155,7 +1177,11 @@ export async function xrplChannelStatus(
   reader: XrplReader,
   query: XrplQuery<XrplChannelRef>,
 ): Promise<XrplStatus> {
-  const fault = precheck(query, isChannelRef(ref), reader, isObject(ref) ? (ref as XrplChannelRef).network : undefined);
+  return answered(() => channelKeys(ref), await channelRead(ref, reader, query));
+}
+
+async function channelRead(ref: XrplChannelRef, reader: XrplReader, query: XrplQuery<XrplChannelRef>): Promise<XrplUnsealed> {
+  const fault = precheck(query, isChannelRef(ref) ? () => channelKeys(ref) : undefined, reader, isObject(ref) ? (ref as XrplChannelRef).network : undefined);
   if (fault !== undefined) return fault;
   if (query.search?.lookup !== undefined || query.search?.looked !== undefined) return unreadableAnswer("unparseable");
   // The issue ledger, the position at issue the reference states (read-status rule 4): the ledger the create must come
@@ -1171,7 +1197,7 @@ export async function xrplChannelStatus(
     // places no act and answers no `before-position` (read-status rules 16, 18 and 19). The read reads nothing more, and
     // answers `pending`, `search-incomplete`, with range left, at the search position given.
     if (issued > first.validated) {
-      const above: Facts<number, XrplReached, XrplCursor> = {
+      const above: Facts<number, XrplReached, Unsealed> = {
         seen: [],
         search: { whole: false, ...(query.search === undefined ? {} : { at: query.search }) },
         history: true,
@@ -1250,7 +1276,7 @@ export async function xrplChannelStatus(
     // The read answers once it finds the create, so its position carries no transaction found.
     const search = s.at === undefined ? { whole: s.whole } : { whole: s.whole, at: { ledger: s.at.ledger, ...(s.at.seq === undefined ? {} : { seq: s.at.seq }) } };
     const value: Facts<number, XrplReached>["value"] = met[0] === undefined ? undefined : { consumed: true, lapsed: false, mark: met[0].mark };
-    const facts: Facts<number, XrplReached, XrplCursor> = {
+    const facts: Facts<number, XrplReached, Unsealed> = {
       seen: met,
       ...(value === undefined ? {} : { value }),
       search,
@@ -1297,13 +1323,13 @@ async function threadOf(
   query: XrplDecideQuery<XrplChannelRef>,
   head: number,
   carried = false,
-): Promise<XrplStatus> {
+): Promise<XrplUnsealed> {
   const after = query.after;
   let link = start;
-  const stop = (reason: UnreadableReason | undefined): XrplStatus => {
+  const stop = (reason: UnreadableReason | undefined): XrplUnsealed => {
     if (reason !== undefined && link.txn === start.txn) return unreadableAnswer(reason);
-    const at: XrplCursor = { ledger: link.ledger, previous: link.txn, ...(link.below === undefined ? {} : { seq: link.below }) };
-    const facts: Facts<number, XrplReached, XrplCursor> = { seen: [], search: { whole: false, at }, history: true, through: head };
+    const at: Unsealed = { ledger: link.ledger, previous: link.txn, ...(link.below === undefined ? {} : { seq: link.below }) };
+    const facts: Facts<number, XrplReached, Unsealed> = { seen: [], search: { whole: false, at }, history: true, through: head };
     return decide(facts, query, NONE);
   };
   for (let steps = 0; ; steps++) {
@@ -1326,7 +1352,7 @@ async function threadOf(
     const known = met.length;
     if (!(await take(l, answered.decoded))) return stop("unparseable");
     if (met.length > known) {
-      const facts: Facts<number, XrplReached, XrplCursor> = {
+      const facts: Facts<number, XrplReached, Unsealed> = {
         seen: met,
         value: { consumed: true, lapsed: false, mark: "validated" },
         search: { whole: true },

@@ -246,14 +246,18 @@ export type XrplReached = XrplMark | "current";
  * `previous`, each step reaching an earlier transaction (read-status rule 19). `end`, on the read of a payment or an
  * opening, the search's fixed end: the validated ledger of the call that first read that the payment presented can no
  * longer land, its sequence number or ticket taken or its `LastLedgerSequence` passed, to which every later call reads,
- * however far the ledger has moved on; on a position of a search that has range left below it alone, so that a search
- * read whole to it that proves no absence reads on with the ledger. A search read whole gives the ledger after the last
- * it read, but where the payer's account does not show its listing whole (`xrplStatus`), or, for the lookup of a payment presented by its hash alone, the same with `lookup`: validated ledgers are
- * final, so the next call reads none of them again. `undecoded` holds the items the search
- * could not decode, by their hashes, in upper case, which `decide` writes (read-status rule 19): the search reads on past
- * each, and the next call names it again without reading it again; absent where the search met none.
+ * however far the ledger has moved on; on a position of a search from a position at issue that has range left below it
+ * alone, so that a search read whole to it that proves no absence reads on with the ledger. A search read whole gives
+ * the ledger after the last it read, or, for the lookup of a payment presented by its hash alone, the same with
+ * `lookup`: validated ledgers are final, so the next call reads none of them again; but where the payer's account does
+ * not show its listing whole (`xrplStatus`), it gives its start. `undecoded` holds the items the search could not
+ * decode, by their hashes, in upper case, which `decide` writes (read-status rule 19): the search reads on past each,
+ * and the next call names it again without reading it again; absent where the search met none. `check`, the digest
+ * of the keys of the payment, or the channel, the search is for and of every member here but `undecoded` (`checkOf`): a
+ * position of another's search, or one a writer changed, is `unparseable`.
  */
 export interface XrplCursor extends CarriesUndecoded {
+  readonly check: string;
   readonly ledger: number;
   readonly seq?: number;
   readonly found?: string;

@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { ReaderError } from "../src/evm.js";
 import { exactXrpl } from "../src/x402-exact-xrpl.js";
 import { XRPL_MAX_PAGES, xrplChargeStatus, type XrplCursor, type XrplLanded, type XrplReader, type XrplStatus } from "../src/xrpl.js";
-import { ISSUE_HASH, issuedAt, stating } from "./fixtures/xrpl-position.js";
+import { ISSUE_HASH, issuedAt, stating, unchecked } from "./fixtures/xrpl-position.js";
 import { landed, txHash, xrplReader } from "./fixtures/xrpl-reader.js";
 import { rowsOf } from "./rows.js";
 
@@ -77,7 +77,7 @@ async function readRow(row: ReadRow, pages?: (l: XrplLanded | undefined) => Xrpl
 describe("x402-exact-xrpl.json read: the read by the instrument, its signer and its authority", () => {
   for (const row of rowsOf<ReadRow>(V.read.rows, "x402-exact-xrpl.json read.rows", { exact: 11 })) {
     it(row.case, async () => {
-      expect(await readRow(row)).toStrictEqual(row.expect);
+      expect(unchecked(await readRow(row))).toStrictEqual(row.expect);
     });
   }
 });
@@ -86,7 +86,7 @@ describe("x402-exact-xrpl.json read: the read by the instrument, its signer and 
 describe("x402-exact-xrpl.json read: the same rows where the option states no position at issue", () => {
   for (const row of rowsOf<ReadRow>(V.read.rows, "x402-exact-xrpl.json read.rows", { exact: 11 })) {
     it(row.case, async () => {
-      expect(await readRow(row, undefined, V.V2.accepted)).toStrictEqual(row.unstated ?? row.expect);
+      expect(unchecked(await readRow(row, undefined, V.V2.accepted))).toStrictEqual(row.unstated ?? row.expect);
     });
   }
 });
@@ -195,8 +195,8 @@ describe("x402/exact/xrpl read: a search resumed across calls", () => {
     return answers;
   };
   /** The first call answers `search-incomplete` at `search`, and the call that resumes there answers as the control. */
-  const expectResumed = (answers: readonly XrplStatus[], search: XrplCursor, control: XrplStatus | undefined): void => {
-    expect(answers.map((a) => (a.state === "pending" ? [a.state, a.reason, a.search] : [a.state]))).toStrictEqual([
+  const expectResumed = (answers: readonly XrplStatus[], search: Omit<XrplCursor, "check">, control: XrplStatus | undefined): void => {
+    expect(answers.map((a) => (a.state === "pending" ? [a.state, a.reason, unchecked(a).search] : [a.state]))).toStrictEqual([
       ["pending", "search-incomplete", search],
       [control?.state],
     ]);
@@ -282,7 +282,7 @@ describe("x402/exact/xrpl read: a search resumed across calls", () => {
     const query = { act: "payment", finality: "validated" } as const;
     const answer = await exactXrpl.status(ref, flaky, query);
     // Held at the page out of form, the act's own place, the filler before it counted.
-    expect(answer).toStrictEqual({ state: "pending", reason: "search-incomplete", search: { ledger: 970, seq: 0, counted: { sequence: 1, tickets: 0 }, end: 1000 }, rangeLeft: true, foreign: [] });
+    expect(unchecked(answer)).toStrictEqual({ state: "pending", reason: "search-incomplete", search: { ledger: 970, seq: 0, counted: { sequence: 1, tickets: 0 }, end: 1000 }, rangeLeft: true, foreign: [] });
     const search = (answer as { search: XrplCursor }).search;
     expect(await exactXrpl.status(ref, serverOf(row, txs, 1, false), { ...query, search })).toMatchObject({
       state: "settled",
@@ -306,7 +306,7 @@ describe("x402/exact/xrpl read: a search resumed across calls", () => {
       },
     };
     const answers = await resumed(row, () => faulty);
-    expect(answers).toStrictEqual([
+    expect(answers.map(unchecked)).toStrictEqual([
       { state: "pending", reason: "search-incomplete", search: { ledger: 970, seq: 1, counted: { sequence: 2, tickets: 0 }, end: 1000 }, rangeLeft: true, foreign: [] },
       { state: "unreadable", reason: "too-large", foreign: [] },
     ]);
@@ -325,7 +325,7 @@ describe("x402/exact/xrpl read: a search resumed across calls", () => {
       const limited = serverOf(row, txs, 2, true);
       return { ...limited, tx: async (h, r) => (h === took.hash ? answer(h, r) : limited.tx(h, r)) };
     };
-    const states = (answers: readonly XrplStatus[]) => answers.map((a) => (a.state === "pending" ? [a.state, a.reason, a.search] : [a.state, "reason" in a ? a.reason : undefined]));
+    const states = (answers: readonly XrplStatus[]) => answers.map((a) => (a.state === "pending" ? [a.state, a.reason, unchecked(a).search] : [a.state, "reason" in a ? a.reason : undefined]));
     const moving = [["pending", "search-incomplete", { ledger: 995, seq: 0, found: took.hash, counted: { sequence: 2, tickets: 0 }, end: 1000 }]];
     const failing = withTook(async () => {
       throw new ReaderError("transport", "rate limited");
@@ -376,8 +376,8 @@ describe("mpp/charge/xrpl read: a payment presented by its hash alone, issued mo
 
   it("shows it absent in ranges rippled serves, in one call or across calls through a server that serves two a read", async () => {
     const notFound = { state: "pending", reason: "not-found", search: { ledger: VALIDATED + 1, lookup: true }, rangeLeft: false, foreign: [] };
-    expect(await read(Infinity)).toStrictEqual([notFound]);
-    expect(await read(2)).toStrictEqual([
+    expect((await read(Infinity)).map(unchecked)).toStrictEqual([notFound]);
+    expect((await read(2)).map(unchecked)).toStrictEqual([
       { state: "pending", reason: "search-incomplete", search: { ledger: FROM + 2 * 1001, lookup: true }, rangeLeft: true, foreign: [] },
       { state: "pending", reason: "search-incomplete", search: { ledger: FROM + 4 * 1001, lookup: true }, rangeLeft: true, foreign: [] },
       notFound,
@@ -407,9 +407,9 @@ describe("mpp/charge/xrpl read: a payment presented by its hash alone, issued mo
       return answers;
     };
     const held = { state: "pending", reason: "search-incomplete", search: { ledger: gap.min, lookup: true }, rangeLeft: true, foreign: [] };
-    expect(await reads(`1-${gap.min - 1},${gap.max + 1}-${VALIDATED}`)).toStrictEqual([held, { state: "unreadable", reason: "history-gap", foreign: [] }]);
+    expect((await reads(`1-${gap.min - 1},${gap.max + 1}-${VALIDATED}`)).map(unchecked)).toStrictEqual([held, { state: "unreadable", reason: "history-gap", foreign: [] }]);
     const waits = { ...held, rangeLeft: false };
-    expect(await reads(`1-${VALIDATED}`)).toStrictEqual([waits, waits, waits]);
+    expect((await reads(`1-${VALIDATED}`)).map(unchecked)).toStrictEqual([waits, waits, waits]);
   });
 });
 
