@@ -311,15 +311,16 @@ function uptoFacilitator(network: XrplNetwork, node: XrplNode): SchemeNetworkFac
 
 /**
  * The answer of the module's read for a claim that delivered the charge (`claim`, the transaction the record holds),
- * from lcp's read of the channel's create (`lcp`): `settled` naming the claim where lcp settles the payment, after the
- * agreement the option states; lcp's own `failed` where it fails it (a create at or before the agreement, a channel
- * another account opened), the claim's having moved nothing for the sale's agreement; otherwise lcp's `pending` or
- * `unreadable`, a `pending` naming the claim, which landed, and carrying lcp's search position and range whole, so
- * that the next read resumes lcp's search where it stood. `mine` is whether this call presents that claim.
+ * from lcp's read of the channel's create (`lcp`): `settled` where lcp settles the payment, after the agreement the
+ * option states; `failed` where lcp fails it (a create at or before the agreement, a channel another account opened),
+ * by lcp's reason and through lcp's head; otherwise lcp's `pending` or `unreadable`, a `pending` carrying lcp's search
+ * position and range whole, so that the next read resumes lcp's search where it stood. Every answer that names a
+ * transaction names the claim, the settler's own, which moved the money: never the create lcp's answer may name, the
+ * payer's, which `/settle` would otherwise name. `mine` is whether this call presents that claim.
  */
 function byLcp(lcp: XrplStatus, claim: string, mine: boolean): XrplStatus {
   if (lcp.state === "settled") return { state: "settled", transaction: claim, finality: "validated", presented: mine ? "yes" : "no", foreign: lcp.foreign };
-  if (lcp.state === "pending") return { ...lcp, transaction: claim };
+  if (lcp.state === "pending" || lcp.state === "failed") return { ...lcp, transaction: claim };
   return lcp;
 }
 

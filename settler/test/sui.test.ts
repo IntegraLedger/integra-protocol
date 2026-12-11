@@ -609,8 +609,8 @@ describe("an input the buyer has spent since signing", () => {
 // A client retry's shape on Sui (V4's row): the payment presented lapsed, and R2, the client's payment signed again over
 // H under another digest, landed at checkpoint 8, after the option's position at issue, 5, and before the claim, when
 // the newest checkpoint was 9. The settler used to read that checkpoint at the claim and start lcp's search after it,
-// which never meets R2; the read now starts at the position at issue the option states (Sui's read holds it to no hash:
-// rule 7 of the rule of the end).
+// which never meets R2; the read now starts at the position at issue the option states, which Sui's read holds to no
+// hash, since no failed answer rests on it.
 describe("a payment signed again under H that landed before the claim, read through the module's record from the position at issue the option states", () => {
   const ROW = V.V4.status.find((r: { case: string }) => r.case.startsWith("lapsed; the search finds R2, signed again over H")) as ReaderRow & { expect: { transaction: string } };
   const stating = (number: string) => ({ ...O, extra: { ...O.extra, legalContextPosition: { number, hash: V.V4.ref.position.hash } } }) as PaymentRequirements;

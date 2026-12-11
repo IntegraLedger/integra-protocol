@@ -144,7 +144,7 @@ describe("a relayed NEAR payment carrying H to the payee, read through the settl
 // A client retry's shape on NEAR: the payment landed at 200,000,010, after the option was issued at 200,000,000 and
 // before the claim, when the final block was 200,000,050. The settler used to read that final block at the claim and
 // start lcp's read after it, which never meets the change; the read now starts at the position at issue the option
-// states (NEAR's read holds it to no hash: rule 7 of the rule of the end).
+// states, which NEAR's read holds to no hash, since no failed answer rests on it.
 describe("a NEAR payment that landed between the option's issue and the claim, read from the position at issue the option states", () => {
   /** The payment under its option stating `at` as its position at issue, a height and a block hash, as the seller writes it. */
   const stating = (at: number) => {

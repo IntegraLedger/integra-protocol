@@ -580,6 +580,10 @@ describe("lcp's V3 payment through the settler's /supported, /verify and /settle
     let now = rowNode({ case: "submitted", finalized: "94", head: "94", valid: lapse.valid!, nonceFinal: "0", nonceHead: "0", raws: bare });
     const base = await settlerOn((method, params) => (method === "author_submitExtrinsic" ? { result: V.V3.expectHash } : now(method, params)), 2_000);
     expect(await settle(base)).toEqual({ success: false, errorReason: "settlement_pending", transaction: V.V3.expectHash, network: NETWORK });
+    // Kept in the module's state before the submission: the head the chain validated the extrinsic at, 50, and, the
+    // option stating no position, the block after the finalized head read then, 94, from which the search starts.
+    const kept = await db!.pool.query<{ key: string; value: unknown }>("SELECT key, value FROM module_state WHERE module = 'polkadot'");
+    expect(kept.rows).toEqual([{ key: `start:${NETWORK}:${V.V3.expectHash}`, value: { next: { $bigint: "95" }, validated: { $bigint: "50" } } }]);
     now = rowNode({ ...lapse, valid: "invalid", raws: bare });
     // The answer names the extrinsic the settler submitted, by the hash its pending answer named.
     expect(await settle(base)).toEqual({ success: false, errorReason: "settlement_pending", transaction: V.V3.expectHash, network: NETWORK });

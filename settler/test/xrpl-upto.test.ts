@@ -243,10 +243,13 @@ describe("x402/upto/xrpl through the XRPL module", () => {
     expect(methods().filter((m) => m === "submit")).toHaveLength(1);
   });
 
-  it("gives no success for a claim on a channel created before the ledger its agreement settled by: lcp's read fails it, before-position, and the answer names the claim", async () => {
+  it.each([
+    ["940, below the agreement's 950: lcp's read names no transaction", 940],
+    ["950, the agreement's own ledger, every transaction of which is at or before it: lcp's read names the create", 950],
+  ])("gives no success for a claim on a channel created at ledger %s; failed, before-position, and the answer names the claim", async (_name, at) => {
     const s = await serve();
-    // The create, the channel's last modifier, at ledger 940, below the agreement's 950.
-    created = 940;
+    // The create, the channel's last modifier.
+    created = at;
     const settleTerms = O_SETTLE;
     const blob = settlement(SERVER, settleTerms.amount);
     const paid = { ...P, payload: { ...P.payload, settlementTransaction: blob } };

@@ -382,9 +382,9 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
 
     /**
      * lcp's read of the attempt's instrument through its module, ending by the attempt's `waitUntil`, resuming from
-     * `search`, the search position the row holds for the attempt's body (`searchOf`), given back as it was stored. A
-     * read the deadline leaves no time for is not made, and one that fails is given to the operator log: either leaves
-     * the instrument live, as an unreadable answer does.
+     * `search`, the search position the row holds (`readHeld`), given back as it was stored. A read the deadline leaves
+     * no time for is not made, and one that fails is given to the operator log: either leaves the instrument live, as an
+     * unreadable answer does.
      */
     async function readChain(a: Attempt, held: { search?: unknown; transaction?: string | undefined }): Promise<ChainRead> {
       if (a.waitUntil - performance.now() <= 0) return UNREAD;
@@ -938,13 +938,23 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
     }
 
     /**
-     * The search position the row holds for the attempt's payment: the row's, where the attempt presents the body that
-     * claimed the row, whose reads made it; none for another body under the same instrument, which a position made for
-     * another payment does not fit (its read answers it `unparseable`), so that its read starts at the position at issue
-     * its own option states.
+     * lcp's read of the attempt's payment resuming from the search position the row holds, given back as it was stored:
+     * lcp binds a position to the payment it was made for (its network, the instrument with its own bound, H and the
+     * position at issue), not to the body's every member, so a repeat whose requirements the server built again for the
+     * paid request resumes from it as well. Where the attempt presents another body than the one that claimed the row and
+     * the read refuses the position as another payment's (`unreadable`, `unparseable`), it reads again from the position
+     * at issue that body's own option states. `storable`: whether the read's search position may take the row's place,
+     * true for the body that claimed the row and for a read that took the row's position, so that no read of another
+     * payment replaces the claim's.
      */
-    function searchOf(a: Attempt, row: Row): unknown {
-      return row.body !== undefined && row.body === bodyOf(a.payment, a.instrumented) ? row.search : undefined;
+    async function readHeld(a: Attempt, row: Row): Promise<{ read: ChainRead; storable: boolean }> {
+      const claimBody = row.body !== undefined && row.body === bodyOf(a.payment, a.instrumented);
+      const transaction = row.transaction;
+      if (row.search === undefined) return { read: await readChain(a, { transaction }), storable: claimBody };
+      const read = await readChain(a, { search: row.search, transaction });
+      const refused = read.outcome === "live" && read.answer.state === "unreadable" && read.answer.reason === "unparseable";
+      if (claimBody || !refused) return { read, storable: true };
+      return { read: await readChain(a, { transaction }), storable: false };
     }
 
     /**
@@ -966,7 +976,7 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
       for (;;) {
         if (current.final) return answerFinal(a, current);
         if (current.heldUntil <= Date.now()) {
-          const read = await readChain(a, { search: searchOf(a, current), transaction: current.transaction });
+          const { read } = await readHeld(a, current);
           // This settle holds no claim: it ends no hold.
           if (read.outcome === "final") return byFinalRead(a, read, current.sent, current.submitted, current.body === bodyOf(a.payment, a.instrumented), undefined, current.payer, current.claimed, undefined, givenOf(current));
           const landed = landedAt(read.answer);
@@ -1026,14 +1036,12 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
         }
       }
       const now = spent ? took : await resent(a, took);
-      // The row's search position, only for the body that claimed it; a read of another body keeps none.
-      const own = searchOf(a, now);
       const claimBody = now.body === bodyOf(a.payment, a.instrumented);
-      const read = await readChain(a, { search: own, transaction: now.transaction });
+      const { read, storable } = await readHeld(a, now);
       const atHead = givenOf(took);
       if (read.outcome === "final") return byFinalRead(a, read, now.sent, now.submitted, claimBody, now.fence, now.payer, now.claimed, undefined, atHead);
       const live = read.answer;
-      const search = claimBody ? learnt(live) : {};
+      const search = storable ? learnt(live) : {};
       const again =
         (live.state === "pending" && (unsentOnce(a.instrumented, now, live) || (await stillTaken(a, live)))) || unnamed(a, took);
       if (again) {
@@ -1071,7 +1079,7 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
           }
           // The claim was given to the class before and its row names nothing: the check may refuse the submission's own
           // transaction, landed since this repeat's read. The read is made again, and decides.
-          const after = await readChain(a, { search: search.search ?? own, transaction: now.transaction });
+          const after = await readChain(a, { search: search.search ?? now.search, transaction: now.transaction });
           if (after.outcome === "final") return byFinalRead(a, after, now.sent, now.submitted, true, now.fence, now.payer, now.claimed, undefined, atHead);
           const then = after.answer;
           await release(a, now.fence, learnt(then).search === undefined ? search : learnt(then));
@@ -1079,7 +1087,7 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
           if (landed !== undefined) return withheld(a, landed, { ...about(a), event: "refusal-withheld", reason });
           return unexpectedSettle(log, { ...about(a), event: "claim-unread", reason: then.reason, refused: reason });
         }
-        return submit(a, now.payer, now.sent, now.claimed, search.search ?? own, now.fence, now.submitted ? { names, unnamed, atHead } : undefined);
+        return submit(a, now.payer, now.sent, now.claimed, search.search ?? now.search, now.fence, now.submitted ? { names, unnamed, atHead } : undefined);
       }
       await release(a, now.fence, search);
       const landed = landedAt(live);

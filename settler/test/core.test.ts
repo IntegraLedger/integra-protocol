@@ -126,6 +126,12 @@ class Ledger {
   unshown = false;
   /** True where a consumed nonce's transaction is above the mark the read reads at: `pending`, `below-mark`, naming it. */
   belowMark = false;
+  /**
+   * True where `/read` holds a search position to the payment it was made for, as lcp binds one: a position given whose
+   * `for` is not the payment's `validBefore` (another payment under the same nonce, with its own bound) is `unreadable`,
+   * `unparseable`. The positions `search` gives then name `for`.
+   */
+  binds = false;
   static key(b: { signer: string; token: string; value: string }): string {
     return `${b.signer}|${b.token}|${b.value}`;
   }
@@ -146,6 +152,8 @@ class Ledger {
       return { transaction, included: true };
     }
     if (path === "/read") {
+      const given = (body as { search?: { for?: string } | null }).search;
+      if (this.binds && given !== null && given !== undefined && given.for !== b.validBefore) return { state: "unreadable", reason: "unparseable", foreign: [] };
       const transaction = this.consumed.get(Ledger.key(b));
       if (transaction !== undefined && this.unshown) return { state: "pending", reason: "agreement-unshown", transaction, rangeLeft: false, foreign: [] };
       if (transaction !== undefined && this.belowMark) {
@@ -376,6 +384,41 @@ describe("the record", () => {
     // The third read resumes from the position the second gave, the act it named among it, never from the first.
     expect(reads).toEqual([null, first, named]);
     expect(ledger.sends).toEqual([]);
+  });
+
+  it("hands the row's search position to a repeat whose requirements the server built again, which binds the same payment", async () => {
+    sender = await stub((path, b) => ledger.answer(path, b), () => false);
+    await sender.close();
+    await start({ sender: sender.url });
+    ledger.binds = true;
+    const validBefore = (V2.payload["authorization"] as Authorization).validBefore;
+    ledger.search = { for: validBefore, end: { bigint: "9007199254740993" } };
+    expect(await settle(body())).toMatchObject({ success: false, transaction: "" });
+    // The paid request's requirements, built again with a member the payment's binding does not hold.
+    await settle(body(V2, { extra: { ...O.extra, built: "again" } }));
+    const reads = node!.calls.filter((c) => c.path === "/read").map((c) => (c.body as { search: unknown }).search);
+    expect(reads).toEqual([null, ledger.search]);
+  });
+
+  it("reads another payment under the claimed nonce from its own option where it refuses the row's position, and keeps the row's", async () => {
+    sender = await stub((path, b) => ledger.answer(path, b), () => false);
+    await sender.close();
+    await start({ sender: sender.url });
+    ledger.binds = true;
+    const validBefore = (V2.payload["authorization"] as Authorization).validBefore;
+    const claims = { for: validBefore, end: { bigint: "9007199254740993" } };
+    ledger.search = claims;
+    expect(await settle(body())).toMatchObject({ success: false, transaction: "" });
+    // A copy signed again under the nonce with another validBefore: another payment, whose read refuses the claim's
+    // position, and is made again from its own option.
+    const copy = payment({ validBefore: String(LEDGER_NOW + 60) });
+    ledger.search = { for: String(LEDGER_NOW + 60), end: { bigint: "1" } };
+    expect(await settle(body(copy))).toEqual(held(""));
+    const reads = node!.calls.filter((c) => c.path === "/read").map((c) => (c.body as { search: unknown }).search);
+    expect(reads).toEqual([null, claims, null]);
+    // The row's position is still the claim's: the copy's read replaced nothing.
+    const row = await db.pool.query<{ search: unknown }>("SELECT search FROM instrument");
+    expect(row.rows).toEqual([{ search: { for: validBefore, end: { $bigint: "9007199254740993" } } }]);
   });
 
   it("answers a success that names no transaction, as x402's upto class answers a settle of zero, only once it is stored final: a repeat sends nothing", async () => {

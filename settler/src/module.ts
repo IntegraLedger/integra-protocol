@@ -317,7 +317,8 @@ export interface RecordNeeds<P = X402Payment> {
    * payment answers, as the seller issued it, and from no position the settler reads: where the option states none, it
    * searches as its pairing does with no position. `search` is the search position the last live answer for the
    * payment returned, as that answer gave it, which the read resumes from: the record stores it whole and gives it back
-   * unchanged, and only for the body that claimed the row, a position being bound to the payment it was made for.
+   * unchanged. lcp binds a position to the payment it was made for; where a read of another body under the instrument
+   * refuses the row's as another payment's (`unparseable`), the core reads that body again with none.
    * `transaction` is the transaction the record holds for the claim, the one the module's `settle` named (or the
    * instrument's own id), where it holds one, for a pairing whose read reads a transaction its caller names.
    */
