@@ -24,10 +24,8 @@ const TX: Record<string, string> = {
   ...Object.fromEntries(Object.entries(V.search as Record<string, { transactionBase64: string }>).map(([k, v]) => [k, v.transactionBase64])),
 };
 const POSITION = BigInt(V.V4.ref.position.number);
-/** A position at issue a reference states, in the read's own form, with the digest of checkpoint 5. */
+/** A position at issue a reference states, in the read's own form, with the digest V4's reference states. */
 const at = (checkpoint: bigint) => ({ number: checkpoint, hash: V.V4.ref.position.hash as string });
-/** The digests the endpoint serves checkpoints 5 and 6 under: Sui testnet's own (V4's checkpoints). */
-const CHECKPOINTS: Record<string, string> = V.V4.checkpoints;
 /** The query of V4's rows: the act payment at the one mark, read from the position V4's reference states. */
 const Q = { act: "payment", finality: "final" } as const;
 const UNPARSEABLE = { state: "unreadable", reason: "unparseable", foreign: [] };
@@ -47,7 +45,7 @@ const settledAt = (digest: string, checkpoint: string) => ({
 });
 const GAP = { state: "unreadable", reason: "history-gap", foreign: [] };
 /** An absent digest, counted unconsumed only by its lookup and the search for H read whole to checkpoint 9 (rules 12, 15). */
-const UNPROVEN_AT_9 = { state: "pending", reason: "absence-unproven", search: { checkpoint: "9", issued: V.V4.ref.position }, rangeLeft: false, foreign: [] };
+const UNPROVEN_AT_9 = { state: "pending", reason: "absence-unproven", search: { checkpoint: "9" }, rangeLeft: false, foreign: [] };
 /** The recover input for a digest. */
 const input = (network: string, digest: unknown) => ({ network, tx: digest, option: O }) as never;
 
@@ -69,10 +67,9 @@ type Page =
   | { transactions: NonNullable<Answer>[]; hasNextPage: boolean; endCursor: string | null | { $repeat: [string, number] } }
   | "reader-error";
 /** A search position as the vectors write it: its checkpoint and head in decimal. */
-type Position = { checkpoint: string; head?: string; cursor?: string; issued?: { number: string; hash: string } };
+type Position = { checkpoint: string; head?: string; cursor?: string };
 /** A search position in the read's own form. */
 const positionOf = (p: Position) => ({
-  ...(p.issued === undefined ? {} : { issued: { number: BigInt(p.issued.number), hash: p.issued.hash } }),
   checkpoint: BigInt(p.checkpoint),
   ...(p.head === undefined ? {} : { head: BigInt(p.head) }),
   ...(p.cursor === undefined ? {} : { cursor: p.cursor }),
@@ -93,30 +90,21 @@ function executed(a: NonNullable<Answer>) {
  * A scripted reader. `firstCheckpoint` is the endpoint's available range's first checkpoint; null states none.
  * `searchRange` is the range it states for the sender filter, and `pages` the search's pages in order, a page past
  * them or `"reader-error"` rejecting; `searches` records the `afterCheckpoint` of each page asked, and `cursors` the
- * cursor each was asked with. `checkpoints` gives, for a checkpoint by its number, the digest the endpoint serves it
- * under in place of V4's: null where it holds none, `"reader-error"` where the read of it fails; `digests` records the
- * checkpoints whose digest was asked for.
+ * cursor each was asked with.
  */
 function reader(
   network: string,
   answer: Answer | "error",
   epoch = "1234",
   firstCheckpoint: string | null = null,
-  search: { searchRange?: { first: string; last: string; epoch: string }; pages?: Page[]; checkpoints?: Record<string, string | null> } = {},
-): SuiReader & { calls: number; searches: bigint[]; cursors: (string | null)[]; asked: { sender: string; before: bigint }[]; digests: string[] } {
+  search: { searchRange?: { first: string; last: string; epoch: string }; pages?: Page[] } = {},
+): SuiReader & { calls: number; searches: bigint[]; cursors: (string | null)[]; asked: { sender: string; before: bigint }[] } {
   const r = {
     network: network as SuiReader["network"],
     calls: 0,
     searches: [] as bigint[],
     cursors: [] as (string | null)[],
     asked: [] as { sender: string; before: bigint }[],
-    digests: [] as string[],
-    async checkpointDigest(n: bigint) {
-      r.digests.push(n.toString());
-      const digest = { ...CHECKPOINTS, ...search.checkpoints }[n.toString()] ?? null;
-      if (digest === "reader-error") throw new ReaderError("timeout");
-      return digest;
-    },
     async read() {
       r.calls++;
       if (answer === "error") throw new ReaderError("timeout");
@@ -404,8 +392,7 @@ describe("V4 · status and recover", () => {
   for (const row of rowsOf(V.V4.status, "x402-exact-sui.json V4.status")) {
     it(`status: ${row.case}`, async () => {
       const own = row.tx === undefined ? {} : { digest: V.search[row.tx].digest, untilEpoch: row.untilEpoch };
-      const stated = row.position === undefined ? {} : { position: row.position };
-      const ref = refOf({ ...V.V4.ref, network: row.refNetwork ?? V.V4.ref.network, ...own, ...stated });
+      const ref = refOf({ ...V.V4.ref, network: row.refNetwork ?? V.V4.ref.network, ...own });
       const network = row.readerNetwork ?? V.V4.ref.network;
       const r = reader(network, row.readerError ? "error" : row.answer, row.epoch, row.firstCheckpoint ?? null, row);
       const position: Position | undefined = row.query?.search;
@@ -413,7 +400,6 @@ describe("V4 · status and recover", () => {
       expect(plain(await exactSui.status(ref, r, q))).toEqual(row.expect);
       expect(r.calls).toBeLessThanOrEqual(1);
       if (row.expectSearchFrom !== undefined) expect(r.searches[0]).toBe(BigInt(row.expectSearchFrom));
-      if (row.expectDigests !== undefined) expect(r.digests).toEqual(row.expectDigests);
       if (row.expectSearches !== undefined) expect(r.searches).toHaveLength(row.expectSearches);
       if (row.expectCursors !== undefined) expect(r.cursors).toEqual(row.expectCursors);
       // The search reads the reference's sender, from the reference's position or the search's own, to one past its
@@ -450,9 +436,6 @@ describe("V4 · status and recover", () => {
           return { tx: null, epoch: 1235n, firstCheckpoint } as never;
         },
         async search(): Promise<never> {
-          throw new Error("no search");
-        },
-        async checkpointDigest(): Promise<never> {
           throw new Error("no search");
         },
       };
@@ -505,9 +488,6 @@ describe("V4 · status and recover", () => {
         return { tx: landed, epoch: 99n, firstCheckpoint: 0n };
       },
       async search(): Promise<never> {
-        throw new Error("no search");
-      },
-      async checkpointDigest(): Promise<never> {
         throw new Error("no search");
       },
     };
@@ -620,9 +600,6 @@ describe("V4 · status and recover", () => {
         network: V.V4.ref.network,
         read: async () => ({ tx: { transactionBcs: Uint8Array.from(bytes), status: "SUCCESS", checkpoint: 7n, balanceChanges: [] }, epoch: 1234n, firstCheckpoint: null }),
         search: async () => {
-          throw new Error("no search");
-        },
-        checkpointDigest: async () => {
           throw new Error("no search");
         },
       };

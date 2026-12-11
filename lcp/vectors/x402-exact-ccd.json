@@ -561,13 +561,9 @@
   ]
  },
  "D5": {
-  "about": "Constructed fixtures, marked so: a node written by hand, not recorded from a running node. Its last finalized height is final and that block's slot_time slot (milliseconds); the sender's items are listed with their height, number and signed header, their payload in the protocol's binary form (raw_payload) and their outcome (GetBlockItemStatus). A header's energy is the whole energy its sender signed, as D3.signedEnergy states the rule: the item's executionEnergyAmount, 300 for a transfer and 400 for a token update as D3's are, plus 200 for the two signatures and the 94-byte header and the payload's bytes. The account's next number at a finalized height is one past the highest number of its items at or below it, first where none, and at the latest head one past every item's; below created the account does not exist; any other account's next number is others at every height, or none where others is absent; a height in missing is a block the node does not hold, and so is every height below heldFrom, where given, as on a node that does not keep the chain's early history; from its call failFrom of a block's items, counted from 1, the node rejects each, as a rate limit does. From its call probesFrom of the sender's next number, counted from 1, the node rejects each, as a rate limit does. A query's search is the next number to locate and, where it carries one, the range of finalized heights from and to that the bisection locating it had narrowed. A height in outOfForm is a block whose items the node answers out of the reader's form, an item with no header. An undecoded item is one the reader gives by its hash alone; a hidden one is counted in the account's numbers and absent from its block's items. A hint is an item GetBlockItemStatus answers committed, with the height and number the reader read it at. Each row's ref is ref with refSet applied and, where the row gives position, with it as its position, the position at issue, as reference gives it from the option's extra.legalContextPosition (read-status rule 4; the position rows): number, a finalized height, and hash, that block's hash; blocks is the hashes the node answers for the blocks a row's position names, by height: Concordium testnet's own, as grpc.testnet.concordium.com answered GetBlockInfo for heights 50 and 60 on 2026-12-11, and a node that gives its own blocks answers those in their place; a search position's issued is the position at issue a call held to the ledger by that hash (the profile's rule 10); a row that gives none is read with no position; the query asks the act payment at the mark finalized unless it says otherwise. The read's search is not yet shown by a run (the profile's rule 15), so a search read to its end proves no absence, and answers pending, absence-unproven, where it would answer failed, before-position included. Every pending answer states rangeLeft: true where the search stopped before the number after the sender's last at the latest head with a number the next call can locate, false where it read to it or stopped at a number not passed at the last finalized height, which only a later finalized height lets it locate.",
+  "about": "Constructed fixtures, marked so: a node written by hand, not recorded from a running node. Its last finalized height is final and that block's slot_time slot (milliseconds); the sender's items are listed with their height, number and signed header, their payload in the protocol's binary form (raw_payload) and their outcome (GetBlockItemStatus). A header's energy is the whole energy its sender signed, as D3.signedEnergy states the rule: the item's executionEnergyAmount, 300 for a transfer and 400 for a token update as D3's are, plus 200 for the two signatures and the 94-byte header and the payload's bytes. The account's next number at a finalized height is one past the highest number of its items at or below it, first where none, and at the latest head one past every item's; below created the account does not exist; any other account's next number is others at every height, or none where others is absent; a height in missing is a block the node does not hold, and so is every height below heldFrom, where given, as on a node that does not keep the chain's early history; from its call failFrom of a block's items, counted from 1, the node rejects each, as a rate limit does. From its call probesFrom of the sender's next number, counted from 1, the node rejects each, as a rate limit does. A query's search is the next number to locate and, where it carries one, the range of finalized heights from and to that the bisection locating it had narrowed. A height in outOfForm is a block whose items the node answers out of the reader's form, an item with no header. An undecoded item is one the reader gives by its hash alone; a hidden one is counted in the account's numbers and absent from its block's items. A hint is an item GetBlockItemStatus answers committed, with the height and number the reader read it at. Each row's ref is ref with refSet applied and, where the row gives position, with it as its position, the position at issue, as reference gives it from the option's extra.legalContextPosition (read-status rule 4; the position rows): number, a finalized height, and hash, that block's hash, Concordium testnet's own as grpc.testnet.concordium.com answered GetBlockInfo on 2026-12-11; a row that gives none is read with no position; the query asks the act payment at the mark finalized unless it says otherwise. The read's search is not yet shown by a run (the profile's rule 15), so a search read to its end proves no absence, and answers pending, absence-unproven, where it would answer failed, before-position included. Every pending answer states rangeLeft: true where the search stopped before the number after the sender's last at the latest head with a number the next call can locate, false where it read to it or stopped at a number not passed at the last finalized height, which only a later finalized height lets it locate.",
   "reader": {
    "network": "ccd:4221332d34e1694168c2a0c0b3fd0f27"
-  },
-  "blocks": {
-   "50": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482",
-   "60": "4119609e6fe1088e313b325fa0e2013944414f582d9f1a3a8bc7032127a64a7e"
   },
   "transaction": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
   "ref": {
@@ -758,7 +754,7 @@
     }
    },
    {
-    "case": "the act at the signed number, at the position at issue: settled, presented yes, the act deciding wherever it lies (read-status rule 16)",
+    "case": "the act at the signed number, at the position given: settled, presented yes, the act deciding wherever it lies (read-status rule 16)",
     "position": {
      "number": "60",
      "hash": "4119609e6fe1088e313b325fa0e2013944414f582d9f1a3a8bc7032127a64a7e"
@@ -812,7 +808,7 @@
     }
    },
    {
-    "case": "the signed number consumed before the position at issue by a plain transfer, the search read whole from the position and finding no act: absence-unproven, never before-position, while the search's facts are not shown (read-status rules 16 and 25; profile rules 13 and 15)",
+    "case": "the signed number consumed before the position given by a plain transfer, the search read whole from the position and finding no act: absence-unproven, never before-position, while the search's facts are not shown (read-status rules 16 and 25; profile rules 13 and 15)",
     "position": {
      "number": "60",
      "hash": "4119609e6fe1088e313b325fa0e2013944414f582d9f1a3a8bc7032127a64a7e"
@@ -849,18 +845,14 @@
      "state": "pending",
      "reason": "absence-unproven",
      "search": {
-      "next": "8",
-      "issued": {
-       "number": "60",
-       "hash": "4119609e6fe1088e313b325fa0e2013944414f582d9f1a3a8bc7032127a64a7e"
-      }
+      "next": "8"
      },
      "rangeLeft": false,
      "foreign": []
     }
    },
    {
-    "case": "the signed number consumed before the position at issue by a plain transfer, and the payer's payment signed again at the next number, after the position: the act decides first, settled on it, presented no (read-status rule 16)",
+    "case": "the signed number consumed before the position given by a plain transfer, and the payer's payment signed again at the next number, after the position: the act decides first, settled on it, presented no (read-status rule 16)",
     "position": {
      "number": "60",
      "hash": "4119609e6fe1088e313b325fa0e2013944414f582d9f1a3a8bc7032127a64a7e"
@@ -935,7 +927,7 @@
     }
    },
    {
-    "case": "the number not passed at the last finalized height or at the latest head, the expiry not passed, the search for H read from the position at issue to the number after the sender's last with nothing found: instrument-live, at the search's position",
+    "case": "the number not passed at the last finalized height or at the latest head, the expiry not passed, the search for H read from the position given to the number after the sender's last with nothing found: instrument-live, at the search's position",
     "position": {
      "number": "50",
      "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
@@ -950,11 +942,7 @@
      "state": "pending",
      "reason": "instrument-live",
      "search": {
-      "next": "7",
-      "issued": {
-       "number": "50",
-       "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-      }
+      "next": "7"
      },
      "rangeLeft": false,
      "foreign": []
@@ -976,11 +964,7 @@
      "state": "pending",
      "reason": "absence-unproven",
      "search": {
-      "next": "7",
-      "issued": {
-       "number": "50",
-       "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-      }
+      "next": "7"
      },
      "rangeLeft": false,
      "foreign": []
@@ -1099,11 +1083,7 @@
      "state": "pending",
      "reason": "absence-unproven",
      "search": {
-      "next": "8",
-      "issued": {
-       "number": "50",
-       "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-      }
+      "next": "8"
      },
      "rangeLeft": false,
      "foreign": []
@@ -1140,11 +1120,7 @@
      "state": "pending",
      "reason": "absence-unproven",
      "search": {
-      "next": "8",
-      "issued": {
-       "number": "50",
-       "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-      }
+      "next": "8"
      },
      "rangeLeft": false,
      "foreign": []
@@ -1188,11 +1164,7 @@
      "state": "pending",
      "reason": "absence-unproven",
      "search": {
-      "next": "8",
-      "issued": {
-       "number": "50",
-       "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-      }
+      "next": "8"
      },
      "rangeLeft": false,
      "foreign": [
@@ -1327,7 +1299,7 @@
     }
    },
    {
-    "case": "a sender whose account was created after the position at issue, its first number signed: settled",
+    "case": "a sender whose account was created after the position given, its first number signed: settled",
     "refSet": {
      "nonce": "1",
      "signed": "0x4833d10e9f57c873a4b0d967c7073cd124d5baeacc4b001d77ff22efff700c3b"
@@ -1386,7 +1358,7 @@
     }
    },
    {
-    "case": "the account absent at the position at issue, whose block the node does not hold: history-gap",
+    "case": "the account absent at the position given, whose block the node does not hold: history-gap",
     "position": {
      "number": "50",
      "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
@@ -1467,11 +1439,7 @@
      "state": "pending",
      "reason": "search-incomplete",
      "search": {
-      "next": "8",
-      "issued": {
-       "number": "50",
-       "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-      }
+      "next": "8"
      },
      "rangeLeft": false,
      "foreign": []
@@ -1548,11 +1516,7 @@
      ],
      "signer": "3ezotrLdEJLzM7cwvpkGtxGcmSFJ8MZMySUvQynXeV3P8s8wcg",
      "search": {
-      "next": "8",
-      "issued": {
-       "number": "50",
-       "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-      }
+      "next": "8"
      },
      "rangeLeft": false,
      "foreign": []
@@ -1632,11 +1596,7 @@
      "state": "pending",
      "reason": "absence-unproven",
      "search": {
-      "next": "9",
-      "issued": {
-       "number": "50",
-       "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-      }
+      "next": "9"
      },
      "rangeLeft": false,
      "foreign": [
@@ -1704,10 +1664,6 @@
      "reason": "search-incomplete",
      "search": {
       "next": "9",
-      "issued": {
-       "number": "50",
-       "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-      },
       "undecoded": [
        "1c93dc09f66e78222eb0e9d955cc1625bcee5a72dd6fda37b034704532d0a8dd"
       ]
@@ -1811,11 +1767,7 @@
      "search": {
       "next": "8",
       "from": "70",
-      "to": "70",
-      "issued": {
-       "number": "50",
-       "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-      }
+      "to": "70"
      },
      "rangeLeft": true,
      "foreign": []
@@ -1962,11 +1914,7 @@
      "search": {
       "next": "9",
       "from": "64",
-      "to": "64",
-      "issued": {
-       "number": "50",
-       "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-      }
+      "to": "64"
      },
      "rangeLeft": true,
      "foreign": []
@@ -2367,11 +2315,7 @@
      "state": "pending",
      "reason": "search-incomplete",
      "search": {
-      "next": "24",
-      "issued": {
-       "number": "50",
-       "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-      }
+      "next": "24"
      },
      "rangeLeft": true,
      "foreign": []
@@ -2828,11 +2772,7 @@
      "state": "pending",
      "reason": "instrument-live",
      "search": {
-      "next": "7",
-      "issued": {
-       "number": "50",
-       "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-      }
+      "next": "7"
      },
      "rangeLeft": false,
      "foreign": [
@@ -2893,11 +2833,7 @@
      "state": "pending",
      "reason": "instrument-live",
      "search": {
-      "next": "7",
-      "issued": {
-       "number": "50",
-       "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-      }
+      "next": "7"
      },
      "rangeLeft": false,
      "foreign": [
@@ -2972,11 +2908,7 @@
      "state": "pending",
      "reason": "absence-unproven",
      "search": {
-      "next": "9",
-      "issued": {
-       "number": "50",
-       "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-      }
+      "next": "9"
      },
      "rangeLeft": false,
      "foreign": []
@@ -3013,11 +2945,7 @@
      "state": "pending",
      "reason": "absence-unproven",
      "search": {
-      "next": "8",
-      "issued": {
-       "number": "50",
-       "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-      }
+      "next": "8"
      },
      "rangeLeft": false,
      "foreign": []
@@ -3178,11 +3106,7 @@
      "state": "pending",
      "reason": "absence-unproven",
      "search": {
-      "next": "8",
-      "issued": {
-       "number": "50",
-       "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-      }
+      "next": "8"
      },
      "rangeLeft": false,
      "foreign": [
@@ -3243,11 +3167,7 @@
      "state": "pending",
      "reason": "absence-unproven",
      "search": {
-      "next": "8",
-      "issued": {
-       "number": "50",
-       "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-      }
+      "next": "8"
      },
      "rangeLeft": false,
      "foreign": [
@@ -3481,11 +3401,7 @@
      "state": "pending",
      "reason": "absence-unproven",
      "search": {
-      "next": "9",
-      "issued": {
-       "number": "50",
-       "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-      }
+      "next": "9"
      },
      "rangeLeft": false,
      "foreign": [
@@ -3567,11 +3483,7 @@
      "state": "pending",
      "reason": "search-incomplete",
      "search": {
-      "next": "8",
-      "issued": {
-       "number": "50",
-       "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-      }
+      "next": "8"
      },
      "rangeLeft": false,
      "foreign": []
@@ -3626,10 +3538,6 @@
      "reason": "search-incomplete",
      "search": {
       "next": "9",
-      "issued": {
-       "number": "50",
-       "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-      },
       "undecoded": [
        "4544e96569c909b916fbf92ca9fc32aae74840ebf2ff690de84b16cfa53344fe"
       ]
@@ -3658,11 +3566,7 @@
      "state": "pending",
      "reason": "instrument-live",
      "search": {
-      "next": "7",
-      "issued": {
-       "number": "50",
-       "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-      }
+      "next": "7"
      },
      "rangeLeft": false,
      "foreign": []
@@ -3852,11 +3756,7 @@
      "search": {
       "next": "9",
       "from": "64",
-      "to": "64",
-      "issued": {
-       "number": "50",
-       "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-      }
+      "to": "64"
      },
      "rangeLeft": true,
      "foreign": []
@@ -4241,11 +4141,7 @@
      "search": {
       "next": "8",
       "from": "63",
-      "to": "75",
-      "issued": {
-       "number": "50",
-       "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-      }
+      "to": "75"
      },
      "rangeLeft": true,
      "foreign": []
@@ -4320,11 +4216,7 @@
      "search": {
       "next": "8",
       "from": "69",
-      "to": "71",
-      "issued": {
-       "number": "50",
-       "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-      }
+      "to": "71"
      },
      "rangeLeft": true,
      "foreign": []
@@ -4473,11 +4365,7 @@
      "state": "pending",
      "reason": "search-incomplete",
      "search": {
-      "next": "8",
-      "issued": {
-       "number": "50",
-       "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-      }
+      "next": "8"
      },
      "rangeLeft": true,
      "foreign": []
@@ -4608,7 +4496,7 @@
     }
    },
    {
-    "case": "no position at issue, on a node that holds no block below height 50: the bisection from the chain's first block takes a height the node does not hold as below the history it serves, and locates the item at the signed number at 60: settled, presented yes",
+    "case": "no position given, on a node that holds no block below height 50: the bisection from the chain's first block takes a height the node does not hold as below the history it serves, and locates the item at the signed number at 60: settled, presented yes",
     "query": {},
     "node": {
      "final": "100",
@@ -4660,7 +4548,7 @@
     }
    },
    {
-    "case": "no position at issue, on a node that holds no block below height 50, the item at the signed number at 20: the block the bisection locates at the lowest height the node holds does not list it and the node holds none below, so the number passed below the history the node serves; with no position that is no fault, and the search reads the sender's other numbers, each passed below that history too, to its end: search-incomplete, with no range left, never history-gap",
+    "case": "no position given, on a node that holds no block below height 50, the item at the signed number at 20: the block the bisection locates at the lowest height the node holds does not list it and the node holds none below, so the number passed below the history the node serves; with no position that is no fault, and the search reads the sender's other numbers, each passed below that history too, to its end: search-incomplete, with no range left, never history-gap",
     "query": {},
     "node": {
      "final": "100",
@@ -4699,164 +4587,6 @@
      },
      "rangeLeft": false,
      "foreign": []
-    }
-   },
-   {
-    "case": "the same, the position at issue's block 50 stated under another hash than the node serves it under (block 60's): position-mismatch, never an absence (read-status rule 19)",
-    "position": {
-     "number": "50",
-     "hash": "4119609e6fe1088e313b325fa0e2013944414f582d9f1a3a8bc7032127a64a7e"
-    },
-    "node": {
-     "final": "100",
-     "slot": "1790000061000",
-     "first": "7",
-     "items": []
-    },
-    "expect": {
-     "state": "unreadable",
-     "reason": "position-mismatch",
-     "foreign": []
-    }
-   },
-   {
-    "case": "the item at the signed number, a CCD transfer carrying H to the payee, successful, the position at issue's block stated under another hash than the node serves it under: settled, an act found standing",
-    "position": {
-     "number": "50",
-     "hash": "4119609e6fe1088e313b325fa0e2013944414f582d9f1a3a8bc7032127a64a7e"
-    },
-    "node": {
-     "final": "100",
-     "slot": "1790000000000",
-     "first": "7",
-     "items": [
-      {
-       "hash": "f0b1eaa6c10ba6adec5c825c3faf15f70fb1d919c6ea9f2337e1d8796d8e6ff8",
-       "height": "60",
-       "nonce": "7",
-       "sender": "5dab188684c61ac98af4faf30ac944fe73fb022944a2d888046948d062798616",
-       "expiry": "1790000060",
-       "energy": "716",
-       "sponsor": "c4a8710dc6641b10ed1048855ee472629589d18d404850b9083aedef9b93c2c7",
-       "payload": "16bed0c8a8868fe009c7d12fb3e94e63e5f0232b5dac35115e83260bbb79147696004f784d6c63703a7368613235363a30786261373831366266386630316366656134313431343064653564616532323233623030333631613339363137376139636234313066663631663230303135616400000000000f4240",
-       "outcome": {
-        "success": true,
-        "transfers": [
-         {
-          "kind": "ccd",
-          "receiver": "bed0c8a8868fe009c7d12fb3e94e63e5f0232b5dac35115e83260bbb79147696",
-          "amount": "1000000",
-          "memo": "784d6c63703a7368613235363a307862613738313662663866303163666561343134313430646535646165323232336230303336316133393631373761396362343130666636316632303031356164"
-         }
-        ]
-       }
-      }
-     ]
-    },
-    "expect": {
-     "state": "settled",
-     "transaction": "f0b1eaa6c10ba6adec5c825c3faf15f70fb1d919c6ea9f2337e1d8796d8e6ff8",
-     "position": "60",
-     "finality": "finalized",
-     "presented": "yes",
-     "moved": [
-      {
-       "asset": "CCD",
-       "amount": "1000000",
-       "to": "4PnJd77jiMZB3HheYkrynfUGzZtpSERjpzy954eDD3krRf1Wpx",
-       "transaction": "f0b1eaa6c10ba6adec5c825c3faf15f70fb1d919c6ea9f2337e1d8796d8e6ff8",
-       "place": 0,
-       "decimals": 6
-      }
-     ],
-     "signer": "3ezotrLdEJLzM7cwvpkGtxGcmSFJ8MZMySUvQynXeV3P8s8wcg",
-     "foreign": []
-    }
-   },
-   {
-    "case": "the number not passed, the last finalized block past the expiry, on a node that does not hold the position at issue's block: history-gap",
-    "position": {
-     "number": "50",
-     "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-    },
-    "node": {
-     "final": "100",
-     "slot": "1790000061000",
-     "first": "7",
-     "items": [],
-     "missing": [
-      "50"
-     ]
-    },
-    "expect": {
-     "state": "unreadable",
-     "reason": "history-gap",
-     "foreign": []
-    }
-   },
-   {
-    "case": "the same number, resumed from a search position that carries the position at issue an earlier call held, on a node that now gives its block another hash: the hash is not read again, absence-unproven",
-    "position": {
-     "number": "50",
-     "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-    },
-    "node": {
-     "final": "100",
-     "slot": "1790000061000",
-     "first": "7",
-     "items": [],
-     "blocks": {
-      "50": "4119609e6fe1088e313b325fa0e2013944414f582d9f1a3a8bc7032127a64a7e"
-     }
-    },
-    "expect": {
-     "state": "pending",
-     "reason": "absence-unproven",
-     "search": {
-      "next": "7",
-      "issued": {
-       "number": "50",
-       "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-      }
-     },
-     "rangeLeft": false,
-     "foreign": []
-    },
-    "query": {
-     "search": {
-      "next": "7",
-      "issued": {
-       "number": "50",
-       "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-      }
-     }
-    }
-   },
-   {
-    "case": "a search position that carries another position at issue than the reference states: unparseable, with nothing read",
-    "position": {
-     "number": "50",
-     "hash": "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482"
-    },
-    "node": {
-     "final": "100",
-     "slot": "1790000061000",
-     "first": "7",
-     "items": []
-    },
-    "expect": {
-     "state": "unreadable",
-     "reason": "unparseable",
-     "foreign": []
-    },
-    "query": {
-     "search": {
-      "next": "7",
-      "issued": {
-       "number": "50",
-       "hash": "4119609e6fe1088e313b325fa0e2013944414f582d9f1a3a8bc7032127a64a7e"
-      }
-     }
     }
    }
   ],

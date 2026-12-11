@@ -15,8 +15,8 @@ const V = JSON.parse(readFileSync(new URL("../vectors/x402-exact-sui.json", impo
 const { network, payee, sender, digest, untilEpoch, h } = V.V4.ref as Record<string, string>;
 /** V4's reference with no position, in the read's own form. */
 const UNSTATED = { network, payee, sender, digest, untilEpoch, h } as SuiRef & { h: `0x${string}` };
-/** The digest of checkpoint 5, the one V4's reference states: Sui testnet's own (the vector file's V4.checkpoints). */
-const DIGEST: string = V.V4.checkpoints["5"];
+/** A checkpoint digest in base58 (constructed; the read does not hold the ledger to it). */
+const DIGEST = "FhzUmntn7tb24KXo5vYxhgALid2tGVgJT1JwoPFB3JQC";
 const plain = (x: unknown) => JSON.parse(JSON.stringify(x, (_k, v) => (typeof v === "bigint" ? v.toString() : v)));
 
 /** The endpoint: the digest absent, history from checkpoint 0, the sender range to checkpoint 9, one empty page. */
@@ -27,9 +27,6 @@ function endpoint(): SuiReader & { searches: bigint[] } {
     searches,
     async read() {
       return { tx: null, epoch: 1235n, firstCheckpoint: 0n, searchRange: { first: 0n, last: 9n, epoch: 1235n } };
-    },
-    async checkpointDigest(n: bigint) {
-      return V.V4.checkpoints[n.toString()] ?? null;
     },
     async search(_sender: string, after: bigint) {
       searches.push(after);
@@ -44,7 +41,7 @@ describe("a Sui read whose query carries an after at run time", () => {
     const ref = { ...UNSTATED, position: { number: 5n, hash: DIGEST } };
     const a = plain(await exactSui.status(ref, r, { act: "payment", finality: "final", after: 7n } as never));
     expect(r.searches).toEqual([5n]);
-    expect(a).toEqual({ state: "pending", reason: "absence-unproven", search: { checkpoint: "9", issued: { number: "5", hash: DIGEST } }, rangeLeft: false, foreign: [] });
+    expect(a).toEqual({ state: "pending", reason: "absence-unproven", search: { checkpoint: "9" }, rangeLeft: false, foreign: [] });
   });
 
   it("the reference states no position and the query after 5: the digest alone is read, with no search", async () => {

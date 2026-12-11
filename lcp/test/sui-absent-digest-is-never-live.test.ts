@@ -48,9 +48,6 @@ function endpoint(omit: boolean): SuiReader & { searches: bigint[] } {
     async read() {
       return { tx: null, epoch: 1234n, firstCheckpoint: 0n, searchRange: { first: 0n, last: 9n, epoch: 1234n } };
     },
-    async checkpointDigest(n: bigint) {
-      return V.V4.checkpoints[n.toString()] ?? null;
-    },
     async search(_sender: string, after: bigint) {
       searches.push(after);
       return { transactions: omit ? [] : [LISTED], hasNextPage: false, endCursor: null };
@@ -71,7 +68,7 @@ describe("a Sui payment whose presented digest the endpoint answers absent, its 
     const r = endpoint(true);
     const a = plain(await exactSui.status(REF, r, QUERY));
     expect(a.reason).not.toBe("instrument-live");
-    expect(a).toEqual({ state: "pending", reason: "absence-unproven", search: { checkpoint: "9", issued: V.V4.ref.position }, rangeLeft: false, foreign: [] });
+    expect(a).toEqual({ state: "pending", reason: "absence-unproven", search: { checkpoint: "9" }, rangeLeft: false, foreign: [] });
     expect(r.searches).toEqual([POSITION]);
   });
 });

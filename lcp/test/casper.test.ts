@@ -1,6 +1,7 @@
 // Runs vectors/x402-exact-casper.json through the casper entry point. Every expected value is the file's (C1–C4 and
 // the plant, each naming its source there); the digest is also recomputed with the toolkit CEP-3009 names.
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   CASPER_DOMAIN_TYPES,
@@ -63,10 +64,8 @@ type FixtureNode = {
   oddFrom?: { page: number; answer: "null" | "malformed" | "repeat" };
   /** The heights at which every read of the item rejects, as a rate limit makes it. */
   failProbes?: string[];
-  /** The hashes the node serves its blocks under, by height, in place of C4's; no such block for any other. */
-  blocks?: Record<string, string>;
 };
-type Query = { act: "payment" | "agreement"; finality: "finalized"; search?: Record<string, string | number | Stated>; others?: unknown[] };
+type Query = { act: "payment" | "agreement"; finality: "finalized"; search?: Record<string, string | number>; others?: unknown[] };
 /** A position at issue in the vector file's spelling, its number a decimal string. */
 type Stated = { number: string; hash: string };
 
@@ -119,10 +118,6 @@ function nodeReader(n: FixtureNode, ref: { asset: string; from: string; nonce: s
       const item = asset === ref.asset.toLowerCase() && from === ref.from.toLowerCase() && Buffer.from(nonce).toString("hex") === ref.nonce.slice(2);
       return item && n.setFrom !== null && height >= BigInt(n.setFrom);
     },
-    async blockHash(height) {
-      await fail();
-      return height < lowest || height > head ? null : ((n.blocks ?? V.C4.blocks)[height.toString()] ?? null);
-    },
     async blockCalls(height, start): Promise<CasperBlockPage | null> {
       await fail();
       if (height < lowest || height > head) return null;
@@ -143,7 +138,7 @@ const queryOf = (q: Query) => ({
     ? {}
     : {
         search: Object.fromEntries(
-          Object.entries(q.search).map(([k, v]) => [k, k === "unset" || k === "set" || k === "block" ? BigInt(v as string) : k === "issued" ? atIssueOf(v as Stated) : v]),
+          Object.entries(q.search).map(([k, v]) => [k, k === "unset" || k === "set" || k === "block" ? BigInt(v as string) : v]),
         ),
       }),
 });
@@ -327,10 +322,10 @@ describe("x402/exact/casper", () => {
   // option the payment answers, and from nowhere else. A caller that still writes `after` into its query changes nothing.
   describe("C4: the read takes its start from the reference, never from the query", () => {
     const rows = V.C4.rows as { case: string; node: FixtureNode; expectStatus: unknown }[];
-    const below = rows.find((r) => r.case.startsWith("the payer's transfer under H to another account set the item at 4242, before the position at issue"))!;
-    const none = rows.find((r) => r.case.startsWith("no position at issue"))!;
+    const below = rows.find((r) => r.case.startsWith("the payer's transfer under H to another account set the item at 4242, before the position given"))!;
+    const none = rows.find((r) => r.case.startsWith("no position given"))!;
     const { position: _stated, ...bare } = V.C4.ref;
-    const at = (n: bigint) => ({ number: n, hash: V.C4.blocks[n.toString()] as string });
+    const at = (n: bigint) => ({ number: n, hash: createHash("sha256").update(`casper ${n}`).digest("hex") });
     const asked = { act: "payment", finality: "finalized", after: 5100n } as const;
 
     it("a query whose after is above the newest block, beside a reference stating 4300: read from 4300", async () => {
@@ -361,8 +356,8 @@ describe("x402/exact/casper", () => {
     const filler = { ...act, transaction: "99".repeat(32), args: { ...act.args, nonce: "11".repeat(32) } };
     const node = { ...row.node, pages: [[filler], [...Array(CASPER_MAX_PAGE_CALLS).fill(filler), act]] };
     const first = counting(nodeReader(node, V.C4.ref));
+    const held = { unset: 4241n, block: 4242n, next: 1, skip: CASPER_MAX_PAGE_CALLS };
     const ref = refAt(V.C4.ref, row);
-    const held = { unset: 4241n, block: 4242n, next: 1, skip: CASPER_MAX_PAGE_CALLS, issued: atIssueOf(row.position) };
     expect(await exactCasper.status(ref, first.reader, queryOf(row.query) as never)).toEqual({
       state: "pending",
       reason: "search-incomplete",

@@ -34,7 +34,6 @@ import {
   type X402Read,
   type X402Forms,
 } from "./internal/x402.js";
-import { heldToLedger, issuedIs } from "./internal/issue-hash.js";
 import { bigintAtIssue, isAtIssue, type AtIssue } from "./internal/position.js";
 import { base64Bytes, decimalBelow, hexOf, sameBytes, toBase64, U64_LIMIT } from "./rail-bytes.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
@@ -175,13 +174,6 @@ export interface SuiReader {
    * the same `afterCheckpoint` and `beforeCheckpoint`.
    */
   search(sender: string, afterCheckpoint: bigint, beforeCheckpoint: bigint, cursor: string | null): Promise<SuiPage>;
-  /**
-   * The digest of the checkpoint with this sequence number, `checkpoint(sequenceNumber: $n) { digest }`: base58, the
-   * hash of the checkpoint's summary, which names the digest of the checkpoint before it; null where the endpoint holds
-   * no such checkpoint, `checkpoint` null, because it never existed or was pruned (MystenLabs/sui mainnet-v1.85.3,
-   * `crates/sui-indexer-alt-graphql/schema.graphql`).
-   */
-  checkpointDigest(sequenceNumber: bigint): Promise<string | null>;
 }
 
 /**
@@ -199,9 +191,9 @@ export interface SuiRef {
   untilEpoch: string | null;
   /**
    * The position at issue the option the payment answers states, as the seller issued it (read-status rule 4): a
-   * checkpoint's sequence number and that checkpoint's digest in base58, to which `status` holds the ledger. `reference`
-   * takes it from that option alone, and `status` reads from it and from nowhere else; absent where the option states
-   * none, which `status` reads with no position.
+   * checkpoint's sequence number and that checkpoint's digest in base58. `reference` takes it from that option alone,
+   * and `status` reads from it and from nowhere else; absent where the option states none, which `status` reads with no
+   * position. No answer of `status` rests on the digest, to which it does not hold the ledger.
    */
   readonly position?: AtIssue<bigint>;
 }
@@ -214,15 +206,12 @@ export interface SuiRef {
  * checkpoint holding more of the sender's transactions than one call reads, still moves the search on. `head` and
  * `cursor` are given together or not at all; `head` is above `checkpoint`, and `cursor` is a non-empty string of at
  * most `MAX_SUI_CURSOR_LENGTH` characters. `undecoded` holds the items the search could not decode, by their digests,
- * which `decide` writes (read-status rule 19): the search reads on past each, and the next call names it again. `issued`
- * is the position at issue the search reads from, once a call held it to the ledger by its checkpoint's digest, so that
- * no later call of the search reads that checkpoint again; one that is not the reference's is another search's.
+ * which `decide` writes (read-status rule 19): the search reads on past each, and the next call names it again.
  */
 export interface SuiCursor extends CarriesUndecoded {
   readonly checkpoint: bigint;
   readonly head?: bigint;
   readonly cursor?: string;
-  readonly issued?: AtIssue<bigint>;
 }
 
 /**
@@ -491,16 +480,10 @@ export const MAX_SUI_CURSOR_LENGTH = 5000;
  * it names stands, and where the read would state an absence the answer is `pending`, `absence-unproven` (read-status
  * rule 18). A range the endpoint does not state for the sender filter, one that begins after the position, or one that
  * ends before the checkpoint the search resumes after or a position's head, an endpoint behind the search, is
- * unreadable `history-gap`. Before the search, the read holds the position at issue to the ledger by the digest of the
- * checkpoint at its number (`SuiReader.checkpointDigest`), once a search, whose position carries it held: an endpoint
- * that serves that checkpoint under another digest proves nothing from the position, and the answer is unreadable
- * `position-mismatch` unless the act is found (read-status rule 19); one that serves none is unreadable `history-gap`,
- * a digest out of form `unparseable`, and a read it fails `transport`, unless the act is found. The digest's own read
- * rejected is unreadable `transport`; its answer out of the reader's form `unparseable`; transaction bytes over the
- * bound `too-large`; a reader for another network `chain-mismatch`; a ref, a reader, a query or a search position that
- * is not one, a ref whose position is not a checkpoint sequence number below 2^64 as a bigint and a checkpoint digest
- * in base58 and a search position that carries another position at issue than the reference's among them, is
- * `unparseable`, with nothing read.
+ * unreadable `history-gap`. The digest's own read rejected is unreadable `transport`; its answer out of the reader's
+ * form `unparseable`; transaction bytes over the bound `too-large`; a reader for another network `chain-mismatch`; a
+ * ref, a reader, a query or a search position that is not one, a ref whose position is not a checkpoint sequence number
+ * below 2^64 as a bigint and a checkpoint digest in base58 among them, is `unparseable`, with nothing read.
  */
 export async function suiStatus(
   ref: SuiRef & { h: AtrHash },
@@ -513,7 +496,7 @@ export async function suiStatus(
   if (after === null) return UNPARSEABLE;
   const asked = fromReference(query, after);
   if (!isQuery(asked, QUERY_MARKS)) return UNPARSEABLE;
-  if (asked.search !== undefined && !(isCursor(asked.search) && issuedIs(asked.search, ref))) return UNPARSEABLE;
+  if (asked.search !== undefined && !isCursor(asked.search)) return UNPARSEABLE;
   const keys = keysOf(ref, asked);
   if (keys === undefined) return UNPARSEABLE;
   if (!isObject(reader) || typeof reader.network !== "string") return UNPARSEABLE;
@@ -551,7 +534,7 @@ export async function suiStatus(
     // presented; anything else it shows waits for the search for H (read-status rule 16; the profile, rule 13).
     const first = decide({ seen: [own], value, search: { whole: true }, history: holds }, asked, LEDGER);
     if (first.state === "settled") return first;
-    const found = await searchFrom(reader, keys, ref.position!, asked.search, searchRange);
+    const found = await searchFor(reader, keys, after, asked.search, searchRange);
     if ("unreadable" in found) return unreadable(found.unreadable);
     const facts: Facts<bigint, SuiMark, SuiCursor> = {
       seen: [own, ...found.seen],
@@ -575,7 +558,7 @@ export async function suiStatus(
   const value = { consumed: false, lapsed, mark: "final", head: { consumed: false }, fromSearch: true } as const;
   if (after === undefined) return decide({ seen: [], value, search: { whole: true }, history: false, ...none }, asked, LEDGER);
   if (!holds) return decide({ seen: [], search: { whole: true }, history: false }, asked, LEDGER);
-  const found = await searchFrom(reader, keys, ref.position!, asked.search, searchRange);
+  const found = await searchFor(reader, keys, after, asked.search, searchRange);
   if ("unreadable" in found) return unreadable(found.unreadable);
   const facts: Facts<bigint, SuiMark, SuiCursor> = {
     seen: found.seen,
@@ -606,10 +589,7 @@ function startOf(position: unknown): bigint | undefined | null {
   return isAtIssue(position, "sui") ? position.number : null;
 }
 
-/**
- * A search position (`SuiCursor`): a checkpoint, alone or with a head above it and a cursor within lcp's bound, and,
- * where it carries one, the position at issue it was read from (`issuedIs` holds it to the reference's).
- */
+/** A search position (`SuiCursor`): a checkpoint, alone or with a head above it and a cursor within lcp's bound. */
 function isCursor(c: unknown): c is SuiCursor {
   if (!isObject(c) || !isCheckpoint(c["checkpoint"])) return false;
   const { head, cursor } = c;
@@ -767,47 +747,20 @@ function isCoinType(s: unknown): s is string {
 }
 
 /**
- * What the search read, with `ended` where the check of the position at issue, or a page, ended it at the position the
- * call began from, `through` the head it reads to, and `start` `above-head` where the position at issue is above the
- * last checkpoint the endpoint states for the sender filter, which it has not reached, or `mismatch` where the endpoint
- * serves its checkpoint under another digest.
+ * What the search read, with `ended` where a page ended it at the position the call began from, `through` the head it
+ * reads to, and `start` `above-head` where the position at issue is above the last checkpoint the endpoint states for
+ * the sender filter, which it has not reached.
  */
 interface Searched {
   seen: Seen<bigint, SuiMark>[];
   search: { whole: boolean; at?: SuiCursor };
   undecoded: Undecoded[];
-  /** The reason of the read that ended the search where it read nothing before it in this call (`Facts.ended`). */
+  /** The reason of the page that ended the search where it read nothing before it in this call (`Facts.ended`). */
   ended?: UnreadableReason;
   /** The head the search reads to (`Facts.through`). */
   through?: bigint;
-  /** The position at issue, where it is above the head the endpoint states or its digest is not the ledger's (`Facts.start`). */
-  start?: "above-head" | "mismatch";
-}
-
-/**
- * The search for H from the position at issue, `searchFor`'s, once the position is held to the ledger by its
- * checkpoint's digest (`heldToLedger`), save where the endpoint states no range for the sender filter or one that ends
- * below the position, where `searchFor` reads no page. Where the position is not held, the search is made all the same,
- * since an act it finds stands, and gives the search position given back. Held, each search position it gives carries
- * the position.
- */
-async function searchFrom(
-  reader: SuiReader,
-  keys: Keys,
-  position: AtIssue<bigint>,
-  given: SuiCursor | undefined,
-  range: SuiSearchRange | null | undefined,
-): Promise<Searched | { unreadable: UnreadableReason }> {
-  if (range === undefined || range === null || range.last < position.number) return searchFor(reader, keys, position.number, given, range);
-  const { issued, start, ended } = await heldToLedger(position, keys.network, given, (n) => reader.checkpointDigest(n), () => "transport");
-  const found = await searchFor(reader, keys, position.number, given, range);
-  if (issued === undefined) {
-    const seen = "unreadable" in found ? [] : found.seen;
-    const search = { whole: false, ...(given === undefined ? {} : { at: given }) };
-    return { seen, search, undecoded: [], ...(start === "mismatch" ? { start } : {}), ...(ended === undefined ? {} : { ended }) };
-  }
-  if ("unreadable" in found || found.search.at === undefined) return found;
-  return { ...found, search: { ...found.search, at: { ...found.search.at, issued } } };
+  /** Where the position at issue is above the head the endpoint states for the sender filter (`Facts.start`). */
+  start?: "above-head";
 }
 
 /**

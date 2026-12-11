@@ -52,7 +52,7 @@ describe("a change of the payer's keys whose transaction the reader cannot name"
     const a = await exactNear.status(ref, watched(first), query);
     // The first call read the named change's transaction, and held the search at the change it could not name.
     expect(first).toEqual(["changes 200000001", "tx N1"]);
-    expect(a).toEqual({ state: "pending", reason: "search-incomplete", search: { height: 200000019n, issued: REF_AT.position }, rangeLeft: true, foreign: [] });
+    expect(a).toEqual({ state: "pending", reason: "search-incomplete", search: { height: 200000019n }, rangeLeft: true, foreign: [] });
     if (a.state !== "pending" || a.search === undefined) throw new Error("no search position");
     const next: string[] = [];
     const b = await exactNear.status(ref, watched(next), { ...query, search: a.search as NearCursor });

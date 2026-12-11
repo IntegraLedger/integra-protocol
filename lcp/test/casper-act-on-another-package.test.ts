@@ -32,7 +32,6 @@ describe("x402/exact/casper: an act of the payer's under H on another token pack
     const onAsset = call("11".repeat(32), ASSET, ELSEWHERE, 5n);
     const onOther = call("22".repeat(32), OTHER_PACKAGE, PAYEE, 7n);
     const asked: string[] = [];
-    const position = { number: 1000n, hash: "b1".repeat(32) };
     const reader: CasperReader = {
       network: NETWORK,
       async transaction(hash) {
@@ -48,15 +47,13 @@ describe("x402/exact/casper: an act of the payer's under H on another token pack
         asked.push(`nonce ${height}`);
         return asset === ASSET && from === PAYER && Buffer.from(nonce).toString("hex") === H.slice(2) && height >= SET_AT;
       },
-      async blockHash() {
-        return position.hash;
-      },
       async blockCalls(height, start) {
         asked.push(`block ${height} ${start}`);
         return height === SET_AT && start === 0 ? { calls: [onAsset, onOther], next: null } : { calls: [], next: null };
       },
     };
     const presented = { from: PAYER, to: PAYEE, value: "1", validAfter: "0", validBefore: `${VALID_BEFORE}`, nonce: H };
+    const position = { number: 1000n, hash: "b1".repeat(32) };
     const ref = { network: NETWORK, asset: ASSET, from: PAYER, nonce: H, settleBy: Number(VALID_BEFORE), payee: PAYEE, presented, h: H, position } as const;
     const answer = await exactCasper.status(ref, reader, { act: "payment", finality: "finalized" });
     // The exercise happened: the read found the block that set the item and read its transactions.

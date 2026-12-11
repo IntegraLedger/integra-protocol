@@ -4,9 +4,8 @@
 // case names is the one with the reference's digest where it consumed the single-use value, the digest, unless the case
 // states it is not the payment presented, and otherwise one the search for H returns; the case's positions are
 // checkpoints, and a search position that carries a page's cursor stands for the checkpoint before the last one that
-// page lists; the case's position is the position at issue the reference states, with the digest the endpoint serves that
-// checkpoint under, or, where the case gives the position under another hash, with another; and a case that gives no
-// position reads from a reference stating checkpoint 0; where no transaction consumed the
+// page lists; the case's position is the position at issue the reference states, with a constructed checkpoint digest,
+// and a case that gives no position reads from a reference stating checkpoint 0; where no transaction consumed the
 // digest and the case reads no value, the digest's epoch has passed so that the read searches, from that position, for
 // the reference's sender, to one past the head. A case whose position is above the final head the reader serves has the
 // endpoint state the sender filter's range to the case's `through`, below that position. The form skips exactly the
@@ -150,13 +149,8 @@ const executed = (b: Built) => ({
   balanceChanges: changesOf(b.seen),
 });
 
-/**
- * The checkpoint digest of the position at issue a case's reference states, under which the endpoint serves that
- * checkpoint: Sui testnet's checkpoint 5's (the vector file's); and another, checkpoint 6's, which it serves it under
- * where the case gives the position under another hash.
- */
-const AT_DIGEST: string = V.V4.checkpoints["5"];
-const OTHER_DIGEST: string = V.V4.checkpoints["6"];
+/** The checkpoint digest of the position at issue a case's reference states: any digest in base58, no read checking it. */
+const AT_DIGEST = V.V4.ref.position.hash as string;
 
 async function run(c: ReadCase, act: Act): Promise<CaseAnswer> {
   const f = c.facts;
@@ -209,10 +203,6 @@ async function run(c: ReadCase, act: Act): Promise<CaseAnswer> {
         // where the case places it above the head.
         searchRange: { first: 0n, last: f.start === "above-head" ? BigInt(f.through!) : 50n, epoch },
       };
-    },
-    async checkpointDigest(n) {
-      if (n !== after) throw new Error(`asked the digest of checkpoint ${n}, not of the position at issue's`);
-      return f.start === "mismatch" ? OTHER_DIGEST : AT_DIGEST;
     },
     async search(sender, afterCheckpoint, beforeCheckpoint, cursor) {
       // The search reads the reference's sender, from the reference's position or the search's own, to one past its head.
@@ -273,8 +263,6 @@ export const forms: readonly DeclaredForm[] = [
       subject: "x402/exact/sui",
       // A search read to its end gives its head as its position (the profile, rule 15).
       reached: true,
-      // The read holds the position at issue to the ledger by its checkpoint's digest (the profile, rule 13).
-      ties: true,
       arrange: (c, act) => {
         const stated = inapplicable.find((d) => d.case === c.case && (d.acts === undefined || d.acts.includes(act)));
         if (stated !== undefined) return { inapplicable: stated.stated };

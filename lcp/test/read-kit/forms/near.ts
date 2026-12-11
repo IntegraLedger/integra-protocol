@@ -45,11 +45,6 @@ export interface LedgerJson {
    * where the node names none; 0 where not given. A range from below it the node answers as history it does not hold.
    */
   readonly earliest?: string | null;
-  /**
-   * The hashes the node serves its blocks under, by height, in place of the vector file's `read.blocks`: `reader-error`
-   * a read that fails, and any other height one the node answers UNKNOWN_BLOCK for.
-   */
-  readonly blocks?: Readonly<Record<string, string>>;
   /** `finalHeight` rejects with a transport failure or a `ReaderError` `too-large`, or answers out of form. */
   readonly reject?: "transport" | "too-large" | "unparseable";
   /** `accountKeyChanges` rejects with a transport failure, as a rate limit fails it, or answers out of the reader's form. */
@@ -113,11 +108,6 @@ export function ledgerReader(l: LedgerJson, payer: string, key: string): NearRea
       if (l.reject === "too-large") throw new ReaderError("too-large");
       return l.reject === "unparseable" ? ("200000050" as unknown as bigint) : BigInt(l.final);
     },
-    blockHash: async (height) => {
-      const hash: string | undefined = (l.blocks ?? V.read.blocks)[height.toString()];
-      if (hash === "reader-error") throw new Error("connection reset");
-      return hash ?? null;
-    },
     earliestHeight: async () => (l.earliest === undefined ? 0n : l.earliest === null ? null : BigInt(l.earliest)),
     accessKeyNonce: async (account, publicKey, finality) => {
       const k =
@@ -176,12 +166,10 @@ export function outcomeOf(t: TxJson): NearOutcome {
 export const REF: NearRef = V.V2.expectReference;
 const BASE = 200_000_000n;
 /**
- * The hash of the position at issue a case's reference states: NEAR testnet's block 200000000's, as the vector file's
- * read rows state it, which the case's node serves at the case's position, or, where the case gives the position under
- * another hash, block 200000020's, which the node serves there in its place.
+ * The hash of the position at issue a case's reference states: any block hash in base58, no read checking it at this
+ * release (the base58 of SHA-256 over the ASCII bytes `near block 200000000`, as the vector file's read rows state it).
  */
-export const AT_HASH: string = V.read.blocks["200000000"];
-const OTHER_HASH: string = V.read.blocks["200000020"];
+export const AT_HASH = "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7";
 /** V2's reference stating the position at issue BASE, the block from which the vector file's read rows mostly read. */
 export const REF_AT: NearRef = { ...REF, position: { number: BASE, hash: AT_HASH } };
 const SIGNED = BigInt(REF.nonce);
@@ -352,7 +340,6 @@ export function onNear(c: ReadCase, act: Act): {
     changes,
     txs,
     ...(f.search.whole || f.search.at === undefined ? {} : { through: at(f.search.at) }),
-    ...(after === undefined ? {} : { blocks: { [at(after)]: f.start === "mismatch" ? OTHER_HASH : AT_HASH } }),
     ...(f.history ? {} : { history: "missing" as const }),
     ...(f.unreadable === "transport" || f.unreadable === "too-large" || f.unreadable === "unparseable" ? { reject: f.unreadable } : {}),
   };
@@ -480,8 +467,6 @@ export const forms: readonly DeclaredForm[] = [
   {
     form: {
       subject: "x402/exact/near",
-      // The read holds the position at issue to the ledger by its block's hash (the profile, rule 8).
-      ties: true,
       arrange: (c, act) => {
         const d = declaredFor(c, act);
         return d === undefined ? runOnNear(c, act) : { inapplicable: d.stated };

@@ -7,10 +7,7 @@ import type { AddressInfo } from "node:net";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { aptosReader } from "../src/modules/aptos/index.js";
-import { casperReader } from "../src/modules/casper/index.js";
-import { nearReader } from "../src/modules/near/index.js";
 import { starknetNode } from "../src/modules/starknet/node.js";
-import { suiNode } from "../src/modules/sui/node.js";
 
 const F = JSON.parse(readFileSync(new URL("./fixtures/block-hashes.json", import.meta.url), "utf8"));
 
@@ -42,11 +39,8 @@ const fault = { jsonrpc: "2.0", id: 1, error: { code: -32603, message: "Internal
 
 /** Each chain's read of a block's hash through its reader at a URL. */
 const READS: Record<string, (url: string, number: bigint) => Promise<unknown>> = {
-  sui: (url, n) => suiNode("sui:testnet", url).reader(soon()).checkpointDigest(n),
   starknet: (url, n) => starknetNode("starknet:SN_SEPOLIA", url).reader(soon()).blockHash(n),
-  near: (url, n) => nearReader("near:testnet", url, soon()).blockHash(n),
   aptos: (url, n) => aptosReader("aptos:1", url, soon()).blockHash(n),
-  casper: (url, n) => casperReader("casper:casper-test", url, soon(), () => null).blockHash(n),
 };
 
 describe("the hash of the block at a number, read through the settler's readers", () => {
@@ -56,8 +50,7 @@ describe("the hash of the block at a number, read through the settler's readers"
       const held = await answering(f.held);
       expect(await read(held.url, BigInt(f.number))).toBe(f.hash);
       expect(held.asked).toHaveLength(1);
-      if (chain === "sui") expect(held.asked[0]!.body!["variables"]).toEqual({ n: 5 });
-      else if (chain === "aptos") expect(held.asked[0]!.path).toBe(f.request);
+      if (chain === "aptos") expect(held.asked[0]!.path).toBe(f.request);
       else expect(held.asked[0]!.body).toMatchObject(f.request);
       const absent = f.absent.status === undefined ? await answering(f.absent) : await answering(f.absent.body, f.absent.status);
       expect(await read(absent.url, BigInt(f.number))).toBeNull();
@@ -69,14 +62,9 @@ describe("the hash of the block at a number, read through the settler's readers"
     expect(await READS["aptos"]!(url, BigInt(F.aptos.number))).toBeNull();
   });
 
-  it("casper: a Version2 block's hash, as a Version1 block's", async () => {
-    const { url } = await answering(F.casper.version2.held);
-    expect(await READS["casper"]!(url, BigInt(F.casper.version2.number))).toBe(F.casper.version2.hash);
-  });
-
   it("rejects an error that does not say the endpoint holds no such block", async () => {
     for (const [chain, read] of Object.entries(READS)) {
-      const { url } = chain === "aptos" ? await answering({ message: "internal" }, 500) : await answering(chain === "sui" ? { errors: [{ message: "internal" }] } : fault);
+      const { url } = chain === "aptos" ? await answering({ message: "internal" }, 500) : await answering(fault);
       await expect(read(url, BigInt(F[chain].number)), chain).rejects.toThrow();
     }
   });

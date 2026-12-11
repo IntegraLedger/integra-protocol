@@ -106,8 +106,6 @@ type Node = {
   probesFrom?: string;
   /** The heights whose block's items the node answers out of the reader's form: an item with no header. */
   outOfForm?: string[];
-  /** The hashes the node serves its blocks under, by height, in place of D5's. */
-  blocks?: Record<string, string>;
 };
 /**
  * The reader of D5's constructed node, as its `about` states it: its numbers are the sender's, `sender`, and any other
@@ -123,8 +121,7 @@ function nodeReader(n: Node, network: string = V.D5.reader.network, sender: stri
   return {
     network: network as CcdReader["network"],
     lastFinal: async () => final,
-    block: async (h) =>
-      held(h) ? { slotTime: h === final ? BigInt(n.slot) : 0n, hash: (n.blocks ?? V.D5.blocks)[h.toString()] ?? "00".repeat(32) } : null,
+    block: async (h) => (held(h) ? { slotTime: h === final ? BigInt(n.slot) : 0n } : null),
     nextNonce: async (account, at) => {
       asked.push(account);
       if (account !== sender) return n.others === undefined ? null : BigInt(n.others);
@@ -161,19 +158,17 @@ function nodeReader(n: Node, network: string = V.D5.reader.network, sender: stri
   };
 }
 /** A search position in the vector file's spelling, its numbers and heights decimal strings. */
-type Search = { next: string; from?: string; to?: string; issued?: Stated };
-const searchOf = (c: Search) => ({
+const searchOf = (c: { next: string; from?: string; to?: string }) => ({
   next: BigInt(c.next),
   ...(c.from === undefined ? {} : { from: BigInt(c.from) }),
   ...(c.to === undefined ? {} : { to: BigInt(c.to) }),
-  ...(c.issued === undefined ? {} : { issued: atIssueOf(c.issued) }),
 });
 /** A query in the vector file's spelling, its search position's numbers and heights decimal strings, as status takes it. */
 function queryOf(q: Record<string, unknown> = {}): never {
   return {
     act: q["act"] ?? "payment",
     finality: "finalized",
-    ...(q["search"] === undefined ? {} : { search: searchOf(q["search"] as Search) }),
+    ...(q["search"] === undefined ? {} : { search: searchOf(q["search"] as { next: string; from?: string; to?: string }) }),
     ...(q["others"] === undefined ? {} : { others: q["others"] }),
   } as never;
 }
@@ -295,7 +290,7 @@ describe("x402/exact/ccd", () => {
     it("the reference D3's payments give, under an option stating the row's position at issue, read where the node holds the item as the sender signed it: settled, presented yes", async () => {
       type Row = { case: string; ref?: string; refSet?: Record<string, unknown>; position?: Stated; node: Node; expect: { presented?: string } };
       const rows = rowsOf(V.D5.rows as Row[], "x402-exact-ccd.json D5.rows", {
-        exact: 6,
+        exact: 5,
         keep: ["the rows whose item is D3's own payment, presented yes", (r) => r.expect.presented === "yes" && r.refSet === undefined],
         leave: [
           "every other row, whose answer states no presented payment or presented no, or whose ref changes D3's; the D5 tests run them",
@@ -422,7 +417,7 @@ describe("x402/exact/ccd", () => {
       const { position: _stated, ...bare } = V.D5.ref;
       const asked = { act: "payment", finality: "finalized", after: 1000n } as const;
       it("a query whose after is above the last finalized height, beside a reference stating 50: read from 50", async () => {
-        const ref = { ...bare, position: { number: 50n, hash: V.D5.blocks["50"] } };
+        const ref = { ...bare, position: { number: 50n, hash: createHash("sha256").update("ccd 50").digest("hex") } };
         expect(withStrings(await exactCcd.status(ref, nodeReader(row.node), asked))).toEqual(row.expect);
       });
       it("a query whose after is above the last finalized height, beside a reference stating none: the read with no position", async () => {

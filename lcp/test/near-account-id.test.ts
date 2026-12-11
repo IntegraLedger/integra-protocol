@@ -408,7 +408,7 @@ describe("NEAR account ids as near-account-id 3.0.0 reads them", () => {
     ];
     for (const [where, edit] of edits) {
       const r = await differences(where, async (s) => {
-        const reader = readerFor({ ...withT1(edit(s)), blocks: { "200000009": AT_HASH } });
+        const reader = readerFor(withT1(edit(s)));
         const status = written(await exactNear.status({ ...REF, position: { number: 200000009n, hash: AT_HASH } }, reader, Q));
         const recovered = await exactNear.recover(recoverRef, reader);
         if (status === UNPARSEABLE && isRefusal(recovered, "near/unreadable")) return "refused";

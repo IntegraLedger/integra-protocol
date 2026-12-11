@@ -12,8 +12,8 @@ import { exactNear, type NearReader, type NearRef } from "../src/near.js";
 import { ledgerReader, REF } from "./read-kit/forms/near.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/x402-exact-near.json", import.meta.url), "utf8"));
-/** The hash of NEAR testnet's block 200000000 (the vector file's read.blocks). */
-const HASH: string = V.read.blocks["200000000"];
+/** A block hash in base58 (constructed; the read does not hold the ledger to it). */
+const HASH = "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7";
 
 /** The first read row's ledger; `from` records the height each read of the payer's key changes was asked from. */
 function reader(): NearReader & { from: bigint[] } {
