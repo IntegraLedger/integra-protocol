@@ -96,6 +96,32 @@ describe("the walk's position is bound to the read it was made for", () => {
     expect(last(await walked(ref, reader))).toMatchObject({ state: "settled", transaction: PAYMENT.transaction, position: LANDING });
   });
 
+  it.each(["a blockhash", "a durable nonce", "no position at issue"] as const)(
+    "a position the read gave for one sale, with %s, given for another sale of the same payer's, the same position at issue stated, is refused",
+    async (life) => {
+      const of = async (w: Uint8Array): Promise<SvmRef> => {
+        const ref = await refOf(w, life === "no position at issue" ? null : POSITION);
+        if (life !== "a durable nonce") return ref;
+        const { blockhash: _blockhash, ...rest } = ref;
+        return { ...rest, nonce: { account: F.buyer, value: recorded(531_155_835n).blockhash } };
+      };
+      // The sale's own search, held at the payment its listing names, whose lookup the node fails.
+      const newer = { signature: keyString(new Uint8Array(64).fill(9)), slot: 531_155_860n, memo: null };
+      const reader: SvmReader = {
+        ...node(531_155_986n),
+        transaction: async () => Promise.reject(new Error("rate limited")),
+        signatures: async (a, p) => [newer, ...(await node(531_155_986n).signatures(a, p))],
+        account: async () => ({ slot: 531_155_986n, value: null }),
+      };
+      const own = await of(wire);
+      const held = positionOf(await svmStatus(own, reader, query));
+      expect(held).toMatchObject({ head: newer.signature, for: forOf(own) });
+      expect(await svmStatus(await of(hPrime), reader, { ...query, search: held })).toEqual(UNPARSEABLE);
+      // The control: the same position, given for its own sale, is read.
+      expect(await svmStatus(own, node(531_155_986n), { ...query, search: held })).not.toEqual(UNPARSEABLE);
+    },
+  );
+
   it("P2: the position the read gave at head 531,155,900, its walk.read edited to 151 while the window is open, is refused, never failed", async () => {
     const ref = await refOf(hPrime);
     const first = await svmStatus(ref, node(531_155_900n), query);
@@ -136,6 +162,9 @@ describe("the walk's position is bound to the read it was made for", () => {
     const whole = last(await walked(hRef, node(531_155_940n)));
     const later = await svmStatus(hRef, node(531_155_986n), { ...query, search: positionOf(whole) });
     keep(hRef, node(531_155_986n), query, [whole, later]);
+    // The end fixed, the window read at 531,155,986, while the confirmed head, 531,155,987, is not yet final.
+    const lagging: SvmReader = { ...node(531_155_986n), slot: async (c) => (c === "finalized" ? 531_155_986n : 531_155_987n) };
+    keep(hRef, lagging, query, [last(await walked(hRef, lagging))]);
 
     const edited = new Set<string>();
     for (const { ref, reader, query: q, position } of positions) {
@@ -155,6 +184,9 @@ describe("the walk's position is bound to the read it was made for", () => {
       "top.blockhash",
       "base.slot",
       "base.above",
+      "began",
+      "reached",
+      "end",
       "walk.until",
       "walk.from.slot",
       "walk.from.blockhash",
@@ -164,6 +196,27 @@ describe("the walk's position is bound to the read it was made for", () => {
       "walk.below",
     ]) {
       expect([...edited], `${member} is edited in some position`).toContain(member);
+    }
+  });
+
+  it("a position of the walk given with a reference that holds a durable nonce, under which the read makes no walk, is refused, though it is bound to that reference", async () => {
+    const ref = await refOf(hPrime);
+    const whole = positionOf(last(await walked(ref, node(531_155_940n))));
+    const { blockhash: _blockhash, ...rest } = ref;
+    const nonceRef: SvmRef = { ...rest, nonce: { account: F.buyer, value: recorded(531_155_835n).blockhash } };
+    const rebound: SvmCursor = { ...whole, for: forOf(nonceRef) };
+    const reader: SvmReader = { ...node(531_155_940n), account: async () => ({ slot: 531_155_940n, value: null }) };
+    expect(await svmStatus(nonceRef, reader, { ...query, search: { ...rebound, check: checkOf(rebound) } })).toEqual(UNPARSEABLE);
+    // The control: the same read with no position given.
+    expect(await svmStatus(nonceRef, reader, query)).toMatchObject({ state: "pending" });
+  });
+
+  it.each(["began", "reached", "end"] as const)("a position whose %s is no slot, its check its own, is refused", async (member) => {
+    const ref = await refOf(hPrime);
+    const whole = positionOf(last(await walked(ref, node(531_155_940n))));
+    for (const value of ["x", "-1", "01", "0x10", 5]) {
+      const edited = { ...whole, [member]: value } as unknown as SvmCursor;
+      expect(await svmStatus(ref, node(531_155_940n), { ...query, search: { ...edited, check: checkOf(edited) } }), String(value)).toEqual(UNPARSEABLE);
     }
   });
 
@@ -179,6 +232,8 @@ describe("the walk's position is bound to the read it was made for", () => {
     // Its parent above the position, and the block itself at the position.
     expect(await svmStatus(ref, node(531_155_940n), { ...query, search: anchorAt(531_155_836n, 531_155_835n) })).toEqual(UNPARSEABLE);
     expect(await svmStatus(ref, node(531_155_940n), { ...query, search: anchorAt(POSITION, 531_155_833n) })).toEqual(UNPARSEABLE);
+    // Its parent below the position, which the anchor must name as its parent, since the walk holds the position to it.
+    expect(await svmStatus(ref, node(531_155_940n), { ...query, search: anchorAt(531_155_835n, 531_155_833n) })).toEqual(UNPARSEABLE);
     const lowTop = resealed({ ...whole, anchor: { ...whole.anchor!, slot: "531155941" } });
     expect(await svmStatus(ref, node(531_155_940n), { ...query, search: lowTop })).toEqual(UNPARSEABLE);
   });

@@ -23,7 +23,7 @@
    }
   },
   {
-   "case": "solana: a block in the ledger's own spelling",
+   "case": "solana: a block in the ledger's own spelling, mainnet's at slot 479,732,000 as api.mainnet-beta.solana.com answered getBlock on 2026-12-10",
    "option": {
     "scheme": "exact",
     "network": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
@@ -33,14 +33,14 @@
     "maxTimeoutSeconds": 60,
     "extra": {
      "legalContextPosition": {
-      "number": "381234567",
-      "hash": "5pJ3J5uGYrk4uH7zT1WtvNcgnYA5xc7Jn6NJrNBZooEJ"
+      "number": "479732000",
+      "hash": "GEqjGmAbaTAfP1aA9Tzhewx5uUGnpMYtzKsBfKrA4221"
      }
     }
    },
    "expect": {
-    "number": "381234567",
-    "hash": "5pJ3J5uGYrk4uH7zT1WtvNcgnYA5xc7Jn6NJrNBZooEJ"
+    "number": "479732000",
+    "hash": "GEqjGmAbaTAfP1aA9Tzhewx5uUGnpMYtzKsBfKrA4221"
    }
   },
   {

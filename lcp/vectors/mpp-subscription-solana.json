@@ -310,19 +310,19 @@
   "expectChannel": "5uyJ2sqZHNQDJXhiquhdipmsJ9CzW8dm2qiPK5hRdKdq"
  },
  "positionAtIssue": {
-  "about": "reference on the activation under place's challenge, the challenge stating the position at issue in opaque.legalContextPosition, one string holding the JSON text of the object, written into the opaque the challenge carries, its other members kept (read-status rule 4): positions names each value written there, the hashes constructed, the SHA-256 of the slot's decimal digits in base58, which no read holds to a chain; each row's option is the challenge the payment answers and echoed the challenge its credential echoes, each with the position the row names, none where it names null. A row's expect is reference's refusal, or the position its answer states, the answer being otherwise the one reference gives where neither states a position. The position is read from the challenge as issued, never from the echoed one, which must equal it in its opaque as in every member MPP binds the id to.",
+  "about": "reference on the activation under place's challenge, the challenge stating the position at issue in opaque.legalContextPosition, one string holding the JSON text of the object, written into the opaque the challenge carries, its other members kept (read-status rule 4): positions names each value written there, stated and changed two blocks of Solana devnet, each slot with its blockhash, as api.devnet.solana.com answered getBlock on 2026-12-10 (test/fixtures/svm-walk-devnet.json); each row's option is the challenge the payment answers and echoed the challenge its credential echoes, each with the position the row names, none where it names null. A row's expect is reference's refusal, or the position its answer states, the answer being otherwise the one reference gives where neither states a position. The position is read from the challenge as issued, never from the echoed one, which must equal it in its opaque as in every member MPP binds the id to.",
   "positions": {
    "stated": {
-    "number": "1000",
-    "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+    "number": "531155834",
+    "hash": "71Aeh1dgZVpiDjQX41gEuV4C73819eBvn2LEg5vv2Tr5"
    },
    "changed": {
-    "number": "1001",
-    "hash": "J85yrepDQJCqaTHF1oVGdX34SHYyEhjJ1jd2DsfMKx7A"
+    "number": "531155835",
+    "hash": "E2dCQhXizztE6FDUeJuWcKSDfi47AMnXgfbFw7Rpeiv2"
    },
    "malformed": {
-    "number": "01000",
-    "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+    "number": "0531155834",
+    "hash": "71Aeh1dgZVpiDjQX41gEuV4C73819eBvn2LEg5vv2Tr5"
    }
   },
   "rows": [
@@ -333,8 +333,8 @@
     "echoed": "stated",
     "expect": {
      "position": {
-      "number": "1000",
-      "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+      "number": "531155834",
+      "hash": "71Aeh1dgZVpiDjQX41gEuV4C73819eBvn2LEg5vv2Tr5"
      }
     }
    },

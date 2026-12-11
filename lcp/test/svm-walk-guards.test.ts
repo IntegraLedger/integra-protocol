@@ -1,4 +1,4 @@
-// Controls for three guards of the walk that no test failed without (the Solana read's walk). Each is read over Solana
+// Controls for guards of the walk that no test failed without (the Solana read's walk). Each is read over Solana
 // devnet's recorded blocks (fixtures/svm-walk-devnet.json) with the payment 2pNakib… of fixtures/svm-search-devnet.json,
 // whose blockhash is block 531,155,835's, carrying H′, one hex digit of H changed, constructed, so that its message never
 // landed; each edit below is constructed and named.
@@ -7,10 +7,10 @@
 //   on, and is `unparseable`, never a chain the walk never linked to.
 // - The count across descents: passes ending at 531,155,980 (145 blocks above the blockhash's own) and then at
 //   531,155,985 (150) leave the window open, `instrument-live`, never lapsed one block early.
-// - Every transaction that writes the nonce account is examined: the durable-nonce message of
-//   vectors/x402-exact-solana.json (`durableNonce`), which its authority signed, advanced the nonce account from the
-//   value a reference holds, placed in block 531,155,852 (the memo's C9). The buyer did not sign it, so only the walk's
-//   examination of the nonce account's writers meets it.
+// - No walk under a durable nonce: the durable-nonce message of vectors/x402-exact-solana.json (`durableNonce`), which
+//   its authority signed, advanced the nonce account from the value a reference holds, placed in block 531,155,852. The
+//   walk read every block of the range there, at every call, and proved nothing, no run having shown the rule by which a
+//   transaction consumes a nonce.
 import { readFileSync } from "node:fs";
 import { base58 } from "@scure/base";
 import { describe, expect, it } from "vitest";
@@ -75,7 +75,7 @@ describe("the walk's guards, each with a control that fails without it", () => {
     expect(next).toMatchObject({ state: "pending", reason: "instrument-live", search: { base: { slot: "531155835", above: 150 } } });
   });
 
-  it("C9: a transaction the buyer did not sign that advanced the nonce from the value the reference holds, met only by the walk: its consumer, carried, pending, absence-unproven", async () => {
+  it("under a durable nonce the read makes no walk: no block asked, and no position answered that carries one; the nonce read spent with no consumer the listing names, pending, search-incomplete", async () => {
     const V = JSON.parse(readFileSync(new URL("../vectors/x402-exact-solana.json", import.meta.url), "utf8")) as {
       durableNonce: { nonceAccount: string; value: string; movedValue: string; reference: { wireBase64: string }[] };
     };
@@ -83,29 +83,27 @@ describe("the walk's guards, each with a control that fails without it", () => {
     const nonceWire = new Uint8Array(Buffer.from(d.reference[0]!.wireBase64, "base64"));
     const nonceTx = decodeSvmTx(nonceWire);
     if ("code" in nonceTx) throw new Error(nonceTx.code);
-    const consumer = keyString(nonceTx.signatures[0]!);
     expect(keyString(nonceTx.blockhash)).toBe(d.value);
     // Constructed: the reference holds the durable nonce of that account at that value, the message under H′.
     const { blockhash: _blockhash, ...rest } = await hRef();
     const ref: SvmRef = { ...rest, nonce: { account: d.nonceAccount, value: d.value } };
     expect(nonceTx.keys.map(keyString)).not.toContain(ref.payer);
     const placed = { wire: nonceWire, err: null, slot: LANDING, loaded: { writable: [], readonly: [] }, inner: [] };
+    const asked: bigint[] = [];
     const inner = node(531_155_986n, async (s) => {
+      asked.push(s);
       if (s !== LANDING) return recordedBlock(s);
       return { ...landing, transactions: [...landing.transactions, placed] };
     });
-    // The nonce account read advanced, at the head's slot; the consumer looked up again by its signature.
+    // The nonce account read advanced, at the head's slot.
     const moved = new Uint8Array(80);
     moved.set([1, 0, 0, 0, 1, 0, 0, 0]);
     moved.set(base58.decode(d.movedValue), 40);
     const reader: SvmReader = {
       ...inner,
       account: async () => ({ slot: 531_155_986n, value: { owner: "11111111111111111111111111111111", data: moved } }),
-      transaction: async (s, c) => (s === consumer ? placed : inner.transaction(s, c)),
     };
-    const answers = await walked(ref, reader);
-    const last = answers.at(-1)!;
-    expect(last).toMatchObject({ state: "pending", reason: "absence-unproven" });
-    expect(positionOf(last).met).toContain(consumer);
+    expect(await walked(ref, reader)).toEqual([{ state: "pending", reason: "search-incomplete", rangeLeft: false, foreign: [] }]);
+    expect(asked).toEqual([]);
   });
 });

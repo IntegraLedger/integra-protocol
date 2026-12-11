@@ -10,25 +10,39 @@ const SEARCH =
   "mark; one mark, `finalized`, where a transaction met only above it is `pending`, `below-mark`. Each page is asked " +
   "with `minContextSlot` at or past every slot the single-use value was read at, before the search, and each after a " +
   "range's first below the signature listed before the last one, which it must list again, since a node that does not " +
-  "hold the signature a page is asked below fails the page or lists nothing. A listing ends only where it lists a " +
-  "signature at or below the issue slot, which shows that the node holds every slot after it; one that stops short, " +
-  "at a node's first available block or the account's first transaction, is not read whole, and answers with no range " +
-  "left, since a call the same node answers ends where it did, so an account whose first transaction is after the issue " +
-  "slot is never proven absent. Every transaction the buyer signs is listed there, its " +
+  "hold the signature a page is asked below fails the page or lists nothing. A listing ends where it lists a signature " +
+  "below the issue slot, or at the end of what the node lists, a page that lists nothing below the last signature " +
+  "listed, and the next call lists again, from the head, a listing that ended so. Every transaction the buyer signs is " +
+  "listed there, its " +
   "top-level Memo instructions rendered; but the listing is an index, which a node can answer with less than the " +
-  "ledger holds and say nothing of it, so the listing read whole proves no absence. Where the offer states the issue slot and " +
+  "ledger holds and say nothing of it, so the listing read whole proves no absence. Where the offer states the issue slot, " +
+  "the message presented uses no durable nonce and " +
   "what the listing found leaves absence to state, the read walks the chain's blocks, `getBlock` at `finalized`, from " +
   "the first block above the issue slot to a block at or past the latest head named when the walk's pass began, each " +
-  "block's parent read by the slot and blockhash the block names, every transaction the buyer signed examined, and " +
-  "under a durable nonce every one that writes the nonce account; a block is served whole or refused and the walk asks " +
+  "block's parent read by the slot and blockhash the block names, every transaction the buyer signed examined; a block " +
+  "is served whole or refused and the walk asks " +
   "only for slots the chain names, so the walk, read whole, proves absence, at most 32 reader calls a call, each block " +
-  "read moving the search on; a position that carries the walk is bound to the read it was made for, its issue slot, " +
-  "its reference and its own members, and one that is not is `unreadable`, `unparseable`. The proof rests on the " +
+  "read moving the search on; a search position is bound to the payment it was made for, its issue slot, " +
+  "its reference and its own members, and one that is not is `unreadable`, `unparseable`. The walk holds the issue slot to " +
+  "the chain by the blockhash the offer states with it, at no further call: the first block above it must name that slot " +
+  "and that blockhash as its parent's, and where it does not the answer is `unreadable`, `position-mismatch`, an act found " +
+  "standing; a seller takes both from one `getLatestBlockhash` answer at `finalized`. The call that first shows that the message presented can no longer land fixes the search's end at the " +
+  "highest slot any call has reached, its own latest head among them: the walk reads to that end across calls and no " +
+  "further, and a `failed` answer states it as `through`. Each `pending` answer carries each act met only above the " +
+  "final head and each candidate no lookup found, which every later call looks up first, and that highest slot, which " +
+  "the walk reads to before the read states any absence, so that a call a node behind answers is `pending`, never " +
+  "`failed`. Where the walk meets no block whose blockhash is the message's, it ends 151 slots past the latest head the " +
+  "first call read: `pending`, `not-found`, never `failed`. " +
+  "The proof rests on the " +
   "endpoint serving the blocks as its node holds them: `getBlock` carries no commitment an RPC read can check, so an " +
   "endpoint that drops a transaction from both a `getBlock` answer and the listing can fake absence, and an operator " +
-  "that relies on `failed` reads through its own node or a provider it trusts. Its cost is one `getBlock` for each block of the whole chain from the issue slot to the " +
-  "head: on mainnet about 0.35 GB for the earliest `failed` and about 37 GB for each hour between the issue slot and the " +
-  "read. A `failed` answer states as `through` the walk's top, the highest block it has read whole. Where the offer states " +
+  "that relies on `failed` reads through its own node or a provider it trusts. Its cost is one `getBlock` for each block " +
+  "of the whole chain from the issue slot to that end: on mainnet about 0.35 GB for the earliest `failed`, about 37 GB " +
+  "more for each hour between the issue slot and the call that first shows that the message can no longer land, and " +
+  "about 7 to 17 MB more for each second by " +
+  "which the issue slot was stale when the offer stated it, on every sale that is not paid, so that a seller that states " +
+  "a final head it reads in the background refreshes it every second or two. Under a durable nonce the read makes no " +
+  "walk. Where the offer states " +
   "no issue slot the read has no start for a search to prove absence from and makes no walk: the listing, read from the head to " +
   "the end the node lists at 10 pages and 50 candidates a pass, finds the act and proves no absence, and where the read " +
   "would answer `failed`, `not-found` or `history-gap` it answers `pending`, `absence-unproven`. An issue slot above " +
@@ -37,8 +51,8 @@ const SEARCH =
   "of the value.";
 
 const HISTORY =
-  "shown, where the offer states the issue slot, by the search read whole, whose listing lists a signature at or below the " +
-  "issue slot, so that the node that listed it holds every slot after it; a search not read whole is `pending`, " +
+  "shown, where the offer states the issue slot, by the walk of the chain's blocks, read whole, which reads each block " +
+  "after it; a search not read whole is `pending`, " +
   "`search-incomplete`, and the read answers `history-gap` for no absence there, only where a read ends the search at " +
   "the position the call began from. Where the offer states no issue slot, the listing read to its end shows no history, and the " +
   "read has no position: a payment presented as a transaction alone, whose value the read cannot read, that the read " +
@@ -62,11 +76,11 @@ const lapse = (what: string, consumed: string): string =>
   `the signed ${what}: for a blockhash message, unused once the walk of the chain's blocks has read the 151 blocks after ` +
   "its blockhash's own block and found it in none, and unconsumed while it has read fewer, at the latest head only where " +
   "the walk's pass began in that call; never by `isBlockhashValid`, a slot count or `lastValidBlockHeight`; consumed " +
-  `where a transaction the search or the walk meets advanced its durable nonce${consumed}; each only once the search ` +
-  "for H, read whole, holds no payer act for H, and `failed` only where the walk, read whole, proves absence, which it " +
-  "does not under a durable nonce, no run having shown the rule by which a transaction consumes a nonce: there " +
-  "`pending`, `absence-unproven`, `before-position` included; a durable nonce read consumed whose consumer neither the " +
-  "listing nor the walk meets is `pending`, `search-incomplete`; a durable-nonce message never lapses. Where the offer " +
+  `where a transaction the search meets advanced its durable nonce${consumed}; each only once the search ` +
+  "for H, read whole, holds no payer act for H, and `failed` only where the walk, read whole, proves absence, which the " +
+  "read does not make under a durable nonce, no run having shown the rule by which a transaction consumes a nonce: there " +
+  "`pending`, `absence-unproven`, `before-position` included; a durable nonce read consumed whose consumer the " +
+  "listing does not meet is `pending`, `search-incomplete`; a durable-nonce message never lapses. Where the offer " +
   "states no position the read makes no walk, " +
   "and a blockhash message, counted unconsumed only from the listing, which proves no absence, is never read " +
   "unconsumed: where the read would answer `pending`, `instrument-live`, it answers `pending`, `absence-unproven`";

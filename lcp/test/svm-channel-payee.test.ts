@@ -9,7 +9,7 @@ import type { AtrHash } from "../src/index.js";
 import { svmChannelStatus, svmOpeningStatus } from "../src/svm.js";
 import { svmReference, type SvmLanded, type SvmReader } from "../src/internal/svm-read.js";
 import { decodeSvmTx, keyString, type SolanaNetwork } from "../src/internal/svm.js";
-import { issuedAt, noBlocks } from "./svm-chain.js";
+import { noBlocks } from "./svm-chain.js";
 
 interface Call {
   request: { method: string; params: unknown[] };
@@ -18,7 +18,7 @@ interface Call {
 const F = JSON.parse(readFileSync(new URL("./fixtures/svm-channel-opens-devnet.json", import.meta.url), "utf8")) as {
   network: SolanaNetwork;
   payee: string;
-  reads: { name: string; read: "svmChannelStatus" | "svmOpeningStatus"; transaction: string; h: AtrHash; after: string; channel: string }[];
+  reads: { name: string; read: "svmChannelStatus" | "svmOpeningStatus"; transaction: string; h: AtrHash; after: string; hash: string; channel: string }[];
   calls: Call[];
 };
 
@@ -95,8 +95,8 @@ const READS = { svmChannelStatus, svmOpeningStatus };
  * the stock session, read at coverage `none`, the same slot as the one its agreement settled by, which the read holds to
  * that slot's block.
  */
-function from(r: { read: string; after: string }, on: SvmReader): { ref: object; reader: SvmReader } {
-  const position = issuedAt(BigInt(r.after));
+function from(r: { read: string; after: string; hash: string }, on: SvmReader): { ref: object; reader: SvmReader } {
+  const position = { number: BigInt(r.after), hash: r.hash };
   if (r.read !== "svmOpeningStatus") return { ref: { position }, reader: on };
   const block = { slot: position.number, parent: position.number - 1n, previousBlockhash: position.hash, blockhash: position.hash, transactions: [] };
   return { ref: { position, agreement: { position } }, reader: { ...on, block: async (slot) => (slot === position.number ? block : on.block(slot)) } };
