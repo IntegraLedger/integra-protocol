@@ -77,6 +77,36 @@
       "fixedBy": "read-status.md; read-status.json."
     },
     {
+      "unit": "The position at issue",
+      "exports": {
+        ".": ["LEGAL_CONTEXT_POSITION", "IssuePosition", "AtIssue"],
+        "./ap2": ["LEGAL_CONTEXT_POSITION", "positionOf", "withPosition", "IssuePosition", "AtIssue"],
+        "./aptos": ["AtIssue"],
+        "./avm": ["AtIssue"],
+        "./cardano": ["AtIssue"],
+        "./casper": ["AtIssue"],
+        "./ccd": ["AtIssue"],
+        "./evm": ["AtIssue"],
+        "./hedera": ["AtIssue"],
+        "./mpp": ["LEGAL_CONTEXT_POSITION", "positionOf", "withPosition", "IssuePosition", "AtIssue"],
+        "./near": ["AtIssue"],
+        "./polkadot": ["AtIssue"],
+        "./registry": ["IssuePosition", "AtIssue"],
+        "./spend-permissions": ["LEGAL_CONTEXT_POSITION", "positionOf", "withPosition", "IssuePosition", "AtIssue"],
+        "./stacks": ["AtIssue"],
+        "./starknet": ["AtIssue"],
+        "./stellar": ["AtIssue"],
+        "./sui": ["AtIssue"],
+        "./svm": ["AtIssue"],
+        "./tron": ["AtIssue"],
+        "./tvm": ["AtIssue"],
+        "./x402": ["LEGAL_CONTEXT_POSITION", "positionOf", "withPosition", "IssuePosition", "AtIssue"],
+        "./xrpl": ["AtIssue"]
+      },
+      "use": "Any seller states in its payment offer, on x402, MPP, AP2's x402 method or a Spend Permission, the final block of the ledger it read before it made H, by its number and its hash, and any reader takes it back from the offer as the seller issued it: the position from which the read of a payment answering that offer searches, as each pairing's reference carries it.",
+      "fixedBy": "read-status.md, rule 4; position-at-issue.json."
+    },
+    {
       "unit": "Who broadcasts a payment",
       "exports": {
         ".": ["Broadcaster"],
