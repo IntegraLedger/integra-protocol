@@ -8,8 +8,8 @@ import { isRefusal } from "../src/index.js";
 import { ReaderError } from "../src/evm.js";
 import { exactXrpl } from "../src/x402-exact-xrpl.js";
 import { uptoXrpl } from "../src/x402-upto-xrpl.js";
-import { xrplChargeStatus, type XrplLanded, type XrplReader, type XrplRef } from "../src/xrpl.js";
-import { following } from "./fixtures/xrpl-position.js";
+import { xrplChargeStatus, type XrplCursor, type XrplLanded, type XrplReader, type XrplRef } from "../src/xrpl.js";
+import { following, positionFor } from "./fixtures/xrpl-position.js";
 import { landed, txHash, xrplReader } from "./fixtures/xrpl-reader.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/x402-exact-xrpl.json", import.meta.url), "utf8"));
@@ -65,10 +65,34 @@ describe("x402/exact/xrpl: the listing of a read with no position at issue", () 
     expect(asked).toEqual(["tx"]);
   });
 
+  // Such a search fixed an end, which bounds a `failed` it never answers, so that a caller that kept the position it
+  // was given where a later answer gave none never read above it.
+  it("fixes no end: the payer's retry that lands after it was first read settles", async () => {
+    const copy = landed(V.read.rows.find((r: { case: string }) => r.case.startsWith("a re-signed copy")).landed, { ledgerIndex: 1020, delivered: "1000000" });
+    const at = (validated: number, accountTx: XrplReader["accountTx"]): XrplReader =>
+      serving([], {
+        server: async () => ({ validated, completeLedgers: `1-${validated}` }),
+        accountInfo: async (_a, ledger) => ({ sequence: 8, tickets: 0, ledgerIndex: ledger === "validated" ? validated : validated + 1 }),
+        accountTx,
+      });
+    const first = await exactXrpl.status(
+      await reference(),
+      at(1000, async (_a, range, marker) => {
+        if (marker !== undefined) throw new ReaderError("transport", "rate limited");
+        return { transactions: [], min: range.min, max: range.max, marker: { ledger: 500, seq: 0 } };
+      }),
+      query,
+    );
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", rangeLeft: true, search: { ledger: 500, seq: 0 } });
+    const search = (first as { search: XrplCursor }).search;
+    const listed = at(1030, async (_a, range) => ({ transactions: range.max >= 1020 ? [copy] : [], min: range.min, max: range.max }));
+    expect(await exactXrpl.status(await reference(), listed, { ...query, search })).toMatchObject({ state: "settled", transaction: copy.hash });
+  });
+
   it("resumes at the earliest ledger the server still lists where it has dropped the position given", async () => {
     const asked: string[] = [];
     const reader = serving(asked, { server: async () => ({ validated: 1000, completeLedgers: "700-1000" }) });
-    await exactXrpl.status(await reference(), reader, { ...query, search: { ledger: 650, seq: 3 } });
+    await exactXrpl.status(await reference(), reader, { ...query, search: positionFor(await reference(), { ledger: 650, seq: 3 }) });
     expect(asked).toEqual(["tx", "account_tx 700-1000"]);
   });
 });
@@ -118,7 +142,7 @@ describe("mpp/charge/xrpl: a payment presented by its hash alone, its challenge 
     expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", rangeLeft: true, search: { ledger: 500, seq: 0, looked: 0 } });
     const next = await xrplChargeStatus(ref, reader(async (_a, range) => ({ transactions: [], min: range.min, max: range.max })), {
       ...query,
-      search: (first as { search: { ledger: number } }).search,
+      search: (first as { search: XrplCursor }).search,
     });
     expect(next).toMatchObject({ state: "pending", reason: "absence-unproven", rangeLeft: false });
     expect(asked).toEqual(["tx", "tx", "tx"]);
@@ -168,7 +192,8 @@ describe("x402/upto/xrpl: a reference that states no position at issue", () => {
 
   it("resumes at the earliest ledger the server still lists where it has dropped the position given", async () => {
     const asked: string[] = [];
-    await uptoXrpl.status(await channelRef(), listing(asked, [], "700-1000"), { ...query, search: { ledger: 650, seq: 3 } });
+    const ref = await channelRef();
+    await uptoXrpl.status(ref, listing(asked, [], "700-1000"), { ...query, search: positionFor(ref, { ledger: 650, seq: 3 }) });
     expect(asked).toEqual(["account_tx 700-1000"]);
   });
 });

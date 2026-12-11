@@ -7,10 +7,12 @@ import { canonicalJson } from "../../src/core.js";
 import { isRefusal } from "../../src/refusal.js";
 import { withPosition as withChallengePosition, type MppChallenge } from "../../src/mpp.js";
 import { withPosition, type IssuePosition, type PaymentRequirements } from "../../src/x402.js";
+import { sealed } from "../../src/internal/search-position.js";
+import type { XrplChannelRef, XrplCursor, XrplRef } from "../../src/xrpl.js";
 
 /**
  * The `ledger_hash` the tests' options state for their issue ledger: 64 hex digits in upper case, as rippled writes a
- * ledger's hash. No XRPL read holds it to the ledger.
+ * ledger's hash. The tests' servers answer it for every ledger (`xrplReader`).
  */
 export const ISSUE_HASH = "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97";
 
@@ -47,4 +49,18 @@ export function challengeFollowing<C extends MppChallenge>(challenge: C, at: num
   const members = JSON.parse(Buffer.from(challenge.opaque!, "base64url").toString("utf8")) as Record<string, string>;
   const opaque = canonicalJson({ ...members, legalContextAgreement: JSON.stringify(agreed(at)) }) as string;
   return { ...challenge, opaque: Buffer.from(opaque, "utf8").toString("base64url") };
+}
+
+/** A search position as the read of `ref` writes it: with its `check`, over what the read is for and the position's members. */
+export function positionFor(ref: XrplRef | XrplChannelRef, at: Omit<XrplCursor, "check">): XrplCursor {
+  const issued = [ref.payee, ref.position?.number, ref.position?.hash];
+  return sealed("channel" in ref ? ["channel", ref.network, ref.channel, ref.payer, ...issued] : ["payment", ref.network, ref.transaction, ref.h, ...issued], at);
+}
+
+/** An answer, its search position, if it has one, without its `check`, as a vector file writes it. */
+export function unchecked<A>(answer: A): A {
+  const a = answer as { search?: { check?: unknown } };
+  if (a.search?.check === undefined) return answer;
+  const { check: _check, ...search } = a.search;
+  return { ...answer, search };
 }

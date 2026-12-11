@@ -13,7 +13,7 @@ import { chargeXrpl, type MppChallenge, type MppCredential } from "../src/mpp.js
 import { xrplCloseStatus } from "../src/internal/xrpl-session.js";
 import { exactXrpl } from "../src/x402-exact-xrpl.js";
 import { xrplChargeStatus, type XrplLanded, type XrplReader } from "../src/xrpl.js";
-import { issuedAt, stating } from "./fixtures/xrpl-position.js";
+import { issuedAt, positionFor, stating } from "./fixtures/xrpl-position.js";
 import { landed, txHash, xrplReader } from "./fixtures/xrpl-reader.js";
 
 const load = (n: string) => JSON.parse(readFileSync(new URL(`../vectors/${n}`, import.meta.url), "utf8"));
@@ -47,7 +47,7 @@ async function readByBlob(reader: XrplReader, search?: { ledger: number; found: 
   const payment = { x402Version: 2, accepted: option, payload: { signedTxBlob: PRESENTED } };
   const ref = await exactXrpl.reference(payment as never, option);
   if ("refused" in ref) throw new Error(ref.code);
-  return exactXrpl.status(ref, reader, { act: "payment", finality: "validated", ...(search === undefined ? {} : { search }) });
+  return exactXrpl.status(ref, reader, { act: "payment", finality: "validated", ...(search === undefined ? {} : { search: positionFor(ref, search) }) });
 }
 
 describe("x402/exact/xrpl: a tx answer for another transaction than the one asked", () => {

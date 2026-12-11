@@ -10,7 +10,7 @@ import { uptoXrpl } from "../src/x402-upto-xrpl.js";
 import { mppInvoiceId } from "../src/xrpl.js";
 import type { XrplReader, XrplStatus } from "../src/xrpl.js";
 import type { XrplCursor, XrplLanded } from "../src/xrpl.js";
-import { following, stating } from "./fixtures/xrpl-position.js";
+import { following, positionFor, stating } from "./fixtures/xrpl-position.js";
 import { landed, xrplReader } from "./fixtures/xrpl-reader.js";
 
 const U = JSON.parse(readFileSync(new URL("../vectors/x402-upto-xrpl.json", import.meta.url), "utf8"));
@@ -40,7 +40,8 @@ const agreement = (over: object, at: Partial<XrplLanded> = {}): XrplLanded =>
 
 interface Asked {
   readonly issued?: number;
-  readonly search?: XrplCursor;
+  /** A search position as the read writes it, before `positionFor` binds it to the reference read. */
+  readonly search?: Omit<XrplCursor, "check">;
   readonly payee?: string;
 }
 
@@ -55,8 +56,8 @@ async function read(stated: XrplLanded | number, over: Partial<XrplReader> = {},
     channel: async () => ({ account: PAYER, destination: PAYEE, amount: "10000000", previousTxn: create.hash, previousLedger: 990 }),
     ...over,
   });
-  const payee = asked.payee ?? ref.payee;
-  return uptoXrpl.status({ ...ref, payee }, reader, { act: "payment", finality: "validated", ...(asked.search === undefined ? {} : { search: asked.search }) });
+  const read = { ...ref, payee: asked.payee ?? ref.payee };
+  return uptoXrpl.status(read, reader, { act: "payment", finality: "validated", ...(asked.search === undefined ? {} : { search: positionFor(read, asked.search) }) });
 }
 
 describe("x402/upto/xrpl: an agreement stated as its own transaction", () => {

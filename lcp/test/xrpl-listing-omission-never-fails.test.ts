@@ -15,7 +15,7 @@ import { decode, encode } from "ripple-binary-codec";
 import { describe, expect, it } from "vitest";
 import { exactXrpl } from "../src/x402-exact-xrpl.js";
 import type { XrplCursor, XrplLanded, XrplReader, XrplStatus } from "../src/xrpl.js";
-import { ISSUE_HASH, stating } from "./fixtures/xrpl-position.js";
+import { ISSUE_HASH, stating, unchecked } from "./fixtures/xrpl-position.js";
 import { landed } from "./fixtures/xrpl-reader.js";
 import { resigned } from "./fixtures/xrpl-resign.js";
 
@@ -82,8 +82,8 @@ function serverOf(l: Ledger): { reader: XrplReader; asked: { accountTx: [number,
       .reduce((s, d) => ({ sequence: s.sequence + d.sequence, tickets: s.tickets + d.tickets }), l.start);
   const reader: XrplReader = {
     network: "xrpl:1",
-    ledger: async (index) => ({ ledgerIndex: index, hash: ISSUE_HASH }),
     server: async () => ({ validated: l.serverValidated, completeLedgers: `1-${l.serverValidated}` }),
+    ledger: async (index) => ({ ledgerIndex: index, hash: ISSUE_HASH }),
     tx: async (h) => l.txs.find((t) => t.hash === h) ?? { notFound: true, searchedAll: true },
     accountTx: async (account, range) => {
       asked.accountTx.push([range.min, range.max]);
@@ -118,7 +118,8 @@ async function read(l: Ledger, search?: XrplCursor): Promise<{ answer: XrplStatu
   return { answer, asked };
 }
 
-const unproven = { state: "pending", reason: "absence-unproven", rangeLeft: false, foreign: [] };
+/** The answer of a listing the payer's account shows short: its position is the search's start. */
+const unproven = { state: "pending", reason: "absence-unproven", search: { ledger: FROM, counted: { sequence: 0, tickets: 0 } }, rangeLeft: false, foreign: [] };
 
 describe("V2 never lands; the payer's retry carrying H under its ticket 9 lands at ledger 995", () => {
   const retry = landed(TICKET, { ledgerIndex: 995, delivered: "1000000" });
@@ -134,7 +135,7 @@ describe("V2 never lands; the payer's retry carrying H under its ticket 9 lands 
     // The payer's Sequence is 7 at both ledgers, so a count of sequence numbers alone holds: its TicketCount, 1 before
     // the search and 0 at the lapse, shows a ticket taken by a transaction the listing does not hold.
     const { answer, asked } = await read({ ...base, omit: [retry.hash] });
-    expect(answer).toStrictEqual(unproven);
+    expect(unchecked(answer)).toStrictEqual(unproven);
     expect(asked.accountTx).toStrictEqual([[FROM, 1010]]);
     expect(asked.accountInfo).toContain(FROM - 1);
   });
@@ -245,11 +246,11 @@ describe("V2 never lands, and no transaction of the payer's carries H", () => {
   it("a ticket of the payer's used by a transaction the listing leaves out: absence-unproven", async () => {
     const hidden = landed(own({ TicketSequence: 24 }), { ledgerIndex: 970 });
     const l: Ledger = { txs: [hidden], omit: [hidden.hash], start: { sequence: 7, tickets: 1 }, serverValidated: 1010, valueLedger: 1010 };
-    expect((await read(l)).answer).toStrictEqual(unproven);
+    expect(unchecked((await read(l)).answer)).toStrictEqual(unproven);
   });
 
   it("an account the ledger before the search does not show: absence-unproven, the count having no start", async () => {
     const { answer } = await read({ txs: [], start: { sequence: 7, tickets: 0 }, serverValidated: 1010, valueLedger: 1010, createdAt: FROM });
-    expect(answer).toStrictEqual(unproven);
+    expect(unchecked(answer)).toStrictEqual(unproven);
   });
 });

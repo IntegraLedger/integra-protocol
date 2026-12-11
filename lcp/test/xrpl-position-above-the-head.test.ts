@@ -11,7 +11,7 @@ import { isRefusal } from "../src/index.js";
 import { uptoXrpl } from "../src/x402-upto-xrpl.js";
 import type { PaymentRequirements } from "../src/x402.js";
 import { xrplChargeStatus } from "../src/xrpl.js";
-import { following, issuedAt, stating } from "./fixtures/xrpl-position.js";
+import { following, issuedAt, stating, unchecked } from "./fixtures/xrpl-position.js";
 import { landed, xrplReader } from "./fixtures/xrpl-reader.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/x402-upto-xrpl.json", import.meta.url), "utf8"));
@@ -97,7 +97,7 @@ describe("an XRPL read whose caller writes a position of its own", () => {
       fromLedger: 900,
     };
     const answer = await xrplChargeStatus(ref, reader, { act: "payment", finality: "validated", after: VALIDATED + 5 } as never);
-    expect(answer).toStrictEqual({ state: "pending", reason: "not-found", rangeLeft: false, foreign: [] });
+    expect(unchecked(answer)).toStrictEqual({ state: "pending", reason: "not-found", search: { ledger: VALIDATED + 1, lookup: true }, rangeLeft: false, foreign: [] });
     expect(asked).toStrictEqual([`tx ${"AB".repeat(32)} 900-${VALIDATED}`]);
   });
 
@@ -118,7 +118,7 @@ describe("an XRPL read whose caller writes a position of its own", () => {
       },
     });
     const answer = await uptoXrpl.status({ ...ref, fromLedger: 950 } as never, reader, { act: "payment", finality: "validated", after: VALIDATED + 5 } as never);
-    expect(answer).toStrictEqual({ state: "pending", reason: "not-found", rangeLeft: false, foreign: [] });
+    expect(unchecked(answer)).toStrictEqual({ state: "pending", reason: "not-found", rangeLeft: false, foreign: [] });
     expect(sent).toStrictEqual(["ledger_entry", `account_tx 950-${VALIDATED}`]);
   });
 });

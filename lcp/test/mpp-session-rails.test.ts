@@ -525,8 +525,8 @@ describe("mpp/session/xrpl", () => {
     }
   });
 
-  // A server names no ledger for a transaction no ledger holds yet (`XrplLanded.ledgerIndex`). Such a close has no place to
-  // compare with the position at issue: it is found, and below the mark. `mpp/session/xrpl` follows no agreement.
+  // A server names no ledger for a transaction no ledger holds yet (`XrplLanded.ledgerIndex`). Such a close has no place:
+  // it is found, and below the mark. `mpp/session/xrpl` follows no agreement.
   it("XS4: a close the server names in no ledger is below-mark, whether or not the challenge states a position", async () => {
     const { ledgerIndex: _, ...unplaced } = V.XS4.closeRows[0].landed;
     const r = xrplReader({ tx: async (h) => ({ hash: h, blob: V.XS4.closeBlob, ...unplaced, validated: false }) as never });
@@ -537,10 +537,9 @@ describe("mpp/session/xrpl", () => {
     }
   });
 
-  // The close's read took its bound from the query's `after`, apart from the challenge the session answers. It takes it
-  // from the position at issue closeRef reads from that challenge (read-status rule 4): a caller that still writes
+  // The close's read took a bound from the query's `after`. It places the close against none: a caller that still writes
   // `after`, here above the validated ledger, changes nothing. XS4's close at ledger 995, under XS4's first row.
-  it("XS4: the close's read places the close against the position the challenge states, never the query's after", async () => {
+  it("XS4: the close's read places the close against no position, the query's after among them", async () => {
     const chosen = challengeStating(C_X, 950);
     const ref = { ...(sessionXrpl.closeRef(chosen, V.XS2.expectChannel) as object), transaction: V.XS4.closeTransaction };
     const row = V.XS4.closeRows[0] as { landed: Record<string, unknown>; expect: unknown };

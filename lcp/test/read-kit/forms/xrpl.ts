@@ -10,17 +10,16 @@
 // the act's own signed body where the case states `presented` yes, and the same body with another `Fee` where it
 // states no; the read always compares, and the kit holds `presented` only where a case states it. Where XRPL
 // cannot hold a case's fact as the case states it, the case is made in the ledger's own spelling where the rule that
-// decides it treats the two alike, each named here and in the profiles: only the payer's own account takes its
-// sequence, so a transaction that took the instrument is the payer's whatever party the case names, and one another
-// account signed is made as the payer's carrying no H, the act on neither act, which read-status rule 16 places against
-// the position given whoever signed it; and a Payment or a PaymentChannelCreate always names a `Destination`, so an act
-// that names no account names another account than the payee's, which read-status rule 9 answers alike. The latest
+// decides it treats the two alike, named here and in the profiles: a Payment or a PaymentChannelCreate always names a
+// `Destination`, so an act that names no account names another account than the payee's, which read-status rule 9
+// answers alike. Only the payer's own account takes its sequence, so a case whose transaction that took the instrument
+// another account signed cannot arise, and is declared (read-status rule 28). The latest
 // validated ledger is the case's head where its facts give one (`through`), the payment's `LastLedgerSequence` set
 // below it where the value lapsed at the final mark and above it otherwise, so that a `failed` answer states it, put
 // back as the case's position, and a position given above it is above the head the server serves; a case that gives
 // none keeps the ledgers it always had. The case's position is the position at issue its reference states (`position`,
-// as `reference` takes it from the option, its hash any `ledger_hash` in rippled's spelling, which no XRPL read holds to
-// the ledger): the issue ledger, from which the read searches, that ledger included, and against which it places a
+// as `reference` takes it from the option, its hash the `ledger_hash` the server answers for that ledger, or another
+// where the case gives the position under another hash): the issue ledger, from which the read searches, that ledger included, and against which it places a
 // transaction (read-status rule 16). A case that gives no position is made with the option stating ledger 950, below
 // every ledger the case names, but for the cases about a read with none (`start` `none`), whose reference states none.
 // An agreement a case at coverage `none` states is the channel's reference's: its own transaction, a `Payment` whose
@@ -84,7 +83,7 @@ const nameHash = (name: string): string => createHash("sha256").update(`the case
 
 /** The transaction a case's seen item is on XRPL, its blob, and the moved it is realized with. */
 function blobOf(form: Form, s: ReadCase["facts"]["seen"][number], i: number, lls: number): { blob: string; delivered?: XrplLanded["delivered"] } {
-  const account = s.consumed || s.party === "payer" ? PAYER : s.party === "payee" ? PAYEE : OTHER;
+  const account = s.party === "payer" ? PAYER : s.party === "payee" ? PAYEE : OTHER;
   const destination = s.account === "payee" ? PAYEE : ELSEWHERE;
   const m: Moved | undefined = s.moved?.[0];
   const drops = m?.amount ?? "1000000";
@@ -125,15 +124,6 @@ function blobOf(form: Form, s: ReadCase["facts"]["seen"][number], i: number, lls
 }
 
 /**
- * A case's transaction in XRPL's own spelling: only the payer's own account takes its sequence number or ticket, so one
- * another account signed that consumed the value is made as the payer's, carrying no H. Like the case's, it is the act on
- * neither act, and read-status rule 16 places it against the position given whoever signed it.
- */
-function spelled(s: ReadCase["facts"]["seen"][number]): ReadCase["facts"]["seen"][number] {
-  return s.consumed && s.party !== "payer" ? { ...s, carries: false } : s;
-}
-
-/**
  * Whether the case is made on `mpp/charge/xrpl` as a payment presented by its hash alone, which no lookup finds: no
  * value, nothing met or left undecoded, and the lookup read whole.
  */
@@ -164,7 +154,7 @@ function ledgerOf(form: Form, c: ReadCase, invoice: string = X402_INVOICE) {
   const blobs = new Map<string, string>();
   const created = new Map<string, string>();
   f.seen.forEach((s, i) => {
-    const { blob, delivered } = blobOf(form, spelled(s), i, lls);
+    const { blob, delivered } = blobOf(form, s, i, lls);
     const hash = txHash(blob);
     names.set(hash, s.transaction);
     blobs.set(s.transaction, blob);
@@ -229,7 +219,7 @@ function ledgerOf(form: Form, c: ReadCase, invoice: string = X402_INVOICE) {
   // ledger to the validated ledger, each of which takes one. Where the case's search proves no absence, the account took
   // one more sequence number than the listing shows: the listing leaves one of the payer's transactions out.
   const before = issueOf(c) - 1;
-  const unproven = c.coverage === "full" && f.search.whole && f.search.proven !== true;
+  const unproven = unprovenOf(c);
   const counted = (s: ReadCase["facts"]["seen"][number]): boolean =>
     s.mark === "final" && s.position !== undefined && BASE + s.position > before && BASE + s.position <= validated;
   const ticketed = f.seen.filter((s) => !s.consumed && s.party === "payer" && counted(s)).length;
@@ -249,11 +239,12 @@ function ledgerOf(form: Form, c: ReadCase, invoice: string = X402_INVOICE) {
         notFound: true,
         searchedAll: f.search.whole,
       },
-    // The hash of the ledger the case's agreement settled by.
+    // The hash of a ledger: of the one the case's agreement settled by, as the case states it; otherwise of the issue
+    // ledger, the hash the reference states, but where the case gives the position under another.
     ledger: async (index) =>
       a?.at !== undefined && index === BASE + a.at
         ? { ledgerIndex: index, hash: a.hash === "other" ? nameHash("another ledger") : AGREED_HASH }
-        : { notFound: true },
+        : { ledgerIndex: index, hash: f.start === "mismatch" ? nameHash("another ledger") : ISSUE_HASH },
     // Only the payer's account holds the case's transactions and its instrument: a read of any other account's
     // `account_tx` meets nothing, its `account_info` finds no account, and its ticket is absent.
     accountTx: async (account, range) => ({
@@ -359,10 +350,13 @@ async function bodyOf(blob: string, differs: boolean): Promise<string> {
  */
 const issueOf = (c: ReadCase): number => (c.position === undefined ? BASE - 50 : BASE + c.position);
 
+/** Whether the case's search, read whole, proves no absence. */
+const unprovenOf = (c: ReadCase): boolean => c.coverage === "full" && c.facts.search.whole && c.facts.search.proven !== true;
+
 /** Whether the case is about a read with no position at issue, whose reference states none. */
 const noneOf = (c: ReadCase): boolean => c.facts.start === "none";
 
-/** A `ledger_hash` in rippled's spelling, the hash of the case's issue ledger, which no XRPL read holds to the ledger. */
+/** A `ledger_hash` in rippled's spelling, the hash of the case's issue ledger as its reference states it. */
 const ISSUE_HASH = createHash("sha256").update("the case's issue ledger").digest("hex").toUpperCase();
 /** The `ledger_hash` of the ledger a case's agreement settled by. */
 const AGREED_HASH = createHash("sha256").update("the ledger the case's agreement settled by").digest("hex").toUpperCase();
@@ -409,11 +403,11 @@ const EACH =
   `*${EACH_CASE}*, since each transaction the read takes holds one transfer, a \`Payment\` delivering one amount to its ` +
   "one `Destination` and a `PaymentChannelCreate` making one deposit";
 const ZERO_CASES = ["a payment act carrying H that transferred zero", "an act carrying H that transferred zero"] as const;
-const SIGNER_CASE = "a transaction that consumed the value at or before the position given, the search for H";
+const SIGNER_CASES = ["a transaction at the position given counts as before it", "a transaction that consumed the value at or before the position given"] as const;
 const SIGNER =
-  `*${SIGNER_CASE}*, since only the payer's own account takes its sequence number or ticket: no transaction another ` +
-  "account signed consumes it, and one of the payer's that carries H is the act on an agreement and on a payment a " +
-  "foreign item `other-account`";
+  `*${SIGNER_CASES[0]}* and the cases opening *${SIGNER_CASES[1]}*, since only the payer's own account takes its ` +
+  "sequence number or ticket: no transaction another account signed consumes it, and one of the payer's that carries H " +
+  "is the act on an agreement and on a payment a foreign item `other-account`";
 const ZERO =
   `*${ZERO_CASES[0]}* and *${ZERO_CASES[1]}*, since a \`Payment\` of zero is malformed, a partial payment that delivers ` +
   "nothing does not succeed, and a `PaymentChannelCreate` of zero is malformed too";
@@ -447,7 +441,7 @@ function declared(form: Form, where: string = STATED[form], channels: string = C
     ...byWords(BELOW_CASE, at(BELOW)),
     ...byWords(EACH_CASE, at(EACH)),
     ...(coverageFull ? ZERO_CASES.flatMap((w) => byWords(w, at(ZERO))) : []),
-    ...(coverageFull ? byWords(SIGNER_CASE, at(SIGNER)) : []),
+    ...(coverageFull ? SIGNER_CASES.flatMap((w) => byWords(w, at(SIGNER))) : []),
     ...(coverageFull ? [] : byWords(FAILED_CASE, at(channels))),
     ...(coverageFull ? [] : byWords(BOTH_CASE, at(BOTH))),
   ]);
@@ -457,7 +451,7 @@ function declared(form: Form, where: string = STATED[form], channels: string = C
 function cannot(form: Form, c: ReadCase, act: Act): string | undefined {
   if (c.query.finality !== "final" && c.expect[act].state === "settled") return "a query names `validated` alone, XRPL's one mark";
   if (c.case.startsWith(EACH_CASE)) return "each transaction the read takes holds one transfer, its place the whole transaction";
-  if (c.case.startsWith(SIGNER_CASE)) return "only the payer's own account takes its sequence number or ticket";
+  if (form !== "channel" && SIGNER_CASES.some((w) => c.case.startsWith(w))) return "only the payer's own account takes its sequence number or ticket";
   const want = c.expect[act];
   const reason = "reason" in want ? want.reason : undefined;
   if ((form === "x402" || form === "memo") && reason === "not-found") {
@@ -473,13 +467,21 @@ function cannot(form: Form, c: ReadCase, act: Act): string | undefined {
 }
 
 function formOf(form: Form, subject: DeclaredForm["form"]["subject"], status: (ref: never, reader: XrplReader, query: never) => Promise<XrplStatus>) {
+  // The payment and opening reads hold the position at issue to the ledger by its hash, and give the position a search
+  // read whole reached; the channel's read, at coverage `none`, does neither.
   return {
     subject,
+    ...(form === "channel" ? {} : { ties: true as const, reached: true as const }),
     arrange: (c: ReadCase, act: Act): Arranged | { inapplicable: string } => {
       const why = cannot(form, c, act);
       if (why !== undefined) return { inapplicable: why };
       const { reader, query, back, blobs, lls, agreement } = ledgerOf(form, c, subject === "x402/upto/xrpl" ? X402_INVOICE : MPP_INVOICE);
-      return { run: async () => back(await status((await refOf(form, c, blobs, lls, agreement)) as never, reader, { ...query, act } as never)) };
+      // A payment presented by its hash alone, read with no position, is asked by its hash over no range: no search.
+      const unsearched = byHashOf(form, c) && noneOf(c);
+      return {
+        run: async () => back(await status((await refOf(form, c, blobs, lls, agreement)) as never, reader, { ...query, act } as never)),
+        ...(unsearched ? { searched: false as const } : {}),
+      };
     },
   };
 }

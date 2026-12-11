@@ -8,6 +8,7 @@
 // `account_tx` to the ledger its `account_info` answered: rippled answers a transaction by its hash whatever range is
 // asked, its ledger outside the range where the range does not hold it. Every expected value is the same server's JSON
 // answer for the same transaction (`binary: false`), recorded beside it.
+import { readFileSync } from "node:fs";
 import type { AtrHash } from "@integraledger/lcp";
 import { xrplChargeStatus, xrplStatus, type XrplReader } from "@integraledger/lcp/xrpl";
 import { decode, encode } from "xrpl";
@@ -30,11 +31,18 @@ const INVOICE_ACCOUNT = INVOICE.account;
 const PARTIAL = "6002C4D4E166669C9C759DC0A85B0433BC111A6B54FCC2CD17905CF68B6E558C";
 /**
  * The position at issue a reference states, as lcp's `reference` takes it from the option: the issue ledger the read
- * searches from, that ledger included, the recording's `fromLedger` for a recorded payment, and a `ledger_hash`, which no
- * XRPL read holds to the ledger.
+ * searches from, that ledger included, the recording's `fromLedger` for a recorded payment, and that ledger's
+ * `ledger_hash`, as the mainnet answers it (fixtures/xrpl-mainnet-ledgers.json), which the read holds to the ledger.
  */
-const issuedAt = (ledger: number) => ({ number: ledger, hash: "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97" });
+const issuedAt = (ledger: number) => ({ number: ledger, hash: LEDGERS.get(ledger)! });
 const NEVER = "AB".repeat(32);
+/** The mainnet's hash of each ledger a reference states. */
+const LEDGERS = new Map(
+  (JSON.parse(readFileSync(new URL("./fixtures/xrpl-mainnet-ledgers.json", import.meta.url), "utf8")) as { calls: Call[] }).calls.map((c) => [
+    c.answer.result["ledger_index"] as number,
+    c.answer.result["ledger_hash"] as string,
+  ]),
+);
 
 /**
  * The recorded answer to a call with exactly these members, or none. The payer's `account_tx` was recorded once, from the
@@ -51,6 +59,10 @@ function recorded(method: string, params: Record<string, unknown>): Record<strin
     if (lo < min || hi > max) return undefined;
     const transactions = (page["transactions"] as { ledger_index: number }[]).filter((t) => t.ledger_index >= lo && t.ledger_index <= hi);
     return { ...page, ledger_index_min: lo, ledger_index_max: hi, transactions };
+  }
+  if (method === "ledger") {
+    const hash = LEDGERS.get(params["ledger_index"] as number);
+    return hash === undefined ? undefined : { ledger_index: params["ledger_index"], ledger_hash: hash, validated: true, status: "success" };
   }
   const key = JSON.stringify({ method, params });
   return F.calls.find((c) => JSON.stringify({ method: c.request.method, params: c.request.params[0] }) === key)?.answer.result;
@@ -127,7 +139,7 @@ describe("a payment presented by its hash, read more than 1,000 ledgers after it
 describe("a stale node at the by-hash ask: the transaction counts only on the positive facts of its own answer", () => {
   const ref = (issued: number) => ({ network: "xrpl:0", transaction: INVOICE.hash, h: `0x${INVOICE.invoice!.toLowerCase()}` as AtrHash, payee: INVOICE.destination, position: issuedAt(issued) });
 
-  it("a server_info one ledger behind the payment's ledger: the transaction is past the validated ledger the read holds, so pending", async () => {
+  it("a server_info one ledger behind the payment's ledger: the server answers the transaction validated, so settled on it", async () => {
     const behind = INVOICE.ledger - 1;
     const reader = await server((m, _p, r) => {
       if (m !== "server_info" || r === undefined) return r;
@@ -135,7 +147,7 @@ describe("a stale node at the by-hash ask: the transaction counts only on the po
       return { ...r, info: { ...info, validated_ledger: { ...(info["validated_ledger"] as object), seq: behind }, complete_ledgers: `32570-${behind}` } };
     });
     const s = await xrplChargeStatus(ref(behind - 1500) as never, reader, { act: "payment", finality: "validated" });
-    expect(s.state).toBe("pending");
+    expect(s).toMatchObject({ state: "settled", transaction: INVOICE.hash, position: INVOICE.ledger });
     expect(tooWide()).toEqual([]);
   });
 
@@ -151,10 +163,10 @@ describe("a stale node at the by-hash ask: the transaction counts only on the po
     expect(s.state).toBe("pending");
   });
 
-  it("a transaction in a ledger before the issue ledger is not this sale's: pending, never settled", async () => {
+  it("a transaction carrying H in a ledger before the issue ledger is the act, wherever it lies: settled", async () => {
     const reader = await server();
     const s = await xrplChargeStatus(ref(INVOICE.ledger + 1) as never, reader, { act: "payment", finality: "validated" });
-    expect(s.state).toBe("pending");
+    expect(s).toMatchObject({ state: "settled", transaction: INVOICE.hash, position: INVOICE.ledger });
     expect(tooWide()).toEqual([]);
   });
 

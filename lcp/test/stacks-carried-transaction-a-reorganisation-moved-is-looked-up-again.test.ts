@@ -18,8 +18,8 @@
 import { describe, expect, it } from "vitest";
 import { ReaderError } from "../src/evm.js";
 import { stacksStatus, type StacksQuery, type StacksReader, type StacksRef } from "../src/stacks.js";
-import { load, withBigints } from "./mpp-fixtures.js";
-import { ledgerReader, type LedgerTx } from "./stacks-ledger.js";
+import { load } from "./mpp-fixtures.js";
+import { ledgerReader, written, type LedgerTx } from "./stacks-ledger.js";
 
 const V = load("mpp-charge-usdc-stacks.json");
 const F = V.fixed;
@@ -110,8 +110,8 @@ describe("the origin's transaction a search position carries as `found`, which a
     const log: string[] = [];
     const first = await stacksStatus(ref, reader({ pages: "first" }, log), Q);
     // The first call read the block's first page, which holds the retry, and the node rejected the second.
-    const position = { nonce: "1", low: BLOCK.toString(), high: BLOCK.toString(), page: 1, found: RETRY };
-    expect(withBigints(first)).toEqual({ state: "pending", reason: "search-incomplete", search: position, rangeLeft: true, foreign: [] });
+    const position = { from: "0", nonce: "1", low: BLOCK.toString(), high: BLOCK.toString(), page: 1, found: RETRY, end: { nonce: "1", height: "9021900" } };
+    expect(written(first)).toEqual({ state: "pending", reason: "search-incomplete", search: position, rangeLeft: true, foreign: [] });
     expect(log).toEqual(expect.arrayContaining([`page ${BLOCK} 0`, `page ${BLOCK} 50`, `transaction ${RETRY}`]));
     if (first.state !== "pending" || first.search === undefined) throw new Error("no search position");
 
@@ -122,7 +122,7 @@ describe("the origin's transaction a search position carries as `found`, which a
     for (let call = 0; call < 2; call++) {
       const calls: string[] = [];
       const a = await stacksStatus(ref, reader({ reorganised: true }, calls), query);
-      answers.push(withBigints(a));
+      answers.push(written(a));
       asked.push(calls);
       // The caller keeps the position it holds where an answer gives none.
       if (a.state === "pending" && a.search !== undefined) query = { ...Q, search: a.search };

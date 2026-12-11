@@ -6,7 +6,8 @@
 // is `h` written as 32 bytes (`indexBlockHash`), and the node's account read answers in the state of the block that
 // hash names.
 import { ReaderError } from "../src/evm.js";
-import type { StacksAssetEvent, StacksLanded, StacksListed, StacksReader } from "../src/stacks.js";
+import { sealed } from "../src/internal/search-position.js";
+import type { StacksAssetEvent, StacksCursor, StacksLanded, StacksListed, StacksReader, StacksRef } from "../src/stacks.js";
 
 export const BURN0 = 800_000n;
 
@@ -81,8 +82,10 @@ export function ledgerReader(l: Ledger): StacksReader & { calls: string[] } {
     },
     async accountNonce(principal, tip) {
       return answered("accountNonce", () => {
-        const height = BigInt(tip);
-        if (indexBlockHash(height) !== tip.toLowerCase() || unknown(height)) return { unknownTip: true as const };
+        // A `tip` that is not 64 hex digits, one with `0x` among them, is none to the node, which answers from its
+        // latest block without saying so, as api.testnet.hiro.so's did on 2026-12-11.
+        const height = /^[0-9a-f]{64}$/i.test(tip) ? BigInt(`0x${tip}`) : l.tipHeight;
+        if (unknown(height)) return { unknownTip: true as const };
         const ns = landed()
           .filter((t) => included(t) && t.sender.address === principal && t.blockHeight <= height)
           .map((t) => t.sender.nonce);
@@ -119,4 +122,17 @@ export function ledgerReader(l: Ledger): StacksReader & { calls: string[] } {
 /** A transfer event of `contract`'s token `token`. */
 export function ftEvent(index: number, contract: string, token: string, sender: string, recipient: string, amount: bigint): StacksAssetEvent {
   return { index, assetId: `${contract}::${token}`, sender, recipient, amount };
+}
+
+/** A search position as the read of `ref` writes it: with its `check`, over the payment's keys and the position's members. */
+export function positionOf(ref: StacksRef & { h: string }, at: Omit<StacksCursor, "check">): StacksCursor {
+  const keys = [ref.network, ref.payee, ref.origin, ref.nonce, ref.signed, ref.h, ref.position?.number, ref.position?.hash];
+  return sealed(keys, at);
+}
+
+/** An answer with its bigints in decimal, as a vector file writes them, and its search position, if it has one, without its `check`. */
+export function written(answer: unknown): unknown {
+  const a = JSON.parse(JSON.stringify(answer, (_, x: unknown) => (typeof x === "bigint" ? x.toString() : x))) as { search?: { check?: unknown } };
+  if (a?.search?.check !== undefined) delete a.search.check;
+  return a;
 }

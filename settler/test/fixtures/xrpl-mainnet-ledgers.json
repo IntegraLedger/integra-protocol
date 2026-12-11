@@ -1,0 +1,170 @@
+{
+ "source": "xrplcluster.com, XRPL mainnet, `ledger` by index, recorded read-only 2026-12-11: the ledgers the by-hash tests' references state as their position at issue",
+ "calls": [
+  {
+   "request": {
+    "method": "ledger",
+    "params": [
+     {
+      "ledger_index": 108682035
+     }
+    ]
+   },
+   "answer": {
+    "result": {
+     "ledger": {
+      "account_hash": "A26A857FF59F39A3327FE3160E88251A3483697499629AB2BE79BBD19C2D4AA5",
+      "close_flags": 0,
+      "close_time": 849396831,
+      "close_time_human": "2026-Nov-30 23:33:51.000000000 UTC",
+      "close_time_iso": "2026-11-30T23:33:51Z",
+      "close_time_resolution": 10,
+      "closed": true,
+      "ledger_hash": "7FDB648CCD9B9508763E06B9F735DD352E713134AC4ABEDF5DEF47D796976A10",
+      "ledger_index": "108682035",
+      "parent_close_time": 849396830,
+      "parent_hash": "5B0DA95BA97003C04D49F9C581494FEE1447D2337C5AE30C576849C8EB69B679",
+      "total_coins": "99985530553444287",
+      "transaction_hash": "AF36DFA94A86C6927575C7B08481F38169837F03FF9AE9B20358CFB6E8301504"
+     },
+     "ledger_hash": "7FDB648CCD9B9508763E06B9F735DD352E713134AC4ABEDF5DEF47D796976A10",
+     "ledger_index": 108682035,
+     "validated": true,
+     "status": "success"
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "ledger",
+    "params": [
+     {
+      "ledger_index": 108683534
+     }
+    ]
+   },
+   "answer": {
+    "result": {
+     "ledger": {
+      "account_hash": "1C125838F839AD2384F2630AD410C9B5DF156A89A7EBA581663B70E8A21A658B",
+      "close_flags": 0,
+      "close_time": 849402861,
+      "close_time_human": "2026-Dec-01 01:14:21.000000000 UTC",
+      "close_time_iso": "2026-12-01T01:14:21Z",
+      "close_time_resolution": 10,
+      "closed": true,
+      "ledger_hash": "B29A6EE8A0127FC44E30DE0506485FE72055D150102933B045CB34711ED8B969",
+      "ledger_index": "108683534",
+      "parent_close_time": 849402860,
+      "parent_hash": "7EDEF48D416F10FC347324E31E4C649E6A0564032C026161C5A722FE09397C7C",
+      "total_coins": "99985530494235455",
+      "transaction_hash": "C9FA6CEB9AB40AFBB28722205A090E5B767766816085F582A8419C08CF34C077"
+     },
+     "ledger_hash": "B29A6EE8A0127FC44E30DE0506485FE72055D150102933B045CB34711ED8B969",
+     "ledger_index": 108683534,
+     "validated": true,
+     "status": "success"
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "ledger",
+    "params": [
+     {
+      "ledger_index": 108683537
+     }
+    ]
+   },
+   "answer": {
+    "result": {
+     "ledger": {
+      "account_hash": "28D7D8613FBC175C064251B69158FFB0F4097AC888998F04D4425505D3C17092",
+      "close_flags": 0,
+      "close_time": 849402872,
+      "close_time_human": "2026-Dec-01 01:14:32.000000000 UTC",
+      "close_time_iso": "2026-12-01T01:14:32Z",
+      "close_time_resolution": 10,
+      "closed": true,
+      "ledger_hash": "779CF04164CC3D96EAF5A798828B168CF1AC30C103273E1FD4EC58B8C1945D87",
+      "ledger_index": "108683537",
+      "parent_close_time": 849402871,
+      "parent_hash": "01E0DC5B552CE50C2F798E72B186EE8B50A1EBD2C2261EA72669219E03011173",
+      "total_coins": "99985530494200549",
+      "transaction_hash": "54C0338F6918BAA64DCDC767605FE90F2BF225AEBF89ACF842B664E8C4750AEF"
+     },
+     "ledger_hash": "779CF04164CC3D96EAF5A798828B168CF1AC30C103273E1FD4EC58B8C1945D87",
+     "ledger_index": 108683537,
+     "validated": true,
+     "status": "success"
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "ledger",
+    "params": [
+     {
+      "ledger_index": 108684824
+     }
+    ]
+   },
+   "answer": {
+    "result": {
+     "ledger": {
+      "account_hash": "129EBAA2AB9B95C80FD77921CF6B0C82723E5CF4E7BAD3DE4AAD73F3D0CC6BE1",
+      "close_flags": 0,
+      "close_time": 849408051,
+      "close_time_human": "2026-Dec-01 02:40:51.000000000 UTC",
+      "close_time_iso": "2026-12-01T02:40:51Z",
+      "close_time_resolution": 10,
+      "closed": true,
+      "ledger_hash": "094E6768459CCC4C89D8AC73FEDBD370C0E5F4AEE4D9286A1F2B83A0975F4F90",
+      "ledger_index": "108684824",
+      "parent_close_time": 849408050,
+      "parent_hash": "8F5DD88E46C461679776CC35F5DE7DDC72ADEAD8B5C8C9D1501BAB04C8803E15",
+      "total_coins": "99985530453004323",
+      "transaction_hash": "36168BFFE1BDF3266DE40CC46EEFA654C24E14E9A3AA3F7ED3AF2C2376281F5E"
+     },
+     "ledger_hash": "094E6768459CCC4C89D8AC73FEDBD370C0E5F4AEE4D9286A1F2B83A0975F4F90",
+     "ledger_index": 108684824,
+     "validated": true,
+     "status": "success"
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "ledger",
+    "params": [
+     {
+      "ledger_index": 108684825
+     }
+    ]
+   },
+   "answer": {
+    "result": {
+     "ledger": {
+      "account_hash": "F9DB0029735C776981A8548A60B3D4B901C3F1F0AF60ECD31B7528BDE9EB8157",
+      "close_flags": 0,
+      "close_time": 849408060,
+      "close_time_human": "2026-Dec-01 02:41:00.000000000 UTC",
+      "close_time_iso": "2026-12-01T02:41:00Z",
+      "close_time_resolution": 10,
+      "closed": true,
+      "ledger_hash": "8313AE7B73B5FAB58AB0A40AD400EDFC3FE63AED30453BA63A844AABB11DA321",
+      "ledger_index": "108684825",
+      "parent_close_time": 849408051,
+      "parent_hash": "094E6768459CCC4C89D8AC73FEDBD370C0E5F4AEE4D9286A1F2B83A0975F4F90",
+      "total_coins": "99985530452988455",
+      "transaction_hash": "03E4FAF91E941749FCB8CB7781214A25D63397170789C13927663CDC565F5A1C"
+     },
+     "ledger_hash": "8313AE7B73B5FAB58AB0A40AD400EDFC3FE63AED30453BA63A844AABB11DA321",
+     "ledger_index": 108684825,
+     "validated": true,
+     "status": "success"
+    }
+   }
+  }
+ ]
+}

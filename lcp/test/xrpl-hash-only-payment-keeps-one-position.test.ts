@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { chargeXrpl, type MppChallenge } from "../src/mpp.js";
 import type { XrplCursor, XrplReader, XrplStatus } from "../src/xrpl.js";
-import { challengeStating } from "./fixtures/xrpl-position.js";
+import { challengeStating, unchecked } from "./fixtures/xrpl-position.js";
 import { landed, xrplReader } from "./fixtures/xrpl-reader.js";
 
 const XR = JSON.parse(readFileSync(new URL("../vectors/mpp-charge-xrpl.json", import.meta.url), "utf8"));
@@ -76,9 +76,9 @@ it("finds the payment, then reads the search on from each position, the lookup n
   const lookedAt = FROM + 20 * 1001;
   // The search read whole, and the payer's account moved by exactly the one sequence number its pages counted, which
   // proves absence (read-status rule 25): the payment's own failed result consumed its sequence number.
-  expect(answers.map((a) => (a.state === "pending" ? [a.state, a.reason, a.search] : [a.state, "reason" in a ? a.reason : undefined, "transaction" in a ? a.transaction : undefined]))).toStrictEqual([
+  expect(answers.map((a) => (a.state === "pending" ? [a.state, a.reason, unchecked(a).search] : [a.state, "reason" in a ? a.reason : undefined, "transaction" in a ? a.transaction : undefined]))).toStrictEqual([
     ["pending", "search-incomplete", { ledger: FROM + 16 * 1001, lookup: true }],
-    ["pending", "search-incomplete", { ledger: FROM + 16 * 1000, seq: 0, found: PAYMENT.hash, counted: { sequence: 0, tickets: 0 }, looked: lookedAt }],
+    ["pending", "search-incomplete", { ledger: FROM + 16 * 1000, seq: 0, found: PAYMENT.hash, counted: { sequence: 0, tickets: 0 }, looked: lookedAt, end: 21025 }],
     ["failed", "transaction-failed", PAYMENT.hash],
   ]);
   // The lookup read its ranges once, from the issue ledger, and each call after it asked only the range that found the

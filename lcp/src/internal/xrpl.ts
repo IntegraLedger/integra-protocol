@@ -182,8 +182,9 @@ export interface XrplRef {
    * The position at issue the option the payment answers states, as the seller issued it (read-status rule 4): a
    * validated ledger's index, the issue ledger, and that ledger's `ledger_hash`, 64 hex digits in upper case. The
    * pairing's `reference` takes it from that option alone; absent where it states none. The read searches from the
-   * issue ledger, that ledger included. Without it the read has no position (read-status rule 18): it lists the payer's
-   * transactions from the earliest ledger the server lists them from, and proves no absence.
+   * issue ledger, that ledger included, and proves no absence from it before it has held its hash to the one the server
+   * answers for that index (`XrplReader.ledger`). Without it the read has no position (read-status rule 18): it lists the
+   * payer's transactions from the earliest ledger the server lists them from, and proves no absence.
    */
   readonly position?: AtIssue<number>;
 }
@@ -242,11 +243,21 @@ export type XrplReached = XrplMark | "current";
  * where the position it answers is past the one it began from: by its `ledger`, and at the same ledger by its `seq`, a
  * position without one being at the ledger's first transaction, every position of `account_tx` being past every
  * position of the lookup, and at the same place by its `looked`; on a channel's thread, where it names another
- * `previous`, each step reaching an earlier transaction (read-status rule 19). `undecoded` holds the items the search
- * could not decode, by their hashes, in upper case, which `decide` writes (read-status rule 19): the search reads on past
- * each, and the next call names it again without reading it again; absent where the search met none.
+ * `previous`, each step reaching an earlier transaction (read-status rule 19). `end`, on the read of a payment or an
+ * opening, the search's fixed end: the validated ledger of the call that first read that the payment presented can no
+ * longer land, its sequence number or ticket taken or its `LastLedgerSequence` passed, to which every later call reads,
+ * however far the ledger has moved on; on a position of a search from a position at issue that has range left below it
+ * alone, so that a search read whole to it that proves no absence reads on with the ledger. A search read whole gives
+ * the ledger after the last it read, or, for the lookup of a payment presented by its hash alone, the same with
+ * `lookup`: validated ledgers are final, so the next call reads none of them again; but where the payer's account does
+ * not show its listing whole (`xrplStatus`), it gives its start. `undecoded` holds the items the search could not
+ * decode, by their hashes, in upper case, which `decide` writes (read-status rule 19): the search reads on past each,
+ * and the next call names it again without reading it again; absent where the search met none. `check`, the digest
+ * of the keys of the payment, or the channel, the search is for and of every member here but `undecoded` (`checkOf`): a
+ * position of another's search, or one a writer changed, is `unparseable`.
  */
 export interface XrplCursor extends CarriesUndecoded {
+  readonly check: string;
   readonly ledger: number;
   readonly seq?: number;
   readonly found?: string;
@@ -254,6 +265,7 @@ export interface XrplCursor extends CarriesUndecoded {
   readonly previous?: string;
   readonly lookup?: true;
   readonly looked?: number;
+  readonly end?: number;
 }
 
 /**
@@ -273,6 +285,25 @@ export function rejectedAs(e: unknown): UnreadableReason {
   if (typeof e !== "object" || e === null || (e as { name?: unknown }).name !== "ReaderError") return "transport";
   const kind = (e as { kind?: unknown }).kind;
   return kind === "too-large" ? "too-large" : kind === "malformed" ? "unparseable" : kind === "history" ? "history-gap" : "transport";
+}
+
+/**
+ * Whether the validated ledger at the index the position at issue names has the hash it states (read-status rule 4), by
+ * one `ledger` call: `held`, `mismatch` where it has another, and otherwise the reason that shows neither, `history-gap`
+ * where the server does not hold that ledger, `unparseable` for an answer out of the reader's form, or the rejection's
+ * (`rejectedAs`). A position not shown held proves nothing.
+ */
+export async function positionHeld(reader: XrplReader, position: AtIssue<number>): Promise<"held" | "mismatch" | UnreadableReason> {
+  let l: unknown;
+  try {
+    l = await reader.ledger(position.number);
+  } catch (e) {
+    return rejectedAs(e);
+  }
+  if (!isObject(l)) return "unparseable";
+  if (l["notFound"] === true) return "history-gap";
+  if (l["ledgerIndex"] !== position.number || typeof l["hash"] !== "string" || !HASH256.test(l["hash"])) return "unparseable";
+  return l["hash"].toUpperCase() === position.hash ? "held" : "mismatch";
 }
 
 /**

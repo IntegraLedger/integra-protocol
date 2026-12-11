@@ -195,8 +195,8 @@ export interface StellarRef {
    * The position at issue the option the agreement answers states, as the seller issued it (read-status rule 4): a
    * closed ledger's sequence, the issue ledger, and that ledger's hash, 64 hex digits in lower case. The pairing's
    * `reference` takes it from that option alone; absent where it states none. The read searches from the issue ledger,
-   * that ledger included. Without it the read has no position (read-status rule 18): it lists the buyer's acts from the
-   * oldest ledger the RPC holds, and proves no absence.
+   * that ledger included, and does not hold its hash to the ledger's, proving no absence from it. Without it the read
+   * has no position (read-status rule 18): it lists the buyer's acts from the oldest ledger the RPC holds.
    */
   readonly position?: AtIssue<number>;
 }
@@ -1334,8 +1334,7 @@ function hex0x(b: Uint8Array): string {
  * read with no position (read-status rule 18): the read first looks up the transaction the reference names, by its
  * hash, and, where the listing that follows has more ledgers to read than one `getEvents` call scans, the buyer's acts
  * in the latest of them, and that transaction or the payment presented, found so, settles with nothing more read; the
- * listing is of the buyer's acts from the oldest ledger the RPC holds, and every absence it leaves, the nonce counted
- * unconsumed among them, is `pending`, `absence-unproven`. A candidate that succeeded and is of the form (its one
+ * listing is of the buyer's acts from the oldest ledger the RPC holds. A candidate that succeeded and is of the form (its one
  * operation the `transfer` the buyer's entry signs) is the agreement where the five checks hold for H and the buyer:
  * its
  * preconditions hold exactly one signed-payload signer, whose payload is H then the nonce of the entry the transaction
@@ -1346,7 +1345,8 @@ function hex0x(b: Uint8Array): string {
  * the entry's nonce is its consumer; one not of the form that holds an entry of the buyer's over that nonce is an item
  * the search could not decode, since the read cannot tell whether the host used that entry. The nonce is read only by
  * the search read through, which shows it consumed where a candidate consumed it, and its validity passed where the
- * latest closed ledger is above the entry's expiration ledger; a search not read through, or that met an item it could
+ * latest closed ledger is above the entry's expiration ledger. The read reads no state of the nonce, so one the search
+ * counts unconsumed is `pending`, `absence-unproven`, never `instrument-live` (read-status rule 22). A search not read through, or that met an item it could
  * not decode, in this call or in one before it whose item the position given carries, reads it neither consumed nor
  * unconsumed. A search read through answers its position at the last position of the latest closed ledger it read,
  * from which the next call resumes. Each position the read answers is a `StellarCursor` that carries the transaction
@@ -1362,7 +1362,9 @@ function hex0x(b: Uint8Array): string {
  * `unparseable`. The search rests on the event listing, which an RPC can answer short without saying so, so it proves no
  * absence: read through, it is whole, and every answer that would be `failed`, `before-position` included, is
  * `pending`, `absence-unproven`. The head the read reached, which a `failed` answer would state as `through`, is the
- * last position of the latest closed ledger the search reads to. A position at issue above that ledger is a range the
+ * last position of the latest closed ledger the search reads to. Giving no `failed`, the read fixes no end to its
+ * search, which reads to the latest closed ledger at every call, and it does not hold the position at issue to the
+ * ledger by its hash, no absence resting on it (read-status rule 4). A position at issue above that ledger is a range the
  * reader has not reached: the search reads nothing, and the answer is `pending`, `search-incomplete`, with range left,
  * at the search position given (read-status rules 18 and 19). `presented` is `yes` where the landed entry's digest and
  * payload are the reference's, `no` otherwise. Each transfer is named by its transaction and its event's id; a
@@ -1473,10 +1475,10 @@ export async function stellarStatus(
   const facts: Facts<string, StellarMark, StellarCursor> = {
     seen,
     undecoded: undecoded.map((u) => ({ transaction: u.transaction })),
-    // With no position at issue the listing proves no absence, so a nonce it counts unconsumed is one only it counts so
-    // (read-status rules 18 and 22).
+    // The read reads no state of the nonce: a nonce it counts unconsumed is one only its search counts so, which proves
+    // no absence, so it never answers that the payment presented can still land (read-status rules 22 and 25).
     ...(readThrough
-      ? { value: { consumed, lapsed: found.latest > r.expiration, mark: "finalized", head: { consumed }, ...(issued === undefined ? { fromSearch: true as const } : {}) } }
+      ? { value: { consumed, lapsed: found.latest > r.expiration, mark: "finalized", head: { consumed }, fromSearch: true as const } }
       : {}),
     // Read through, the search is whole; it rests on the event listing, so it never proves absence (profile rule 17).
     search: { whole: through, ...(at === undefined ? {} : { at: cursor(at) }) },

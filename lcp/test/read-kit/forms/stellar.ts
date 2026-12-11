@@ -40,6 +40,7 @@ const FAILED_NONCE = `${PROFILE}: a FAILED result consumes no nonce`;
 const HOLDS = `${PROFILE}: every read holds the single-use value, the nonce, read by its search read through`;
 const PLACED = `${PROFILE}: every transaction the read meets is in a closed ledger, at its position P`;
 const BY_SEARCH = `${PROFILE}: the nonce is read only by the search read through`;
+const COUNTED = `${PROFILE}: the nonce is counted unconsumed only by the search, which proves no absence; such a case is pending absence-unproven or search-incomplete`;
 const UNPROVEN = `${PROFILE}: the search rests on the event listing and proves no absence; such a case is pending absence-unproven`;
 
 /** The cases at coverage full whose answer on the act is a `failed` the search, proving no absence, never gives. */
@@ -76,8 +77,7 @@ const DECLARED: readonly Inapplicable[] = once([
   opening("an act the read cannot place against the position given", PLACED),
   opening("an item the search could not decode that gives no position", PLACED),
   opening("a value read consumed whose transaction the search has not found", BY_SEARCH),
-  opening("instrument-live is answered before search-incomplete", BY_SEARCH),
-  opening("instrument-live is answered before an item the search could not decode", BY_SEARCH),
+  answering("instrument-live", COUNTED),
   opening("an item the caller gave by its transaction holds no search though the read cannot decode it", BY_SEARCH),
   unproven,
 ]);

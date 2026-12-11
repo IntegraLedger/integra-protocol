@@ -70,7 +70,6 @@ interface Binary {
 }
 const reader: XrplReader = {
   network: "xrpl:1",
-  ledger: async (index) => ({ ledgerIndex: index, hash: ISSUE_HASH }),
   async server() {
     const info = rpc("server_info", {})["info"] as { validated_ledger: { seq: number }; complete_ledgers: string; network_id: number };
     const validated = info.validated_ledger.seq;
@@ -99,6 +98,9 @@ const reader: XrplReader = {
     const data = r["account_data"] as { Sequence: number; TicketCount?: number };
     return { sequence: data.Sequence, tickets: data.TicketCount ?? 0, ledgerIndex: r["ledger_index"] as number };
   },
+  // Constructed: the recording holds no `ledger` call, and the Testnet it was made on has been reset since, so the
+  // issue ledger is answered under the hash the references state.
+  ledger: async (index) => ({ ledgerIndex: index, hash: ISSUE_HASH }),
   ticket: async () => {
     throw new Error("no ticket read is recorded");
   },
@@ -148,7 +150,7 @@ it.each(F.reads)("a search read whole proves absence by the buyer's account: its
   const status = await xrplStatus(ref, before(r.fromLedger), { act: "payment", finality: "validated" });
   expect(status).toMatchObject({ state: "failed", reason: "instrument-consumed", finality: "validated", ...TOOK[r.name], foreign: [] });
   // The recorded answers alone: the account before the search unread, the listing proves no absence.
-  expect(await xrplStatus(ref, reader, { act: "payment", finality: "validated" })).toStrictEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, foreign: [] });
+  expect(await xrplStatus(ref, reader, { act: "payment", finality: "validated" })).toMatchObject({ state: "pending", reason: "absence-unproven", rangeLeft: false, foreign: [] });
 });
 
 // Over the same recorded answers, an `account_tx` as rippled answers it past the validated ledger. rippled's

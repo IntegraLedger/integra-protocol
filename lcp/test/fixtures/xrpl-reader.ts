@@ -17,11 +17,12 @@ export function xrplReader(over: Partial<XrplReader> = {}): XrplReader {
   return {
     network: "xrpl:1",
     server: async () => ({ validated: 1000, completeLedgers: "1-1000" }),
+    // Every ledger the server holds has the hash the tests' options state for their issue ledger.
+    ledger: async (index) => (index >= 1 && index <= 1000 ? { ledgerIndex: index, hash: ISSUE_HASH } : { notFound: true }),
     tx: async () => ({ notFound: true, searchedAll: true }),
     accountTx: async (_account, range) => ({ transactions: [], min: range.min, max: range.max }),
     accountInfo: async (_account, ledger) => ({ notFound: true, ledgerIndex: ledger === "validated" ? 1000 : 1001 }),
     ticket: async (_a, _t, ledger) => ({ present: false, ledgerIndex: ledger === "validated" ? 1000 : 1001 }),
-    ledger: async (index) => (index >= 1 && index <= 1000 ? { ledgerIndex: index, hash: ISSUE_HASH } : { notFound: true }),
     channel: async () => ({ notFound: true, ledgerIndex: 1000 }),
     ...over,
   };

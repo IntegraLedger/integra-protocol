@@ -53,7 +53,9 @@ async function serverAs(version: Version, extra: (method: string, p: Record<stri
   node = await stub((_path, body) => {
     const { method, params } = body as { method: string; params: Record<string, unknown>[] };
     const p = params[0] ?? {};
-    const r = extra(method, p) ?? recorded(method, p);
+    // Constructed: the recording holds no `ledger` call, so every ledger is answered under the hash the references state.
+    const ledger: Record<string, unknown> | undefined = method === "ledger" ? { ledger_index: p["ledger_index"], ledger_hash: LEDGER_HASH, validated: true, status: "success" } : undefined;
+    const r = extra(method, p) ?? ledger ?? recorded(method, p);
     if (r === undefined) return { result: { error: "unknownCmd", status: "error" } };
     if (method === "account_tx" && Array.isArray(r["transactions"])) {
       return { result: { ...r, transactions: (r["transactions"] as Record<string, unknown>[]).map((t) => shaped(t, "account_tx", version)) } };
@@ -140,7 +142,7 @@ describe("lcp's read through the settler's reader, over the recorded Testnet his
     const signed = await exactXrpl.reference({ x402Version: 2, accepted, payload: { signedTxBlob: r.blob } } as never, accepted as never);
     if ("code" in signed) throw new Error(signed.code);
     const reader = await serverAs(version, pastValidated(version));
-    expect(await xrplStatus({ ...signed, position: { number: r.fromLedger, hash: LEDGER_HASH } }, reader, { act: "payment", finality: "validated" })).toStrictEqual({
+    expect(await xrplStatus({ ...signed, position: { number: r.fromLedger, hash: LEDGER_HASH } }, reader, { act: "payment", finality: "validated" })).toMatchObject({
       state: "pending",
       reason: "absence-unproven",
       rangeLeft: false,
@@ -162,5 +164,29 @@ describe("lcp's read through the settler's reader, over the recorded Testnet his
       transaction: F.delegated,
       signer: F.delegate,
     });
+  });
+});
+
+// `ledger` by index, by which lcp holds the position at issue to the ledger: the answers lcp records of the Testnet in
+// ../../lcp/test/fixtures/xrpl-ledger-testnet.json, replayed over HTTP.
+describe("the settler's XRPL reader: a ledger by its index", () => {
+  const G = JSON.parse(readFileSync(new URL("../../lcp/test/fixtures/xrpl-ledger-testnet.json", import.meta.url), "utf8")) as { calls: Call[] };
+  const replaying = (edit: (r: Record<string, unknown>) => Record<string, unknown> = (r) => r) =>
+    serverAs(1, (method, p) => {
+      const c = G.calls.find((x) => method === "ledger" && x.request.params[0]["ledger_index"] === p["ledger_index"]);
+      return c === undefined ? undefined : edit(c.answer.result);
+    });
+
+  it("is its index and its ledger_hash, and not found where the server does not hold it", async () => {
+    const reader = await replaying();
+    expect(await reader.ledger(387000)).toEqual({ ledgerIndex: 387000, hash: "42B348D1B07549D0ACEC76347791EAF8B2D25916F49EB1A98DE95B2B83A26E63" });
+    expect(await reader.ledger(999999999)).toEqual({ notFound: true });
+  });
+
+  it("is not found where the server has not validated it, and fails where the answer names no hash", async () => {
+    expect(await (await replaying((r) => ({ ...r, validated: false }))).ledger(387000)).toEqual({ notFound: true });
+    await node!.close();
+    const reader = await replaying(({ ledger_hash: _, ...r }) => r);
+    await expect(reader.ledger(387000)).rejects.toThrow();
   });
 });

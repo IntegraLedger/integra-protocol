@@ -17,8 +17,8 @@
 import { describe, expect, it } from "vitest";
 import { ReaderError } from "../src/evm.js";
 import { stacksStatus, type StacksQuery, type StacksReader, type StacksRef } from "../src/stacks.js";
-import { load, withBigints } from "./mpp-fixtures.js";
-import { ledgerReader, type LedgerTx } from "./stacks-ledger.js";
+import { load } from "./mpp-fixtures.js";
+import { ledgerReader, written, type LedgerTx } from "./stacks-ledger.js";
 
 const V = load("mpp-charge-usdc-stacks.json");
 const F = V.fixed;
@@ -70,10 +70,11 @@ const Q: StacksQuery = { act: "payment", finality: "bitcoin" };
  * The ledger's reader, whose lookup by origin and nonce leaves the retry out, as an index that omits an entry does.
  * `pages`: the node serves the block's first page of 50 a call and rejects the next, as a rate limit makes it.
  * `retry`: the node's answer for the retry's own read by its id: rejected, or not known, as a member of the API behind
- * it answers. `asked` records each read of a transaction, by its id, and each page of a block, by its offset, in order.
+ * it answers. `final`: the last block at Bitcoin finality; `txs`, the origin's transactions. `asked` records each read of a transaction, by its id, and each page of a block, by its offset, in order.
  */
-function reader(node: { pages?: "first"; retry?: "rejected" | "unknown" }, asked: string[]): StacksReader {
-  const r = ledgerReader({ network: F.network, txs: [aborted, retry, ...crowd], tipHeight: BigInt(V.M4b.tipHeight), finalThrough: BigInt(V.M4b.finalThrough) });
+function reader(node: { pages?: "first"; retry?: "rejected" | "unknown"; final?: bigint; txs?: readonly LedgerTx[] }, asked: string[]): StacksReader {
+  const txs = node.txs ?? [aborted, retry];
+  const r = ledgerReader({ network: F.network, txs: [...txs, ...crowd], tipHeight: BigInt(V.M4b.tipHeight), finalThrough: node.final ?? BigInt(V.M4b.finalThrough) });
   const byNonce = r.byNonce.bind(r);
   const inBlock = r.inBlock.bind(r);
   const transaction = r.transaction.bind(r);
@@ -100,15 +101,16 @@ describe("the origin's transaction a search position carries as `found`, whose r
     const answers: unknown[] = [];
     const asked: string[][] = [];
     let query: StacksQuery = Q;
-    for (const node of [{ pages: "first" as const }, { retry: fault }, {}]) {
+    // The retry's block is not yet final where the node fails to find it, so that its answer shows nothing of the retry.
+    for (const node of [{ pages: "first" as const }, { retry: fault, final: BLOCK - 1n }, {}]) {
       const log: string[] = [];
       const a = await stacksStatus(ref, reader(node, log), query);
-      answers.push(withBigints(a));
+      answers.push(written(a));
       asked.push(log);
       // The caller keeps the position it holds where an answer gives none.
       if (a.state === "pending" && a.search !== undefined) query = { ...Q, search: a.search };
     }
-    const position = { nonce: "1", low: BLOCK.toString(), high: BLOCK.toString(), page: 1, found: RETRY };
+    const position = { from: "0", nonce: "1", low: BLOCK.toString(), high: BLOCK.toString(), page: 1, found: RETRY, end: { nonce: "1", height: "9021900" } };
     expect(answers).toEqual([
       // The first call read the block's first page, which holds the retry, and the node rejected the second.
       { state: "pending", reason: "search-incomplete", search: position, rangeLeft: true, foreign: [] },
@@ -125,5 +127,18 @@ describe("the origin's transaction a search position carries as `found`, whose r
     expect(two.filter((c) => c.startsWith("page "))).toEqual([]);
     expect(three.indexOf(`transaction ${RETRY}`)).toBeGreaterThan(-1);
     expect(three.indexOf(`transaction ${RETRY}`)).toBeLessThan(three.indexOf("page 50"));
+  });
+
+  // Once its block is final, an answer that the node does not know it shows it gone, dropped in a reorganisation: the
+  // search, which read `history-gap` at every call that carried it, finds the nonce's transaction again.
+  it("a node that does not know it once its block is final: it is dropped, and the search reads the nonce again", async () => {
+    const first = await stacksStatus(ref, reader({ pages: "first" }, []), Q);
+    if (first.state !== "pending" || first.search === undefined) throw new Error("no search position");
+    expect(first.search.found).toBe(RETRY);
+    const other = tx({ txid: `0x${"a7".repeat(32)}`, sender: { address: L.sender.address, nonce: "1" }, blockHeight: (BLOCK + 1n).toString(), raw: null, events: [], call: { ...L.call, functionName: "ping", args: ["0x09"] } });
+    const replaced = (final: bigint) => reader({ retry: "unknown", final, txs: [aborted, other] }, []);
+    const query = { ...Q, search: first.search };
+    expect(await stacksStatus(ref, replaced(BLOCK - 1n), query)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+    expect(await stacksStatus(ref, replaced(BLOCK + 5n), query)).toMatchObject({ state: "failed", reason: "transaction-failed" });
   });
 });

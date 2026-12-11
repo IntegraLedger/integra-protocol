@@ -46,7 +46,7 @@ describe("x402/exact/stellar/precondition: an envelope of another transaction un
   });
 
   it("the search's candidate: the act's envelope under the hash of the transfer elsewhere holds the search at it, then is unparseable", async () => {
-    expect(await read(readerOf([ELSE]))).toMatchObject({ state: "pending", reason: "instrument-live" });
+    expect(await read(readerOf([ELSE]))).toMatchObject({ state: "pending", reason: "absence-unproven" });
     const rpc = swapped([ELSE], hashOf(ELSE), envelopeOf(ACT), ELSE);
     // The search moved on to the candidate's position and ends there; the call that begins there reads it again.
     const first = await read(rpc);

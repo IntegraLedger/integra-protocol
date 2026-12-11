@@ -2,7 +2,7 @@
 import { freeze } from "./freeze.js";
 
 const NOTE =
-  "a rippled or Clio server answering `server_info`, `tx`, `account_tx`, `account_info` and `ledger_entry`, each " +
+  "a rippled or Clio server answering `server_info`, `ledger`, `tx`, `account_tx`, `account_info` and `ledger_entry`, each " +
   "`account_info` and `ledger_entry` call naming its ledger, `validated` or `current`, never the server's default; one " +
   "mark, `validated`, the final mark; the search for H reads on to the latest validated ledger, since `account_tx` " +
   "serves validated ledgers only; a transaction the server answers in a ledger it has not validated was read at " +
@@ -15,7 +15,9 @@ const ISSUED =
   "included; one above the latest validated ledger is a range the server has not reached: `pending`, " +
   "`search-incomplete`, with range left";
 
-const HISTORY = `${ISSUED}. Where the option states no position, the search lists the payer's transactions from the ` +
+const HISTORY = `${ISSUED}. The read holds that ledger's \`ledger_hash\` to the hash the option states (\`ledger\`, by its ` +
+  "index) before an absence rests on it: another hash is `unreadable`, `position-mismatch`, and a ledger the server does " +
+  `not hold proves nothing. Where the option states no position, the search lists the payer's transactions from the ` +
   "earliest ledger the server lists them from, and an absence is `pending`, `absence-unproven`";
 
 const CHANNEL_HISTORY =
@@ -61,7 +63,8 @@ const LAPSE =
   "(`instrument-unused`), the sequence or ticket taken by another transaction, a Payment to another account among them " +
   "(`instrument-consumed`), or a validated `tec` result (`transaction-failed`); each, and `before-position`, only once " +
   "the search for H, read whole and proving absence, holds no act of the payer that is the act asked about, each " +
-  "stating as `through` the validated ledger the instrument was read at. A transaction that signs no " +
+  "stating as `through` the search's fixed end, the validated ledger of the call that first read that the payment can " +
+  "no longer land. A transaction that signs no " +
   "`LastLedgerSequence` has no lapse. `account_tx` lists every transaction of the payer's account, a delegated " +
   "payment and an inner `Batch` payment among them, so a search read whole proves absence";
 

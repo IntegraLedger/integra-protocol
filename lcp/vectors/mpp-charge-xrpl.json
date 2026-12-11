@@ -482,12 +482,12 @@
   "source": "did:pkh:xrpl:testnet:r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC"
  },
  "position": {
-  "about": "The position at issue a challenge of the pairing states (read-status rule 4; the profile mpp-charge-xrpl.md, rule 5), in its opaque's legalContextPosition: one string holding the JSON text of a validated ledger's index as a decimal string and its ledger_hash, 64 hex digits in upper case as rippled writes it. reference of V3's transaction credential echoing place.expect with opaque stated, beside that challenge, gives V3's expectReference with position, the index as a number and the hash as stated. Each refused row presents V3's transaction credential echoing place.expect with the row's echoed opaque, beside place.expect with the row's option opaque, stated where the row gives none; and is refused with the row's code: an echoed challenge that is not the challenge given, by its id and each member MPP binds the id to, mpp/challenge-not-option; a member that is not a position in the XRP Ledger's spelling, mpp/issue-position-malformed (position-at-issue.json). Each opaque is base64url (RFC 4648 section 5, no padding) of the RFC 8785 form of the placed challenge's members: legalContext, H's LCP string, legalContextUrl, the fixed link, and, where the row states one, legalContextPosition, one string holding the JSON text {\"number\":\"…\",\"hash\":\"…\"} of the position, written with node:buffer and JSON.stringify, the members' keys sorted.",
+  "about": "The position at issue a challenge of the pairing states (read-status rule 4; the profile mpp-charge-xrpl.md, rule 5), in its opaque's legalContextPosition: one string holding the JSON text of a validated ledger's index as a decimal string and its ledger_hash, 64 hex digits in upper case as rippled writes it. Here Testnet ledger 387000 and its hash, as rippled answered them at s.altnet.rippletest.net on 2026-12-11 (test/fixtures/xrpl-ledger-testnet.json). reference of V3's transaction credential echoing place.expect with opaque stated, beside that challenge, gives V3's expectReference with position, the index as a number and the hash as stated. Each refused row presents V3's transaction credential echoing place.expect with the row's echoed opaque, beside place.expect with the row's option opaque, stated where the row gives none; and is refused with the row's code: an echoed challenge that is not the challenge given, by its id and each member MPP binds the id to, mpp/challenge-not-option; a member that is not a position in the XRP Ledger's spelling, mpp/issue-position-malformed (position-at-issue.json). Each opaque is base64url (RFC 4648 section 5, no padding) of the RFC 8785 form of the placed challenge's members: legalContext, H's LCP string, legalContextUrl, the fixed link, and, where the row states one, legalContextPosition, one string holding the JSON text {\"number\":\"…\",\"hash\":\"…\"} of the position, written with node:buffer and JSON.stringify, the members' keys sorted.",
   "stated": {
-   "number": "900",
-   "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
+   "number": "387000",
+   "hash": "42B348D1B07549D0ACEC76347791EAF8B2D25916F49EB1A98DE95B2B83A26E63"
   },
-  "opaque": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCI5MDBcIixcImhhc2hcIjpcIjA4RUMzNUMyQjYzMDI5RTBCQzNCRjQ4NUVCRTYyRDk2RDJERkRGM0RFOTE3RUVDQUU5NTkwNkU3RjhEQzNFOTdcIn0iLCJsZWdhbENvbnRleHRVcmwiOiJodHRwczovL2F0ci5zZWxsZXIuZXhhbXBsZS83YzhhY2ZhMi1mODAwLTQxOTItODllOS0xY2VmOTgzMzE4MGYifQ",
+  "opaque": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCIzODcwMDBcIixcImhhc2hcIjpcIjQyQjM0OEQxQjA3NTQ5RDBBQ0VDNzYzNDc3OTFFQUY4QjJEMjU5MTZGNDlFQjFBOThERTk1QjJCODNBMjZFNjNcIn0iLCJsZWdhbENvbnRleHRVcmwiOiJodHRwczovL2F0ci5zZWxsZXIuZXhhbXBsZS83YzhhY2ZhMi1mODAwLTQxOTItODllOS0xY2VmOTgzMzE4MGYifQ",
   "expectReference": {
    "network": "xrpl:1",
    "transaction": "49FBB1A497E694900A368096BC7F136EC37B870D81EDD9D1D667F91F3794CFFA",
@@ -500,14 +500,14 @@
     "body": "12000022000000002400000007201B000003E85011BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD6140000000000F424068400000000000000C81144D34F18EEBFD64C25996D2C5BD8C699DDEB94626831412EF6422DC22833EF13442F83E89FB113C01A65A"
    },
    "position": {
-    "number": 900,
-    "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
+    "number": 387000,
+    "hash": "42B348D1B07549D0ACEC76347791EAF8B2D25916F49EB1A98DE95B2B83A26E63"
    }
   },
   "refused": [
    {
     "case": "the echoed challenge states another ledger than the challenge given",
-    "echoed": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCI5MDFcIixcImhhc2hcIjpcIjA4RUMzNUMyQjYzMDI5RTBCQzNCRjQ4NUVCRTYyRDk2RDJERkRGM0RFOTE3RUVDQUU5NTkwNkU3RjhEQzNFOTdcIn0iLCJsZWdhbENvbnRleHRVcmwiOiJodHRwczovL2F0ci5zZWxsZXIuZXhhbXBsZS83YzhhY2ZhMi1mODAwLTQxOTItODllOS0xY2VmOTgzMzE4MGYifQ",
+    "echoed": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCIzODcwMDFcIixcImhhc2hcIjpcIjQyQjM0OEQxQjA3NTQ5RDBBQ0VDNzYzNDc3OTFFQUY4QjJEMjU5MTZGNDlFQjFBOThERTk1QjJCODNBMjZFNjNcIn0iLCJsZWdhbENvbnRleHRVcmwiOiJodHRwczovL2F0ci5zZWxsZXIuZXhhbXBsZS83YzhhY2ZhMi1mODAwLTQxOTItODllOS0xY2VmOTgzMzE4MGYifQ",
     "expect": "mpp/challenge-not-option"
    },
    {
@@ -517,14 +517,14 @@
    },
    {
     "case": "the echoed challenge states a position where the challenge given states none",
-    "echoed": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCI5MDBcIixcImhhc2hcIjpcIjA4RUMzNUMyQjYzMDI5RTBCQzNCRjQ4NUVCRTYyRDk2RDJERkRGM0RFOTE3RUVDQUU5NTkwNkU3RjhEQzNFOTdcIn0iLCJsZWdhbENvbnRleHRVcmwiOiJodHRwczovL2F0ci5zZWxsZXIuZXhhbXBsZS83YzhhY2ZhMi1mODAwLTQxOTItODllOS0xY2VmOTgzMzE4MGYifQ",
+    "echoed": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCIzODcwMDBcIixcImhhc2hcIjpcIjQyQjM0OEQxQjA3NTQ5RDBBQ0VDNzYzNDc3OTFFQUY4QjJEMjU5MTZGNDlFQjFBOThERTk1QjJCODNBMjZFNjNcIn0iLCJsZWdhbENvbnRleHRVcmwiOiJodHRwczovL2F0ci5zZWxsZXIuZXhhbXBsZS83YzhhY2ZhMi1mODAwLTQxOTItODllOS0xY2VmOTgzMzE4MGYifQ",
     "option": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFVybCI6Imh0dHBzOi8vYXRyLnNlbGxlci5leGFtcGxlLzdjOGFjZmEyLWY4MDAtNDE5Mi04OWU5LTFjZWY5ODMzMTgwZiJ9",
     "expect": "mpp/challenge-not-option"
    },
    {
     "case": "the challenge given and the echoed challenge state a ledger_hash in lower case",
-    "echoed": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCI5MDBcIixcImhhc2hcIjpcIjA4ZWMzNWMyYjYzMDI5ZTBiYzNiZjQ4NWViZTYyZDk2ZDJkZmRmM2RlOTE3ZWVjYWU5NTkwNmU3ZjhkYzNlOTdcIn0iLCJsZWdhbENvbnRleHRVcmwiOiJodHRwczovL2F0ci5zZWxsZXIuZXhhbXBsZS83YzhhY2ZhMi1mODAwLTQxOTItODllOS0xY2VmOTgzMzE4MGYifQ",
-    "option": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCI5MDBcIixcImhhc2hcIjpcIjA4ZWMzNWMyYjYzMDI5ZTBiYzNiZjQ4NWViZTYyZDk2ZDJkZmRmM2RlOTE3ZWVjYWU5NTkwNmU3ZjhkYzNlOTdcIn0iLCJsZWdhbENvbnRleHRVcmwiOiJodHRwczovL2F0ci5zZWxsZXIuZXhhbXBsZS83YzhhY2ZhMi1mODAwLTQxOTItODllOS0xY2VmOTgzMzE4MGYifQ",
+    "echoed": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCIzODcwMDBcIixcImhhc2hcIjpcIjQyYjM0OGQxYjA3NTQ5ZDBhY2VjNzYzNDc3OTFlYWY4YjJkMjU5MTZmNDllYjFhOThkZTk1YjJiODNhMjZlNjNcIn0iLCJsZWdhbENvbnRleHRVcmwiOiJodHRwczovL2F0ci5zZWxsZXIuZXhhbXBsZS83YzhhY2ZhMi1mODAwLTQxOTItODllOS0xY2VmOTgzMzE4MGYifQ",
+    "option": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCIzODcwMDBcIixcImhhc2hcIjpcIjQyYjM0OGQxYjA3NTQ5ZDBhY2VjNzYzNDc3OTFlYWY4YjJkMjU5MTZmNDllYjFhOThkZTk1YjJiODNhMjZlNjNcIn0iLCJsZWdhbENvbnRleHRVcmwiOiJodHRwczovL2F0ci5zZWxsZXIuZXhhbXBsZS83YzhhY2ZhMi1mODAwLTQxOTItODllOS0xY2VmOTgzMzE4MGYifQ",
     "expect": "mpp/issue-position-malformed"
    }
   ]

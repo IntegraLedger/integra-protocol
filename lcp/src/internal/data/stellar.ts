@@ -23,7 +23,7 @@ export const STELLAR = /* @__PURE__ */ freeze({
         "closed ledger at the read, each candidate's " +
         "transaction read whole; at most 50 candidates and 10 pages in one call. The listing can answer short without " +
         "saying so, so the search proves no absence: read through, it answers `pending`, `absence-unproven` where it " +
-        "would answer `failed`, `before-position` included. A latest closed ledger below the issue ledger is a range not " +
+        "would answer `failed`, `before-position` included, or `instrument-live` on a nonce only it counts unconsumed. A latest closed ledger below the issue ledger is a range not " +
         "reached: `pending`, `search-incomplete`, with range left. Where the option states no position, the search lists " +
         "the buyer's events from the oldest ledger the RPC holds, a transaction the caller names looked up by its hash " +
         "before it, and an absence, the nonce counted unconsumed among them, is `pending`, `absence-unproven`.",
