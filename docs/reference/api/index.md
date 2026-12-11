@@ -52,6 +52,29 @@ Present where the pairing's payment can itself be an agreement.
 
 ***
 
+### AtIssue
+
+The position at issue as a pairing's reference carries it: `number` in the pairing's own spelling of a position, the
+one its `status` reads from, and `hash`, the block's hash as the offer states it. Every pairing's `reference` takes it
+from the option the payment answers, as the seller issued it, and from nowhere else; a reference with none is a read
+with no position at issue.
+
+#### Type Parameters
+
+| Type Parameter | Default type |
+| ------ | ------ |
+| `N` | - |
+| `H` *extends* `string` | `string` |
+
+#### Properties
+
+| Property | Modifier | Type |
+| ------ | ------ | ------ |
+| <a id="property-hash"></a> `hash` | `readonly` | `H` |
+| <a id="property-number"></a> `number` | `readonly` | `N` |
+
+***
+
 ### BatchPaymentPayload
 
 #### Properties
@@ -232,7 +255,7 @@ the option a payment answers, and what `status` and `recover` take and answer.
 | <a id="property-answer"></a> `answer` | `readonly` | `unknown` | What `status` answers. |
 | <a id="property-choice"></a> `choice` | `readonly` | `unknown` | The buyer's inputs `build` takes. |
 | <a id="property-doc"></a> `doc` | `readonly` | `unknown` | The advertised document `read` reads. |
-| <a id="property-landed"></a> `landed` | `readonly` | `unknown` | The members of `status`'s reference that `reference` does not give, which the caller adds: the landed transaction, and where the read takes them, H and the position its search starts from; `unknown` where there are none. |
+| <a id="property-landed"></a> `landed` | `readonly` | `unknown` | The members of `status`'s reference that `reference` does not give, which the caller adds: the landed transaction, and where the read takes it, H; `unknown` where there are none. The position the read starts from is never among them: `reference` takes it from the option the payment answers (read-status rule 4). |
 | <a id="property-network"></a> `network` | `readonly` | `unknown` | The network `recover` takes. |
 | <a id="property-offer"></a> `offer` | `readonly` | `unknown` | The offer `advertise` places H on: the x402 option, the MPP challenge, or the protocol's own option. |
 | <a id="property-offered"></a> `offered` | `readonly` | `unknown` | What `read` gives: the hash, the link, the agreement URL where the document carries one, and the offer. |
@@ -279,6 +302,21 @@ A transaction that carries H, succeeded, and is not the act asked about.
 | <a id="property-reason"></a> `reason` | `readonly` | [`ForeignReason`](#foreignreason) | - |
 | <a id="property-signer"></a> `signer?` | `readonly` | `string` | - |
 | <a id="property-transaction"></a> `transaction` | `readonly` | `string` | - |
+
+***
+
+### IssuePosition
+
+The position at issue as an offer states it: `number`, the block's position in the pairing's own spelling of a
+position as a decimal string with no sign and no leading zero, and `hash`, that block's hash as the ledger writes it.
+Both are strings, so that no JSON number loses a digit.
+
+#### Properties
+
+| Property | Modifier | Type |
+| ------ | ------ | ------ |
+| <a id="property-hash-1"></a> `hash` | `readonly` | `string` |
+| <a id="property-number-1"></a> `number` | `readonly` | `string` |
 
 ***
 
@@ -397,8 +435,9 @@ What `recover` takes: the network, the transaction id, and the option or challen
 ### StatusQuery
 
 What `status` takes beside the reference and the reader: the act, the finality asked for, and, where the caller gives
-them, the final position the transaction must come after, the search position an earlier answer returned, and the
-other acts under the same H.
+them, the search position an earlier answer returned and the other acts under the same H. The position the read starts
+from is not among them: it is the position at issue the reference states, which the pairing's `reference` takes from
+the option the payment answers, as the seller issued it (read-status rule 4).
 
 #### Type Parameters
 
@@ -411,13 +450,12 @@ other acts under the same H.
 
 #### Properties
 
-| Property | Modifier | Type | Description |
-| ------ | ------ | ------ | ------ |
-| <a id="property-act"></a> `act` | `readonly` | [`Act`](#act) | - |
-| <a id="property-after"></a> `after?` | `readonly` | `Position` | The final position the transaction must come after: the caller's statement that no act asked about can precede it. At coverage `full`, any position at or below the chain as it stood when H was made is correct, and a lower one costs only the search's length. A position above the act answers `failed`, `before-position`, which the read cannot tell from a real one (read-status rules 4 and 16). |
-| <a id="property-finality-1"></a> `finality` | `readonly` | `Mark` | - |
-| <a id="property-others"></a> `others?` | `readonly` | readonly [`OtherAct`](#otheract)\<`Ref`\>[] | - |
-| <a id="property-search-1"></a> `search?` | `readonly` | `Cursor` | - |
+| Property | Modifier | Type |
+| ------ | ------ | ------ |
+| <a id="property-act"></a> `act` | `readonly` | [`Act`](#act) |
+| <a id="property-finality-1"></a> `finality` | `readonly` | `Mark` |
+| <a id="property-others"></a> `others?` | `readonly` | readonly [`OtherAct`](#otheract)\<`Ref`\>[] |
+| <a id="property-search-1"></a> `search?` | `readonly` | `Cursor` |
 
 ***
 
@@ -516,6 +554,23 @@ and the root names it among the payments `Presented` covers; both export the nam
 > **Act** = `"payment"` \| `"agreement"`
 
 The act `status` is asked about.
+
+***
+
+### AgreedAt
+
+> **AgreedAt**\<`N`, `H`\> = \{ `transaction`: `string`; \} \| \{ `position`: [`AtIssue`](#atissue)\<`N`, `H`\>; \}
+
+The agreement as a pairing's reference carries it: the transaction as the offer states it, or the position, its number
+in the pairing's own spelling. Every pairing's `reference` takes it from the option the payment answers, as the
+seller issued it, and from nowhere else; a reference with none is a read that shows no agreement.
+
+#### Type Parameters
+
+| Type Parameter | Default type |
+| ------ | ------ |
+| `N` | - |
+| `H` *extends* `string` | `string` |
 
 ***
 
@@ -811,7 +866,7 @@ option's `extra` to hold fixed values, `option` (`OptionData`), whose `extra` na
 
 ### PendingReason
 
-> **PendingReason** = `"below-mark"` \| `"instrument-live"` \| `"search-incomplete"` \| `"absence-unproven"` \| `"not-found"`
+> **PendingReason** = `"agreement-unshown"` \| `"below-mark"` \| `"instrument-live"` \| `"search-incomplete"` \| `"absence-unproven"` \| `"not-found"`
 
 The reasons of a `pending` answer, in the order in which they are answered: the first that holds.
 
@@ -856,6 +911,17 @@ A refusal returned as a value. `code` is `<entry point>/<reason>`.
 ### StarknetPayment
 
 > **StarknetPayment** = [`X402Payment`](#x402payment)\<\{ `from`: [`Felt`](starknet.md#felt); `outsideExecution`: \{ `signature`: readonly [`Felt`](starknet.md#felt)[]; `typedData`: [`OutsideExecutionTypedData`](starknet.md#outsideexecutiontypeddata); \}; \}\>
+
+***
+
+### StatedAgreement
+
+> **StatedAgreement** = \{ `transaction`: `string`; \} \| \{ `position`: [`IssuePosition`](#issueposition); \}
+
+The agreement as an offer states it, in one of two forms. `transaction`: the agreement's transaction on the payment's
+own network, in the spelling the pairing's read names a transaction by, which the read looks up and checks.
+`position`: the final block of the payment's ledger when the agreement settled on another network, its number and its
+hash, which the seller states and whose hash the read checks.
 
 ***
 
@@ -907,7 +973,7 @@ The answer of `status`: one state, one reason of a closed list, what it read, an
 
 ### UnreadableReason
 
-> **UnreadableReason** = `"history-gap"` \| `"transport"` \| `"unparseable"` \| `"too-large"` \| `"chain-mismatch"`
+> **UnreadableReason** = `"history-gap"` \| `"transport"` \| `"unparseable"` \| `"too-large"` \| `"chain-mismatch"` \| `"position-mismatch"`
 
 The reasons of an `unreadable` answer.
 
@@ -971,6 +1037,24 @@ carries it: `JSON.parse` and `structuredClone` make no symbol-keyed member, and 
 `structuredClone` drop it, so the seller keeps the object `fetchPresented` returned, or a spread or `Object.assign`
 copy of it, both of which copy the member. One symbol, exported from `@integraledger/lcp`, `@integraledger/lcp/mpp`
 and `@integraledger/lcp/hedera`, the entry points whose pairings write it.
+
+***
+
+### LEGAL\_CONTEXT\_AGREEMENT
+
+> `const` **LEGAL\_CONTEXT\_AGREEMENT**: `"legalContextAgreement"` = `"legalContextAgreement"`
+
+The member that states the agreement a payment at coverage `none` follows: in an x402 option's `extra`, and in an MPP
+challenge's `opaque` as one JSON string.
+
+***
+
+### LEGAL\_CONTEXT\_POSITION
+
+> `const` **LEGAL\_CONTEXT\_POSITION**: `"legalContextPosition"` = `"legalContextPosition"`
+
+The member that carries the position at issue: in an x402 option's `extra`, in an MPP challenge's `opaque` as one
+JSON string, in an AP2 x402 payment method, and at the top level of a spend-permissions offer.
 
 ***
 

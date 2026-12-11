@@ -41,6 +41,19 @@ at, and that call finds the nonce's transaction again from the nonce's lookup (`
 transactions the search could not decode, by their ids, which `decide` writes (rule 19), so that each later call
 names them again.
 
+A Stacks block below Bitcoin finality can be replaced, so a nonce whose transaction was not at `bitcoin` when the
+search read it is not passed for good, and neither is one whose transaction no lookup found: `again` is the lowest
+such nonce, from which the search reads on once it has read to `to`, the last nonce of its pass; and `acts` the
+transactions it found that carry H, the payer's own, below that mark, each with the height of its block, which the
+next call reads again before anything else, so that a search never loses an act it found. `end` is the search's fixed
+end, which the first call that read the transaction at the signed nonce at `bitcoin`, by which the payment presented
+can no longer land, fixed: the last nonce the origin had taken at that call's tip, and that tip's height.
+
+`from` is the first nonce of the search, the one it starts at with no search position, and `check` the digest of the
+payment's keys and of every other member here, `undecoded` among them (`checkOf`): a position of another payment's
+search, one of a search that started at another nonce, or one a writer changed, an item dropped from its `undecoded`
+among them, is `unparseable`.
+
 #### Extends
 
 - [`CarriesUndecoded`](index.md#carriesundecoded)
@@ -49,11 +62,19 @@ names them again.
 
 | Property | Modifier | Type | Inherited from |
 | ------ | ------ | ------ | ------ |
+| <a id="property-acts"></a> `acts?` | `readonly` | readonly `object`[] | - |
+| <a id="property-again"></a> `again?` | `readonly` | `bigint` | - |
+| <a id="property-check"></a> `check` | `readonly` | `` `0x${string}` `` | - |
+| <a id="property-end"></a> `end?` | `readonly` | `object` | - |
+| `end.height` | `readonly` | `bigint` | - |
+| `end.nonce` | `readonly` | `bigint` | - |
 | <a id="property-found"></a> `found?` | `readonly` | `` `0x${string}` `` | - |
+| <a id="property-from"></a> `from` | `readonly` | `bigint` | - |
 | <a id="property-high"></a> `high?` | `readonly` | `bigint` | - |
 | <a id="property-low"></a> `low?` | `readonly` | `bigint` | - |
 | <a id="property-nonce"></a> `nonce` | `readonly` | `bigint` | - |
 | <a id="property-page"></a> `page?` | `readonly` | `number` | - |
+| <a id="property-to"></a> `to?` | `readonly` | `bigint` | - |
 | <a id="property-undecoded"></a> `undecoded?` | `readonly` | readonly `string`[] | [`CarriesUndecoded`](index.md#carriesundecoded).[`undecoded`](index.md#property-undecoded) |
 
 ***
@@ -145,18 +166,20 @@ answers 404 for a height it does not know answers `{ unknownHeight: true }`, whi
 
 > **accountNonce**(`principal`, `tip`): `Promise`\<\{ `nonce`: `bigint`; \} \| \{ `unknownTip`: `true`; \}\>
 
-`GET /v2/accounts/<principal>?proof=0&tip=<index block hash>` (the hash's 64 hex digits, as stacks-core parses a
-`tip`), the Stacks node's own read of the account in the state of the block that index block hash names, which the
-API serves from the node it runs on: `nonce`, the next
-nonce the account takes, 0 where the state holds no entry for it. `unknownTip` where the node answers 404 for a
-block it does not hold, which is never absence.
+`GET /v2/accounts/<principal>?proof=0&tip=<tip>`, `tip` the index block hash of a block as 64 hex digits in lower
+case with no `0x`, which the read gives as the request takes it: stacks-core takes any other text as no `tip` and
+answers from its latest block instead, without saying so (stacks-core 4.0.5, `stackslib/src/net/httpcore.rs`,
+`TipRequest::from`). It is the Stacks node's own read of the account in the state of that block, which the API
+serves from the node it runs on: `nonce`, the next nonce the account takes, 0 where the state holds no entry for
+it. `unknownTip` where the node answers 404, as it does for a block it does not hold, which is never absence. The
+read asks it at the chain tip, and at the block the position at issue names.
 
 ###### Parameters
 
 | Parameter | Type |
 | ------ | ------ |
 | `principal` | `string` |
-| `tip` | `` `0x${string}` `` |
+| `tip` | `string` |
 
 ###### Returns
 
@@ -283,20 +306,21 @@ the Bitcoin block height.
 The read keys of a Stacks payment: its network, the origin and the nonce it signed as a decimal string, the payee,
 the recipient of the challenge the payment answers, for the read's two party tests, each a principal as a Stacks node
 writes it (the API's spelling, which the read compares as written), `signed`, the digest of what the
-origin signed (`0x` and 64 hex digits), the member `presented` compares, and `transaction`, the id of a standard
-authorization's transaction, which is a hint the read takes first. A sponsored transaction's id is fixed only by the
-sponsor's signature, so its reference names none.
+origin signed (`0x` and 64 hex digits), the member `presented` compares, `transaction`, the id of a standard
+authorization's transaction, which is a hint the read takes first, and `position`, the position at issue. A sponsored
+transaction's id is fixed only by the sponsor's signature, so its reference names none.
 
 #### Properties
 
-| Property | Type |
-| ------ | ------ |
-| <a id="property-network-1"></a> `network` | `` `stacks:${string}` `` |
-| <a id="property-nonce-2"></a> `nonce` | `string` |
-| <a id="property-origin"></a> `origin` | `string` |
-| <a id="property-payee"></a> `payee` | `string` |
-| <a id="property-signed"></a> `signed` | `` `0x${string}` `` |
-| <a id="property-transaction"></a> `transaction?` | `` `0x${string}` `` |
+| Property | Modifier | Type | Description |
+| ------ | ------ | ------ | ------ |
+| <a id="property-network-1"></a> `network` | `public` | `` `stacks:${string}` `` | - |
+| <a id="property-nonce-2"></a> `nonce` | `public` | `string` | - |
+| <a id="property-origin"></a> `origin` | `public` | `string` | - |
+| <a id="property-payee"></a> `payee` | `public` | `string` | - |
+| <a id="property-position"></a> `position?` | `readonly` | [`AtIssue`](index.md#atissue)\<`bigint`, `` `0x${string}` ``\> | The position at issue the challenge the payment answers states, as the seller issued it (read-status rule 4): a Stacks block height and that block's `index_block_hash`, `0x` and 64 hex digits in lower case. The pairing's `reference` takes it from that challenge alone; absent where it states none, and the read then has no position at issue. The read starts its search for H at the nonce the node reads for the origin in the state of the block that hash names, which a node that holds no such block refuses: so one read both gives the start and holds the position to the ledger. |
+| <a id="property-signed"></a> `signed` | `public` | `` `0x${string}` `` | - |
+| <a id="property-transaction"></a> `transaction?` | `public` | `` `0x${string}` `` | - |
 
 ## Type Aliases
 
@@ -393,50 +417,84 @@ not, the origin's transaction at the signed nonce: by the lookup by origin and n
 origin's transactions), and where that finds none, by its fallback, a bisection of the origin's nonce by block height
 and a read of every page of the block where the nonce passes it. That transaction, where it is the act at or above
 the finality asked for, settles; otherwise the read searches for H every nonce the origin executed after the position
-it starts from: the query's `search` where given, else the nonce after the one the origin had executed at the height
-of the query's `after`, else 0; through the last the account took at the tip, each found as the signed one is, at
-most `MAX_SEARCH_NONCES` in one read. A search with no `after` proves absence, the node's nonce at the tip witnessing
-that no nonce of the account's from 0 is left unread; one from `after` starts from the nonce route's indexed answer
-at a height, which can name a nonce past the origin's own, so it proves none, and read to its end answers
-`absence-unproven` where it would answer `failed` for any reason but `before-position`. A transaction counts only on
-the canonical chain and included; its mark is `bitcoin` once 6 Bitcoin blocks stand on the block that anchors it
-(`nextTenureBurn` against the tip's Bitcoin height), else `block`. A Stacks transaction has no expiry, so the signed
-nonce never lapses; read at the tip, a nonce unconsumed there is unconsumed at the final mark. Two transactions that
-decide at one nonce of the search, an answer no chain gives, are named as items it could not decode, and the search
-reads on past them, its position carrying them; at the signed nonce, which the read names by its number, they are
-`unparseable`. The search's position, a `StacksCursor`, names the next nonce to read and, inside that nonce's
-fallback, the range its bisection narrowed to, or the page of the block it reached and the transaction at the nonce a
-page read held. A read inside the search that ends it keeps what was read: a read of a nonce's lookup or of its
-fallback, the read of a transaction either names among them, or the mark read of the transaction it finds, that the
-reader rejects, answers out of its form or answers for a height the route does not know, holds the search where the
-next call reads that read again (at the nonce, or at the fallback's range or page), so that every call that reads
-anything moves it on; a nonce the node names executed whose transaction none of those reads finds holds it at the
-last page of the block the fallback read, which the next call reads again. Where that is the position the search
-started from, the search moved nowhere, and the answer is `unreadable` by that read's reason, `history-gap` for a
-nonce whose transaction is not found, unless what the read found settles, is below the mark asked for, or is at or
-before the position given (`failed`, `before-position`). The transaction at the nonce an earlier call's page held,
-which the position carries as `found`, is read first, before the block's pages: a read of it that the reader rejects
-or answers out of its form, or that the API answers it does not know or holds unmined (`history-gap`), ends the
-search at the position the call began from, which still carries it, however far the pages would move it on, and is
-answered so. One the API answers that no longer decides at the nonce, as one a reorganisation moved off the
-canonical chain, shows that the block is no longer one the nonce is known to pass at, and the nonce's transaction
-can land again, in another block or not yet: the read finds it again as it would with no position inside that
-nonce, by the lookup by origin and nonce, then the fallback's bisection from the height of the query's `after`, or
-1, to the tip, never reading that transaction again in the call. It goes back no further: each read of that lookup
-is kept in the position as before, so a node that serves few reads a call still moves the search on; a position
-carries as `found` only a transaction a read in the same call showed deciding at the nonce, so the lookup starts
-again once for each transaction that decided at one call and not at a later one, never in a cycle on a chain that
-stands; and the nonces the search passed are read again by its next pass, a search read to its end giving no
-position. Every other read, made before the search, ends the search where it began where it fails, and so answers
-likewise: a rejection `transport`, `too-large` or `unparseable` by its
-kind, an answer of no documented shape `unparseable`, a height a route does not know `history-gap`, unless what was
-read before it decides the answer so. A reader for another network than the reference's is `chain-mismatch`. A
-reference whose payee or origin is not a principal as a Stacks node writes it, and a reference or query not of its
-form (a search position among them that is not a `StacksCursor`: a nonce below 2^64; `low` and `high` together,
-heights from 1, `low` at most `high`; `page`, a whole number, and `found`, a 32-byte hash, only where they are one
-block; `undecoded`, transaction ids), are `unparseable`, with nothing read. A `settled` answer states `presented`:
-`yes` where the digest of what the landed transaction's origin signed is the reference's `signed`, `no` where it
-differs, and `unshown` where the reader gives no bytes that are the transaction's.
+it starts from: the query's `search` where given, else the next nonce the node reads for the origin in the state of
+the block the position at issue the reference states names by its hash (its `position`, which `reference` takes from
+the challenge the payment answers; `StacksReader.accountNonce`), else 0; through the last the account took at the
+tip, each found as the signed one is, at most `MAX_SEARCH_NONCES` in one read. Once the transaction at the signed
+nonce is read at `bitcoin`, by which the payment presented can no longer land, and never before, the search's end is
+fixed at the last nonce the origin had taken at that call's tip, which each position of the search carries with that
+tip's height (`StacksCursor.end`); a node whose tip is below that height ends the search, `history-gap`. A `failed`
+comes once the search has read the transaction of every nonce up to the end at `bitcoin`, whatever the origin took
+after it, and once the call has read on past the end to a nonce whose transaction lies in a block above `through`, or
+to the last nonce the tip shows taken: a reorganisation below `bitcoin` can put the origin's next nonce in the end
+nonce's own block, so a call that stops before, at a read that fails or at its bound, answers `pending`,
+`search-incomplete`, at the nonce it stopped at, and a nonce past the end that no lookup finds before that block holds
+the `failed` as one up to the end does. The end bounds nothing else: each call reads on to the tip's last nonce, and
+an act it finds above the end is answered as found. A nonce the search passes whose transaction is below `bitcoin`, which a reorganisation can
+replace, or is found by no lookup, is not passed for good: a position past it carries the lowest
+(`StacksCursor.again`) and the tip's last nonce when it was passed (`StacksCursor.to`), and once the search has read
+to that one it reads on from the lowest; where it has read to the tip's last nonce, only a later tip gives it more to
+read, and the answer states no range left. The acts found below that mark are carried too (`StacksCursor.acts`), by
+the position of a search read whole as well, and the next call reads each again before anything else: a read of one
+that fails, or that the API answers it does not know while the block it was seen in is below `bitcoin`
+(`history-gap`), ends the search at the position the call began from; once that block is at `bitcoin`, such an answer
+shows it gone, and it is dropped. The search proves absence: the node's reads of the origin's nonce at the block it
+starts from and at the tip, each of a state a node that does not hold it refuses, witness that no nonce of the
+account's between them is left unread. The position at issue is none of this ledger's, and proves nothing, where the
+node, though it answers for the tip's block, answers none of the position's hash, or answers a nonce the chain does
+not bear out, as it answers of another block: one past the nonce at the tip, or one past a nonce whose transaction
+lies above the position's height, the one before the start among them, which is read before a `failed` rests on that
+start, and which, found by no lookup, leaves the search proving no absence. The read then looks for the act from
+where the nonce route answers the origin stood at that height, at most `MAX_SEARCH_NONCES` in a read, and with none
+found answers `unreadable`, `position-mismatch` (read-status rules 4 and 19). A search position of another payment's
+search, or one a writer changed, which its `check` shows, or one whose `from` is not the nonce the search starts at,
+is `unparseable`. A transaction counts only on the canonical chain and included; its mark is `bitcoin` once 6 Bitcoin
+blocks stand on the block that anchors it (`nextTenureBurn` against the tip's Bitcoin height), else `block`. A Stacks
+transaction has no expiry, so the signed nonce never lapses; read at the tip, a nonce unconsumed there is unconsumed
+at the final mark. Two transactions that decide at one nonce of the search, an answer no chain gives, are named as
+items it could not decode, and the search reads on past them, its position carrying them; at the signed nonce, which
+the read names by its number, they are `unparseable`. The search's position, a `StacksCursor`, names the next nonce
+to read and, inside that nonce's fallback, the range its bisection narrowed to, or the page of the block it reached
+and the transaction at the nonce a page read held. A read inside the search that ends it keeps what was read: a read
+of a nonce's lookup or of its fallback, the read of a transaction either names among them, or the mark read of the
+transaction it finds, that the reader rejects, answers out of its form or answers for a height the route does not
+know, holds the search where the next call reads that read again (at the nonce, or at the fallback's range or page),
+so that every call that reads anything moves it on; a nonce the node names executed whose transaction none of those
+reads finds is read past, so that an act after it is found, and read again by a later call. Where that is the
+position the search started from, the search moved nowhere, and the answer is `unreadable` by that read's reason, and
+`history-gap` where the call began at a nonce whose transaction is not found, unless what the read found settles or
+is below the mark asked for. The transaction at the nonce an earlier call's page held, which the position carries as
+`found`, is read first, before the block's pages: a read of it that the reader rejects or answers out of its form, or
+that the API answers it does not know or holds unmined while the block it was read in is below `bitcoin`
+(`history-gap`), ends the search at the position the call began from, which still carries it, however far the pages
+would move it on, and is answered so. One the API answers so once that block is at `bitcoin`, or answers as no longer
+deciding at the nonce, as one a reorganisation moved off the canonical chain, shows that the block is no longer one
+the nonce is known to pass at, and the nonce's transaction can land again, in another block or not yet: the read
+finds it again as it would with no position inside that nonce, by the lookup by origin and nonce, then the fallback's
+bisection from the height of the position at issue, or 1, to the tip, never reading that transaction again in the
+call. It goes back no further: each read of that lookup is kept in the position as before, so a node that serves few
+reads a call still moves the search on; a position carries as `found` only a transaction a read in the same call
+showed deciding at the nonce, so the lookup starts again once for each transaction that decided at one call and not
+at a later one, never in a cycle on a chain that stands; and a search read whole gives no position but for the acts
+it carries, the next call reading its range again from its start. Every other read, made before the search, ends the
+search where it began where it fails, and so answers likewise: a rejection `transport`, `too-large` or `unparseable`
+by its kind, an answer of no documented shape `unparseable`, a height a route does not know `history-gap`, unless
+what was read before it decides the answer so. A reader for another network than the reference's is `chain-mismatch`.
+A reference whose payee or origin is not a principal as a Stacks node writes it, or whose position at issue is not a
+height below 2^64 with an `index_block_hash` (`0x` and 64 hex digits in lower case), and a reference or query not of
+its form (a search position among them that is not a `StacksCursor`: `check`, a 32-byte digest; a nonce below 2^64;
+`from`, a nonce at most that, and `again`, one from `from` and below it, with `to`, a nonce; `acts`, each a
+transaction id and a height; `end`, a nonce and a height; `low` and `high` together, heights from 1, `low` at most
+`high`; `page`, a whole number, and `found`, a 32-byte hash, only where they are one block; `undecoded`, transaction
+ids), are `unparseable`, with nothing read. A `settled` answer states `presented`: `yes` where the digest of what the
+landed transaction's origin signed is the reference's `signed`, `no` where it differs, and `unshown` where the reader
+gives no bytes that are the transaction's. Every `failed` answer states as `through` the highest block, at `bitcoin`,
+of the transactions up to the end that call read. A position at issue above the tip is a range the node has not
+reached: the read makes no search for H; the reads before it, of the reference's transaction and of the signed
+nonce's, whose fallback then bisects from height 1, stand where one is the act, and it answers otherwise `pending`,
+`search-incomplete`, with range left, at the search position given (read-status rules 18 and 19). Where the reference
+states no position at issue the read has none (read-status rule 18), and states an absence only by its search from
+nonce 0, which proves it.
 
 #### Parameters
 
@@ -468,3 +526,9 @@ is not a `Uint8Array`.
 #### Returns
 
 `` `0x${string}` ``
+
+## References
+
+### AtIssue
+
+Re-exports [AtIssue](index.md#atissue)

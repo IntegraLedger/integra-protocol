@@ -15,12 +15,13 @@ and identified by a digest of the transfer the payer signed and by the expiry it
 
 ### AptosAccount
 
-The account's sequence number, at the ledger of that answer: its time, and its oldest version held.
+The account's sequence number, at the ledger of that answer: its version, its time, and its oldest version held.
 
 #### Properties
 
 | Property | Type | Description |
 | ------ | ------ | ------ |
+| <a id="property-ledgerversion"></a> `ledgerVersion` | `bigint` | The answer's `X-Aptos-Ledger-Version`: the ledger version at which the node read the account. |
 | <a id="property-oldestversion"></a> `oldestVersion` | `bigint` | The answer's `X-Aptos-Ledger-Oldest-Version`. |
 | <a id="property-sequencenumber"></a> `sequenceNumber` | `bigint` | The account's `sequence_number`; 0 where the node does not hold the account. |
 | <a id="property-timestampusecs"></a> `timestampUsecs` | `bigint` | The answer's `X-Aptos-Ledger-TimestampUsec`. |
@@ -94,7 +95,7 @@ its `events` and its `changes` (`AptosCommitted`); an answer without them is `un
 
 > **account**(`sender`): `Promise`\<[`AptosAccount`](#aptosaccount)\>
 
-`GET /v1/accounts/{sender}`: the account's sequence number with the ledger time and floor of that answer.
+`GET /v1/accounts/{sender}`: the account's sequence number with the ledger version, time and floor of that answer.
 
 ###### Parameters
 
@@ -105,6 +106,28 @@ its `events` and its `changes` (`AptosCommitted`); an answer without them is `un
 ###### Returns
 
 `Promise`\<[`AptosAccount`](#aptosaccount)\>
+
+##### block()
+
+> **block**(`version`): `Promise`\<\{ `hash`: `` `0x${string}` ``; `lastVersion`: `bigint`; \} \| `null`\>
+
+`GET /v1/blocks/by_version/{version}`: the block that holds the ledger version, its `block_hash`, `0x` and 64 hex
+digits, and its `last_version`; null where the node answers that it holds none, 404 `block_not_found` or
+`version_not_found`, or 410 `version_pruned` (aptos-core at `dad589e62`, `api/types/src/block.rs`, `Block`;
+`api/src/context.rs`, `get_block_by_version`). The hash is the consensus block's id, the hash of its data: its
+payload, and the quorum certificate of its parent, which names the parent's id, so it fixes every block up to its
+own (`consensus/consensus-types/src/block_data.rs`, `BlockData`). Read for the position at issue the reference
+states and for the position an agreement settled by, each at or below the ledger's latest version.
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `version` | `bigint` |
+
+###### Returns
+
+`Promise`\<\{ `hash`: `` `0x${string}` ``; `lastVersion`: `bigint`; \} \| `null`\>
 
 ##### byHash()
 
@@ -143,13 +166,14 @@ header, and `oldestVersion`, its `X-Aptos-Ledger-Oldest-Version` header.
 
 ##### ledger()
 
-> **ledger**(): `Promise`\<\{ `chainId`: `number`; `timestampUsecs`: `bigint`; \}\>
+> **ledger**(): `Promise`\<\{ `chainId`: `number`; `ledgerVersion`: `bigint`; `timestampUsecs`: `bigint`; \}\>
 
-`GET /v1`.
+`GET /v1`: the ledger's `chain_id`, its time (`ledger_timestamp`) and its latest committed version
+(`ledger_version`), the final head the node serves.
 
 ###### Returns
 
-`Promise`\<\{ `chainId`: `number`; `timestampUsecs`: `bigint`; \}\>
+`Promise`\<\{ `chainId`: `number`; `ledgerVersion`: `bigint`; `timestampUsecs`: `bigint`; \}\>
 
 ***
 
@@ -157,17 +181,19 @@ header, and `oldestVersion`, its `X-Aptos-Ledger-Oldest-Version` header.
 
 #### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| <a id="property-expiresat-1"></a> `expiresAt` | `string` | - |
-| <a id="property-gasunitprice-1"></a> `gasUnitPrice?` | `string` | - |
-| <a id="property-iddigest"></a> `idDigest` | `` `0x${string}` `` | - |
-| <a id="property-maxgasamount-1"></a> `maxGasAmount?` | `string` | The signed gas members, decimal strings: with the members above, the payment presented. |
-| <a id="property-network-1"></a> `network` | `` `aptos:${number}` `` | - |
-| <a id="property-payee"></a> `payee` | `string` | The option's `payTo`. |
-| <a id="property-sender-2"></a> `sender` | `` `0x${string}` `` | - |
-| <a id="property-sequencenumber-2"></a> `sequenceNumber` | `string` | Decimal strings. |
-| <a id="property-transaction"></a> `transaction?` | `` `0x${string}` `` | The facilitator's transaction hash, once named: a hint, since a fee payer's signature changes it. |
+| Property | Modifier | Type | Description |
+| ------ | ------ | ------ | ------ |
+| <a id="property-agreement"></a> `agreement?` | `readonly` | [`AgreedAt`](index.md#agreedat)\<`bigint`, `` `0x${string}` ``\> | The agreement the payment follows, as the option the payment answers states it in `extra.legalContextAgreement`: the ledger version it settled by on another network and the hash of that version's block, which the payment must come after; or an Aptos transaction, which no pairing's agreement is and the read never shows. Without one shown, `status` answers a payment found `pending`, `agreement-unshown`. |
+| <a id="property-expiresat-1"></a> `expiresAt` | `public` | `string` | - |
+| <a id="property-gasunitprice-1"></a> `gasUnitPrice?` | `public` | `string` | - |
+| <a id="property-iddigest"></a> `idDigest` | `public` | `` `0x${string}` `` | - |
+| <a id="property-maxgasamount-1"></a> `maxGasAmount?` | `public` | `string` | The signed gas members, decimal strings: with the members above, the payment presented. |
+| <a id="property-network-1"></a> `network` | `public` | `` `aptos:${number}` `` | - |
+| <a id="property-payee"></a> `payee` | `public` | `string` | The option's `payTo`. |
+| <a id="property-position"></a> `position?` | `readonly` | [`AtIssue`](index.md#atissue)\<`bigint`, `` `0x${string}` ``\> | The position at issue the option the payment answers states in `extra.legalContextPosition`, as the seller issued it (read-status rule 4): `number`, a ledger version, and `hash`, the hash of the block that holds it, `0x` and 64 hex digits, to which `status` holds the ledger; `reference` gives it where the option states one. `status` reads from this position and from no other, and with none it reads with no position (read-status rule 18). |
+| <a id="property-sender-2"></a> `sender` | `public` | `` `0x${string}` `` | - |
+| <a id="property-sequencenumber-2"></a> `sequenceNumber` | `public` | `string` | Decimal strings. |
+| <a id="property-transaction"></a> `transaction?` | `public` | `` `0x${string}` `` | The facilitator's transaction hash, once named: a hint, since a fee payer's signature changes it. |
 
 ***
 
@@ -212,7 +238,7 @@ What a pairing's `read` returns: the hash, the link, the agreement URL when the 
 
 | Property | Type |
 | ------ | ------ |
-| <a id="property-agreement"></a> `agreement?` | `string` |
+| <a id="property-agreement-1"></a> `agreement?` | `string` |
 | <a id="property-h"></a> `h` | `` `0x${string}` `` |
 | <a id="property-link"></a> `link` | `string` |
 | <a id="property-offer"></a> `offer` | [`X402Offer`](x402.md#x402offer) |
@@ -282,18 +308,34 @@ coverage `none`. The act is the sender's committed transaction at the signed seq
 that number; a named hash is a hint, read first, since a fee payer's signature changes it, and a transaction the node
 holds uncommitted ends nothing. The transaction found is classified from what landed: its signer, the sender, against
 the option's payee; the account it names, the owner of each fungible-asset store a `Deposit` event credits, read from
-the transaction's `ObjectCore` change at that store, against the payee; and whether it is another act the caller gave,
-by its reference's sender and sequence number. A `settled` answer states `presented`: whether the transaction's
+the transaction's `ObjectCore` change at that store, against the payee; and whether it is another act the caller
+gave, by its reference's sender and sequence number. A `settled` answer states `presented`: whether the transaction's
 signed members, the sender, sequence number, entry function and arguments, gas members and expiry, are those the
 reference holds. Where nothing is at the number, the account's own sequence number is read with that answer's ledger
-time and history floor: a number the account has passed is consumed, its transaction not returned; one it has not
-passed is live until the ledger's time in whole seconds reaches the signed expiry (aptos-core's
+version, time and history floor: a number the account has passed is consumed, its transaction not returned; one it
+has not passed is live until the ledger's time in whole seconds reaches the signed expiry (aptos-core's
 `transaction_validation.move` takes a transaction only while `timestamp::now_seconds() < txn_expiration_time`), and
-unused after it, but only where the floor of each answer is at or below the position given, else `history-gap`. A
-reader for another network, or a ledger for another chain, is `chain-mismatch`; a rejected read is `transport`, or by a
-`ReaderError`'s kind `too-large` or `unparseable`; an answer of another shape, or a deposit whose store's owner the
-answer does not show, or a committed answer without its events or its changes, is `unparseable`, never a transaction
-that deposited nothing; a ref or query that is not one is `unparseable`, with nothing read.
+unused after it. The read starts from the position at issue the reference states (`ref.position`), which `reference`
+takes from the option the payment answers, as the seller issued it, and from no position a caller writes into its
+query (read-status rule 4). Where the reference states one, either is decided only where the floor of each answer is
+at or below it, else `history-gap`; where it states none, the read has no position (read-status rule 18), and what
+the account's state shows stands. A position above the ledger's latest committed version (`GET /v1`'s
+`ledger_version`) is one the node has not reached: with nothing at the number, the answer is `pending`,
+`search-incomplete`, with range left. Any other is held to the ledger by the hash of the block that holds its version
+(`AptosReader.block`): a node that serves that block under another hash proves nothing from the position,
+`unreadable`, `position-mismatch` (read-status rule 19); one that serves none, `unreadable`, `history-gap`; and a read
+of it that fails, `unreadable` by its reason; each unless the answer rests nothing on the position: a payment found
+that settles, one at or before the agreement, or one whose agreement is not shown. A
+`failed` answer states as `through` the ledger version at which the read read the value: the account answer's where
+nothing is at the number, and otherwise the ledger's latest version, or the transaction's own where it is later. A
+reader for another network, or a ledger for another chain, is
+`chain-mismatch`; a rejected read is `transport`, or by a `ReaderError`'s kind `too-large` or `unparseable`; an
+answer of another shape, or a deposit whose store's owner the answer does not show, or a committed answer without its
+events or its changes, is `unparseable`, never a transaction that deposited nothing; a ref or query that is not one,
+a ref whose `position` is not a ledger version below 2^64 with a hash of 32 bytes as `0x` and 64 hex digits, and a
+query that gives a search position, which the read never makes, among them, is `unparseable`, with nothing read. The transaction found is placed against the agreement the reference states
+(`agreedOf`): after it, as above; at or before it, `failed`, `before-position`; with none stated or shown, `pending`,
+`agreement-unshown`, and so is a signed number whose validity passed unused.
 
 #### Parameters
 
@@ -351,9 +393,21 @@ ASCII letters, digits and underscores, else `aptos/tx-malformed`.
 
 ## References
 
+### AgreedAt
+
+Re-exports [AgreedAt](index.md#agreedat)
+
+***
+
 ### AptosPaymentPayload
 
 Re-exports [AptosPaymentPayload](index.md#aptospaymentpayload)
+
+***
+
+### AtIssue
+
+Re-exports [AtIssue](index.md#atissue)
 
 ***
 

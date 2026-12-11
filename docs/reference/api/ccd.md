@@ -123,21 +123,23 @@ which the read tells apart with `block`.
 ### CcdRef
 
 The read keys `reference` returns: the network, H, the header's sender and its signed sequence number (a decimal
-string), the signed `expiry` in seconds, the option's `payTo`, and the digest of what the sender signed. The caller
-may add `transaction`, a hash a settler named, which the read takes as a hint.
+string), the signed `expiry` in seconds, the option's `payTo`, the digest of what the sender signed, and the position
+at issue the option states, where it states one. The caller may add `transaction`, a hash a settler named, which the
+read takes as a hint.
 
 #### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| <a id="property-expiry"></a> `expiry` | `number` | - |
-| <a id="property-h"></a> `h` | `` `0x${string}` `` | - |
-| <a id="property-network-1"></a> `network` | `` `ccd:${string}` `` | - |
-| <a id="property-nonce"></a> `nonce` | `string` | - |
-| <a id="property-payee"></a> `payee` | `string` | The option's `payTo`. |
-| <a id="property-sender"></a> `sender` | `string` | - |
-| <a id="property-signed"></a> `signed` | `` `0x${string}` `` | SHA-256 over the members the sender signed (the profile's rule 14). |
-| <a id="property-transaction"></a> `transaction?` | `string` | - |
+| Property | Modifier | Type | Description |
+| ------ | ------ | ------ | ------ |
+| <a id="property-expiry"></a> `expiry` | `public` | `number` | - |
+| <a id="property-h"></a> `h` | `public` | `` `0x${string}` `` | - |
+| <a id="property-network-1"></a> `network` | `public` | `` `ccd:${string}` `` | - |
+| <a id="property-nonce"></a> `nonce` | `public` | `string` | - |
+| <a id="property-payee"></a> `payee` | `public` | `string` | The option's `payTo`. |
+| <a id="property-position"></a> `position?` | `readonly` | [`AtIssue`](index.md#atissue)\<`bigint`, `string`\> | The position at issue the option the payment answers states in `extra.legalContextPosition`, as the seller issued it (read-status rule 4): `number`, a finalized block height, and `hash`, that block's hash, 64 hex digits; `reference` gives it where the option states one. `status` reads from this position and from no other, and with none it reads with no position (read-status rule 18); no answer of it rests on the hash, to which it does not hold the ledger. |
+| <a id="property-sender"></a> `sender` | `public` | `string` | - |
+| <a id="property-signed"></a> `signed` | `public` | `` `0x${string}` `` | SHA-256 over the members the sender signed (the profile's rule 14). |
+| <a id="property-transaction"></a> `transaction?` | `public` | `string` | - |
 
 ***
 
@@ -396,7 +398,9 @@ than one, is `ccd/no-carrier`. An input whose `tx` is not 64 hex digits, or whos
 
 The read of the act asked about, as the profiles `read-status` and `x402/exact/ccd` answer it: by the sender's signed
 sequence number, the item that consumed it, and the search for H over the sender's numbers (the profile's rules 8 to
-15). A hash the reference names is a hint.
+15), from the position at issue the reference states (`ref.position`) and from no position a caller writes into its
+query; where the reference states none, the read has no position (read-status rules 4 and 18). A hash the reference
+names is a hint.
 
 #### Parameters
 
@@ -449,6 +453,12 @@ CBOR tag 24 around a byte string holding `ccdMemo(h)`: `d8 18 58 4f` and the 79 
 `Uint8Array`\<`ArrayBuffer`\>
 
 ## References
+
+### AtIssue
+
+Re-exports [AtIssue](index.md#atissue)
+
+***
 
 ### Broadcaster
 

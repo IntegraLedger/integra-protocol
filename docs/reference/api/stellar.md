@@ -104,15 +104,14 @@ One event `getEvents` answers, as the reader gives it.
 
 ### StellarLanded
 
-What the caller adds to the reference for `stellarStatus`: `fromLedger`, the ledger the search starts from, the ledger
-recorded at issue; and, where the caller submitted the payment, `transaction`, the hash of the transaction it
-submitted (64 lowercase hex digits), by which the read is then made.
+What the caller adds to the reference for `stellarStatus`: where the caller submitted the payment, `transaction`, the
+hash of the transaction it submitted (64 lowercase hex digits), which the read takes first of the acts it finds, and
+which a read with no position at issue looks up by that hash before its search.
 
 #### Properties
 
 | Property | Type |
 | ------ | ------ |
-| <a id="property-fromledger"></a> `fromLedger` | `number` |
 | <a id="property-transaction-1"></a> `transaction?` | `string` |
 
 ***
@@ -156,7 +155,10 @@ One page of `getEvents` of contract events on every contract, by a filter that n
 inclusive. `cursor` is present while more pages remain: until the RPC has scanned through `toLedger`, or through its
 own `latestLedger` where that is lower. Stellar RPC's `getEvents` treats `endLedger` as exclusive and takes a cursor
 or a ledger range but not both, so a reader over it sends `startLedger: fromLedger` and `endLedger: toLedger + 1` on
-the first page and only the cursor on later pages, and keeps only the events through `toLedger`.
+the first page and only the cursor on later pages, and keeps only the events through `toLedger`. A `fromLedger`
+below the oldest ledger the RPC holds, which Stellar RPC refuses, naming the range it holds, is answered with no
+events, no cursor and that `oldestLedger`: a read with no position at issue asks from ledger 1, and then from the
+oldest ledger the answer names.
 
 ###### Parameters
 
@@ -233,21 +235,23 @@ The read keys `reference` returns for `x402/exact/stellar/precondition`: the
 network; the option's payee (`payTo`), the key of the read's two party tests; the buyer; the asset and the `to` base
 account of the transfer the buyer's entry signs; that entry's nonce (an `int64` in decimal), its expiration ledger and
 the SHA-256 of its `HashIDPreimage` (`authDigest`, `0x` and 64 lowercase hex digits), which names the entry under any
-envelope; and the 40-byte payload as presented (`0x` and 80 lowercase hex digits), whose first 32 bytes are H.
+envelope; the 40-byte payload as presented (`0x` and 80 lowercase hex digits), whose first 32 bytes are H; and the
+position at issue the option states.
 
 #### Properties
 
-| Property | Type |
-| ------ | ------ |
-| <a id="property-asset-1"></a> `asset` | `string` |
-| <a id="property-authdigest"></a> `authDigest` | `` `0x${string}` `` |
-| <a id="property-buyer"></a> `buyer` | `string` |
-| <a id="property-expiration"></a> `expiration` | `number` |
-| <a id="property-network"></a> `network` | [`StellarNetwork`](#stellarnetwork) |
-| <a id="property-nonce"></a> `nonce` | `string` |
-| <a id="property-payee"></a> `payee` | `string` |
-| <a id="property-payload-1"></a> `payload` | `string` |
-| <a id="property-tobase-2"></a> `toBase` | `string` |
+| Property | Modifier | Type | Description |
+| ------ | ------ | ------ | ------ |
+| <a id="property-asset-1"></a> `asset` | `public` | `string` | - |
+| <a id="property-authdigest"></a> `authDigest` | `public` | `` `0x${string}` `` | - |
+| <a id="property-buyer"></a> `buyer` | `public` | `string` | - |
+| <a id="property-expiration"></a> `expiration` | `public` | `number` | - |
+| <a id="property-network"></a> `network` | `public` | [`StellarNetwork`](#stellarnetwork) | - |
+| <a id="property-nonce"></a> `nonce` | `public` | `string` | - |
+| <a id="property-payee"></a> `payee` | `public` | `string` | - |
+| <a id="property-payload-1"></a> `payload` | `public` | `string` | - |
+| <a id="property-position-2"></a> `position?` | `readonly` | [`AtIssue`](index.md#atissue)\<`number`, `string`\> | The position at issue the option the agreement answers states, as the seller issued it (read-status rule 4): a closed ledger's sequence, the issue ledger, and that ledger's hash, 64 hex digits in lower case. The pairing's `reference` takes it from that option alone; absent where it states none. The read searches from the issue ledger, that ledger included, and does not hold its hash to the ledger's, proving no absence from it. Without it the read has no position (read-status rule 18): it lists the buyer's acts from the oldest ledger the RPC holds. |
+| <a id="property-tobase-2"></a> `toBase` | `public` | `string` | - |
 
 ***
 
@@ -327,17 +331,11 @@ The one mark: a transaction in a closed ledger, which is final.
 
 ### StellarQuery
 
-> **StellarQuery** = `Omit`\<[`StatusQuery`](index.md#statusquery)\<[`StellarRef`](#stellarref), `string`, [`StellarMark`](#stellarmark), [`StellarCursor`](#stellarcursor)\>, `"after"`\> & `object`
+> **StellarQuery** = [`StatusQuery`](index.md#statusquery)\<[`StellarRef`](#stellarref), `string`, [`StellarMark`](#stellarmark), [`StellarCursor`](#stellarcursor)\>
 
 What `stellarStatus` takes beside the reference and the reader: the act, the finality, and, where the caller gives
-them, `after`, the ledger sequence a transaction must come after (one in that ledger or below answers
-`before-position`), `search`, the position an earlier answer returned, and the other acts under the same H.
-
-#### Type Declaration
-
-| Name | Type |
-| ------ | ------ |
-| `after?` | `number` |
+them, `search`, the position an earlier answer returned, and the other acts under the same H. The position the read
+starts from is the reference's (`StellarRef.position`).
 
 ***
 
@@ -521,17 +519,24 @@ the `int64` range `stellar/carrier-mismatch`.
 
 The search for a buyer's acts: `getEvents` on every contract with `transferEventTopics(buyer)`, from `fromLedger`
 (or, given `search`, the position an earlier search returned, from which it resumes) through the latest closed ledger
-at the read, and each candidate transaction read whole by `getTransaction`. An event's transaction is placed by its
-id's position, the operation's TOID with its low 12 bits cleared, which must be the position `getTransaction` gives
-it (its ledger and application order); an event that does not decode, or whose transaction the RPC places at another
-position, is an item the search could not decode, named with that position, and the search reads on past it
-(read-status rule 19). At most `MAX_PAGES` pages and `MAX_CANDIDATES` candidates: a search that reaches either is not
+at the read, and each candidate transaction read whole by `getTransaction`. Given no `fromLedger`, as `stellarStatus`
+gives none for a reference that states no position at issue, it is a listing from the oldest ledger the RPC holds: it
+asks from ledger 1, or from the ledger of the position given, and, where the RPC's oldest ledger is above that one,
+again from the oldest; a ledger the RPC drops while the listing reads on is no history it lacks. An event's
+transaction is placed by its id's position, the operation's TOID with its low 12 bits cleared, which must be the
+position `getTransaction` gives it (its ledger and application order); an event that does not decode, or whose
+transaction the RPC places at another position, is an item the search could not decode, named with that position, and
+the search reads on past it (read-status rule 19). At most `MAX_PAGES` pages and `MAX_CANDIDATES` candidates: a
+search that reaches either is not
 read through, and gives the position the next call resumes at: just past what the RPC's cursor shows it scanned, and
 no further. An events index that answers below the latest closed ledger read first does not hold what the read asks:
 the search is not read through, and ends at the ledger after the one the index reached, `history-gap`. A search read
 through gives the last position of the latest closed ledger it read, from which the next call resumes, reading that
-ledger again and every one after it; a reader whose latest closed ledger is below the ledger the search resumes from
-does not hold what the read asks, and is `history-gap` with nothing read. Once a page was read, whatever ends the search keeps what
+ledger again and every one after it. A reader whose latest closed ledger is below `fromLedger`, which `stellarStatus`
+gives as the ledger of the position at issue, has not reached the range the search is to read, which is no history it
+lacks (read-status rule 18): the search reads nothing, is not read through and gives no position. A
+reader whose latest closed ledger is below the ledger the search resumes from does not hold what the read asks, and
+is `history-gap` with nothing read. Once a page was read, whatever ends the search keeps what
 it read and holds it, not read through, at the read that ended it: a page the reader fails, answers out of its form,
 or answers from an oldest ledger above the one the search starts from, at the position the pages before it reached; a
 candidate's `getTransaction` the reader fails, answers `NOT_FOUND` or answers out of its form, at that candidate's
@@ -548,9 +553,9 @@ the reference's is `chain-mismatch`; an RPC whose oldest ledger is above the led
 
 | Parameter | Type |
 | ------ | ------ |
-| `q` | \{ `buyer`: `string`; `fromLedger`: `number`; `network`: [`StellarNetwork`](#stellarnetwork); `search?`: `string`; \} |
+| `q` | \{ `buyer`: `string`; `fromLedger?`: `number`; `network`: [`StellarNetwork`](#stellarnetwork); `search?`: `string`; \} |
 | `q.buyer` | `string` |
-| `q.fromLedger` | `number` |
+| `q.fromLedger?` | `number` |
 | `q.network` | [`StellarNetwork`](#stellarnetwork) |
 | `q.search?` | `string` |
 | `reader` | [`StellarReader`](#stellarreader) |
@@ -611,8 +616,14 @@ envelope is read as `scanEnvelope` reads it. H is recovered whatever the transac
 > **stellarStatus**(`ref`, `reader`, `query`): `Promise`\<[`StellarStatus`](#stellarstatus)\>
 
 The read of `x402/exact/stellar/precondition`, as the profile `read-status` answers it, through `stellarLocate`'s
-search from the reference's `fromLedger`. A candidate that succeeded and is of the form (its one operation the
-`transfer` the buyer's entry signs) is the agreement where the five checks hold for H and the buyer: its
+search from the issue ledger, the ledger of the position at issue the reference states, that ledger included; a
+transaction in it or before it is at or before the position (read-status rule 16). A reference that states none is
+read with no position (read-status rule 18): the read first looks up the transaction the reference names, by its
+hash, and, where the listing that follows has more ledgers to read than one `getEvents` call scans, the buyer's acts
+in the latest of them, and that transaction or the payment presented, found so, settles with nothing more read; the
+listing is of the buyer's acts from the oldest ledger the RPC holds. A candidate that succeeded and is of the form (its one
+operation the `transfer` the buyer's entry signs) is the agreement where the five checks hold for H and the buyer:
+its
 preconditions hold exactly one signed-payload signer, whose payload is H then the nonce of the entry the transaction
 consumed; that payload's key is a key whose signature the entry carries; the transfer's `from` is not the option's
 payee; and the buyer is an account whose entry has address credentials. A candidate whose payload key is the payee's,
@@ -621,7 +632,8 @@ account's signature; one of the form that fails the payload's layout is of anoth
 the entry's nonce is its consumer; one not of the form that holds an entry of the buyer's over that nonce is an item
 the search could not decode, since the read cannot tell whether the host used that entry. The nonce is read only by
 the search read through, which shows it consumed where a candidate consumed it, and its validity passed where the
-latest closed ledger is above the entry's expiration ledger; a search not read through, or that met an item it could
+latest closed ledger is above the entry's expiration ledger. The read reads no state of the nonce, so one the search
+counts unconsumed is `pending`, `absence-unproven`, never `instrument-live` (read-status rule 22). A search not read through, or that met an item it could
 not decode, in this call or in one before it whose item the position given carries, reads it neither consumed nor
 unconsumed. A search read through answers its position at the last position of the latest closed ledger it read,
 from which the next call resumes. Each position the read answers is a `StellarCursor` that carries the transaction
@@ -630,20 +642,25 @@ reads on past (read-status rule 19); where the search reads through and its page
 is read again by `getTransaction`: it lies before the position the call began from, so a read of it the reader fails,
 does not find or answers out of its form ends the search there, the position answered being the one given. A read
 that ends the search, a page's, a candidate's or that transaction's, keeps what was read (read-status rule 19): where
-the position the call answers is past the one it began from, the position given or the first of `fromLedger`, the
+the position the call answers is past the one it began from, the position given or the first of the issue ledger, the
 answer is `pending`, `search-incomplete`, at it; where it is not, the next call would make the reads this one made,
 and the answer is `unreadable` by the read's reason (`StellarSearch.ended`; for that transaction, `history-gap` where
-the RPC does not hold it), unless what was read settles the act or answers `before-position`. A search position that
-is not a `StellarCursor` is `unparseable`. The search rests on the event listing, which an RPC can answer short
-without saying so, so it proves no absence: read through, it is whole, and every answer that would be `failed` but
-`before-position` is `pending`, `absence-unproven`. `presented` is `yes` where the landed entry's digest and payload
-are the reference's, `no` otherwise. Each transfer is named by its transaction and its event's id. Every act of the
-payer the search finds is the act asked about, whichever of the buyer's entries it consumed (read-status rules 7 and
-15), and the answer settles on one by rule 15's one order: the transaction the caller submitted, where the reference
-names it (`transaction`), then the payment presented, then the first that landed, the others named in no answer; a
-candidate for which a foreign
-reason holds, the payee's among them, is named as a foreign item. A reference, reader or query that is not one is
-`unparseable`, with nothing read.
+the RPC does not hold it), unless what was read settles the act. A search position that is not a `StellarCursor` is
+`unparseable`. The search rests on the event listing, which an RPC can answer short without saying so, so it proves no
+absence: read through, it is whole, and every answer that would be `failed`, `before-position` included, is
+`pending`, `absence-unproven`. The head the read reached, which a `failed` answer would state as `through`, is the
+last position of the latest closed ledger the search reads to. Giving no `failed`, the read fixes no end to its
+search, which reads to the latest closed ledger at every call, and it does not hold the position at issue to the
+ledger by its hash, no absence resting on it (read-status rule 4). A position at issue above that ledger is a range the
+reader has not reached: the search reads nothing, and the answer is `pending`, `search-incomplete`, with range left,
+at the search position given (read-status rules 18 and 19). `presented` is `yes` where the landed entry's digest and
+payload are the reference's, `no` otherwise. Each transfer is named by its transaction and its event's id; a
+transaction read by its hash alone, its events unlisted, gives none. Every act of the payer the search finds is the
+act asked about, whichever of the buyer's entries it consumed (read-status rules 7 and 15), and the answer settles on
+one by rule 15's one order: the transaction the caller submitted, where the reference names it (`transaction`), then
+the payment presented, then the first that landed, the others named in no answer; a candidate for which a foreign
+reason holds, the payee's among them, is named as a foreign item. A reference, reader or query that is not one, a
+reference whose position at issue is not one among them, is `unparseable`, with nothing read.
 
 #### Parameters
 
@@ -704,6 +721,12 @@ the XDR.
 [`Refusal`](index.md#refusal) \| readonly readonly `string`[][]
 
 ## References
+
+### AtIssue
+
+Re-exports [AtIssue](index.md#atissue)
+
+***
 
 ### StellarPaymentPayload
 

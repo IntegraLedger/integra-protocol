@@ -43,7 +43,7 @@ Import each entry point by its subpath. Every entry point is ESM with its own ty
 | [`@integraledger/lcp/tron`](#integraledgerlcptron) | Tron: the pairing `x402/exact/tron/lcp-trc20-memo`, whose payer-signed TRC-20 transfer carries the ATR hash as its memo, `raw_data.data`, in LCP string form, and the transaction pieces it uses. |
 | [`@integraledger/lcp/tvm`](#integraledgerlcptvm) | TON: the pairing `x402/exact/tvm`. The ATR hash rides in the scheme's `extra.forwardPayload` as a TEP-74 text comment holding its LCP string. |
 | [`@integraledger/lcp/ucp`](#integraledgerlcpucp) | UCP checkouts and bookings, and five pairings, each of which carries the ATR hash and link as one `links[]` entry of type `legal_context` in the checkout response. |
-| [`@integraledger/lcp/x402`](#integraledgerlcpx402) | x402 v2 documents, the request commitment, and the x402 pairings on eip155 chains: `exact` over EIP-3009, Permit2 and ERC-7710 (with its salt level), `upto` over Permit2, `auth-capture` over EIP-3009 and Permit2, and `exact` in Circle Gateway's batched domain. |
+| [`@integraledger/lcp/x402`](#integraledgerlcpx402) | x402 v2 documents, the request commitment, and the x402 pairings on eip155 chains: `exact` over EIP-3009, Permit2 and ERC-7710 (with its salt level), `upto` over Permit2, `auth-capture` over EIP-3009 and Permit2, `exact` in Circle Gateway's batched domain, and `exact` settled by Tempo's facilitator. |
 | [`@integraledger/lcp/x402-batch-settlement`](#integraledgerlcpx402-batch-settlement) | x402 `batch-settlement`: one ATR per channel, its hash the EVM channel configuration's `salt`, the Solana opening transaction's seller Memo instruction, or, on Cloudflare, the echoed `extensions.legalContext` of each request. |
 | [`@integraledger/lcp/x402-exact-solana`](#integraledgerlcpx402-exact-solana) | The `x402/exact/solana` pairing: the ATR hash placed as the option's `extra.memo` in LCP string form, written by the payer as the transaction's one Memo instruction, read back from the signed message, and read from the settlement. |
 | [`@integraledger/lcp/x402-exact-stellar`](#integraledgerlcpx402-exact-stellar) | Stellar on x402: the pairing `x402/exact/stellar/precondition` (`exactStellarPrecondition`), an agreement in which the buyer signs a Soroban authorization of `transfer(buyer, payTo, amount)` and a 40-byte payload of H and that authorization's nonce. |
@@ -60,9 +60,9 @@ The package root of `@integraledger/lcp`: the core functions of `@integraledger/
 import { agreementValue, assemble, base64Bytes, … } from "@integraledger/lcp";
 ```
 
-**Values (53):** `agreementValue`, `assemble`, `base64Bytes`, `base64UrlBytes`, `BINDINGS`, `canonicalJson`, `challengeH`, `challengeHash`, `challengeId`, `checkLegalContextReturn`, `digestJson`, `domainToAscii`, `FETCHED`, `fromBase64`, `fromBase64Url`, `fromLcpString`, `fromLegalContext`, `fromLegalContextHeader`, `fromRawBytes`, `hash`, `hashEquals`, `isHttpsLink`, `isOtherSchemeLink`, `isRefusal`, `LEGAL_CONTEXT_HEADER`, `LEGAL_CONTEXT_META`, `LEGAL_CONTEXT_SERVES`, `MAX_ATR_BYTES`, `MAX_CHALLENGE_DEPTH`, `MAX_CHALLENGE_MEMBER_BYTES`, `MAX_CHALLENGES`, `MAX_CREDENTIAL_BYTES`, `MAX_HEADER_BYTES`, `MAX_JSON_DEPTH`, `MAX_LINK_LENGTH`, `MAX_OPTIONS`, `MAX_REQUEST_BYTES`, `MAX_SIGNATURE_BYTES`, `MAX_SLOT_NAME_LENGTH`, `newAtrId`, `pairingOf`, `parseHost`, `parseJson`, `readToRepeat`, `readUrl`, `RETURN_VALUE_BYTES`, `servesOf`, `toBase64`, `toBase64Url`, `toLcpString`, `toLegalContext`, `toLegalContextHeader`, `toRawBytes`.
+**Values (55):** `agreementValue`, `assemble`, `base64Bytes`, `base64UrlBytes`, `BINDINGS`, `canonicalJson`, `challengeH`, `challengeHash`, `challengeId`, `checkLegalContextReturn`, `digestJson`, `domainToAscii`, `FETCHED`, `fromBase64`, `fromBase64Url`, `fromLcpString`, `fromLegalContext`, `fromLegalContextHeader`, `fromRawBytes`, `hash`, `hashEquals`, `isHttpsLink`, `isOtherSchemeLink`, `isRefusal`, `LEGAL_CONTEXT_AGREEMENT`, `LEGAL_CONTEXT_HEADER`, `LEGAL_CONTEXT_META`, `LEGAL_CONTEXT_POSITION`, `LEGAL_CONTEXT_SERVES`, `MAX_ATR_BYTES`, `MAX_CHALLENGE_DEPTH`, `MAX_CHALLENGE_MEMBER_BYTES`, `MAX_CHALLENGES`, `MAX_CREDENTIAL_BYTES`, `MAX_HEADER_BYTES`, `MAX_JSON_DEPTH`, `MAX_LINK_LENGTH`, `MAX_OPTIONS`, `MAX_REQUEST_BYTES`, `MAX_SIGNATURE_BYTES`, `MAX_SLOT_NAME_LENGTH`, `newAtrId`, `pairingOf`, `parseHost`, `parseJson`, `readToRepeat`, `readUrl`, `RETURN_VALUE_BYTES`, `servesOf`, `toBase64`, `toBase64Url`, `toLcpString`, `toLegalContext`, `toLegalContextHeader`, `toRawBytes`.
 
-**Types (75):** `Act`, `AgreementData`, `AptosPaymentPayload`, `AtrHash`, `Authorizer`, `AvmPaymentPayload`, `BatchPaymentPayload`, `Binding`, `Broadcaster`, `CardanoPaymentPayload`, `Carrier`, `CarrierAfterH`, `CarriesUndecoded`, `CasperPaymentPayload`, `CcdPaymentPayload`, `ChannelKind`, `CloudflarePaymentPayload`, `Codec`, `CoreRefusal`, `Coverage`, `DataMembers`, `EndpointKind`, `Entry`, `ExecutorPayload`, `ExecutorPaymentPayload`, `FailedReason`, `Family`, `FeeParty`, `FeePayer`, `ForeignItem`, `ForeignReason`, `HederaPayload`, `HederaPaymentPayload`, `IsNever`, `Json`, `LcpPattern`, `LegalContextRecord`, `LegalContextReturn`, `Life`, `Moved`, `MppBinding`, `Named`, `NearPayment`, `NoneWhereNever`, `NonZeroDigit`, `OptionData`, `OtherAct`, `PairingData`, `PairingId`, `PairingOn`, `PendingReason`, `PolkadotPayload`, `PolkadotPaymentPayload`, `Presented`, `PresentedOn`, `PushMode`, `ReadData`, `RecoverInput`, `Refusal`, `StarknetPayment`, `StatusAnswer`, `StatusQuery`, `StellarPaymentPayload`, `SuiPaymentPayload`, `Surface`, `SurfaceOf`, `SvmPaymentPayload`, `TronPayment`, `TvmPayment`, `UnreadableReason`, `UptoSvmPaymentPayload`, `UrlAuthority`, `X402Binding`, `X402Payment`, `XrplPaymentPayload`.
+**Types (79):** `Act`, `AgreedAt`, `AgreementData`, `AptosPaymentPayload`, `AtIssue`, `AtrHash`, `Authorizer`, `AvmPaymentPayload`, `BatchPaymentPayload`, `Binding`, `Broadcaster`, `CardanoPaymentPayload`, `Carrier`, `CarrierAfterH`, `CarriesUndecoded`, `CasperPaymentPayload`, `CcdPaymentPayload`, `ChannelKind`, `CloudflarePaymentPayload`, `Codec`, `CoreRefusal`, `Coverage`, `DataMembers`, `EndpointKind`, `Entry`, `ExecutorPayload`, `ExecutorPaymentPayload`, `FailedReason`, `Family`, `FeeParty`, `FeePayer`, `ForeignItem`, `ForeignReason`, `HederaPayload`, `HederaPaymentPayload`, `IsNever`, `IssuePosition`, `Json`, `LcpPattern`, `LegalContextRecord`, `LegalContextReturn`, `Life`, `Moved`, `MppBinding`, `Named`, `NearPayment`, `NoneWhereNever`, `NonZeroDigit`, `OptionData`, `OtherAct`, `PairingData`, `PairingId`, `PairingOn`, `PendingReason`, `PolkadotPayload`, `PolkadotPaymentPayload`, `Presented`, `PresentedOn`, `PushMode`, `ReadData`, `RecoverInput`, `Refusal`, `StarknetPayment`, `StatedAgreement`, `StatusAnswer`, `StatusQuery`, `StellarPaymentPayload`, `SuiPaymentPayload`, `Surface`, `SurfaceOf`, `SvmPaymentPayload`, `TronPayment`, `TvmPayment`, `UnreadableReason`, `UptoSvmPaymentPayload`, `UrlAuthority`, `X402Binding`, `X402Payment`, `XrplPaymentPayload`.
 
 ## `@integraledger/lcp/a2a`
 
@@ -114,9 +114,9 @@ import { CHECKOUT_VCT, checkoutBinding, checkoutJwtOf, … } from "@integraledge
 
 **Pairings:** `ap2/checkout-mandate`, `ap2/checkout-mandate/x402`.
 
-**Values (10):** `CHECKOUT_VCT`, `checkoutBinding`, `checkoutJwtOf`, `checkoutMandate`, `checkoutMandateX402`, `issuedDigest`, `jwsPayload`, `readMandate`, `tie`, `x402MethodNetwork`.
+**Values (13):** `CHECKOUT_VCT`, `checkoutBinding`, `checkoutJwtOf`, `checkoutMandate`, `checkoutMandateX402`, `issuedDigest`, `jwsPayload`, `LEGAL_CONTEXT_POSITION`, `positionOf`, `readMandate`, `tie`, `withPosition`, `x402MethodNetwork`.
 
-**Types (15):** `Ap2Offer`, `Broadcaster`, `CheckoutOption`, `EvmMark`, `EvmQuery`, `Jws`, `MandateContent`, `Payload`, `Presented`, `Unsigned`, `X402Authorization`, `X402Bundle`, `X402Method`, `X402Presented`, `X402Ref`.
+**Types (17):** `Ap2Offer`, `AtIssue`, `Broadcaster`, `CheckoutOption`, `EvmMark`, `EvmQuery`, `IssuePosition`, `Jws`, `MandateContent`, `Payload`, `Presented`, `Unsigned`, `X402Authorization`, `X402Bundle`, `X402Method`, `X402Presented`, `X402Ref`.
 
 ## `@integraledger/lcp/aptos`
 
@@ -130,7 +130,7 @@ import { aptosIdDigest, aptosStatus, committedInstrument, … } from "@integrale
 
 **Values (6):** `aptosIdDigest`, `aptosStatus`, `committedInstrument`, `decodeAptosTx`, `exactAptos`, `MAX_APTOS_TX_BYTES`.
 
-**Types (11):** `AptosAccount`, `AptosCommitted`, `AptosInstrument`, `AptosNetwork`, `AptosPaymentPayload`, `AptosReader`, `AptosRef`, `AptosStatus`, `AptosUnsigned`, `Broadcaster`, `X402Read`.
+**Types (13):** `AgreedAt`, `AptosAccount`, `AptosCommitted`, `AptosInstrument`, `AptosNetwork`, `AptosPaymentPayload`, `AptosReader`, `AptosRef`, `AptosStatus`, `AptosUnsigned`, `AtIssue`, `Broadcaster`, `X402Read`.
 
 ## `@integraledger/lcp/avm`
 
@@ -144,7 +144,7 @@ import { AVM_MAX_ENTRY, AVM_MAX_GROUP, AVM_MAX_LIFE, … } from "@integraledger/
 
 **Values (11):** `AVM_MAX_ENTRY`, `AVM_MAX_GROUP`, `AVM_MAX_LIFE`, `AVM_MAX_NOTE`, `AVM_SEARCH_PAGES`, `AVM_WALK_BLOCKS`, `avmCarrier`, `avmRecover`, `avmStatus`, `exactAvm`, `MSGPACK_MAX_DEPTH`.
 
-**Types (17):** `AlgorandNetwork`, `AvmAssetTransfer`, `AvmCursor`, `AvmIndexed`, `AvmPage`, `AvmParams`, `AvmPaymentPayload`, `AvmPresented`, `AvmReader`, `AvmRef`, `AvmSearch`, `AvmStatus`, `AvmUnsigned`, `AvmWalk`, `Broadcaster`, `X402Payment`, `X402Read`.
+**Types (18):** `AlgorandNetwork`, `AtIssue`, `AvmAssetTransfer`, `AvmCursor`, `AvmIndexed`, `AvmPage`, `AvmParams`, `AvmPaymentPayload`, `AvmPresented`, `AvmReader`, `AvmRef`, `AvmSearch`, `AvmStatus`, `AvmUnsigned`, `AvmWalk`, `Broadcaster`, `X402Payment`, `X402Read`.
 
 ## `@integraledger/lcp/bounds`
 
@@ -182,7 +182,7 @@ import { auxiliaryData, CARDANO_MAX_TX_BYTES, CARDANO_SEARCH_BOUND, … } from "
 
 **Values (11):** `auxiliaryData`, `CARDANO_MAX_TX_BYTES`, `CARDANO_SEARCH_BOUND`, `cardanoFloor`, `cardanoInputs`, `cardanoRecover`, `cardanoStatus`, `decodeCardanoTx`, `exactCardano`, `exactCardanoLock`, `LCP_MARKER`.
 
-**Types (16):** `Broadcaster`, `CardanoCursor`, `CardanoMethod`, `CardanoNetwork`, `CardanoOnChain`, `CardanoOutput`, `CardanoPage`, `CardanoPayload`, `CardanoPaymentPayload`, `CardanoQuery`, `CardanoReader`, `CardanoRef`, `CardanoStatus`, `CardanoTx`, `CardanoUnsigned`, `X402Read`.
+**Types (17):** `AtIssue`, `Broadcaster`, `CardanoCursor`, `CardanoMethod`, `CardanoNetwork`, `CardanoOnChain`, `CardanoOutput`, `CardanoPage`, `CardanoPayload`, `CardanoPaymentPayload`, `CardanoQuery`, `CardanoReader`, `CardanoRef`, `CardanoStatus`, `CardanoTx`, `CardanoUnsigned`, `X402Read`.
 
 ## `@integraledger/lcp/casper`
 
@@ -196,7 +196,7 @@ import { CASPER_DOMAIN_TYPEHASH, CASPER_MAX_NAME_LENGTH, CASPER_MAX_PAGE_CALLS, 
 
 **Values (12):** `CASPER_DOMAIN_TYPEHASH`, `CASPER_MAX_NAME_LENGTH`, `CASPER_MAX_PAGE_CALLS`, `CASPER_MAX_PAGES`, `CASPER_MAX_PROBES`, `CASPER_MAX_PUBLIC_KEY_HEX`, `CASPER_MAX_SIGNATURE_HEX`, `casperIdDigest`, `casperRecover`, `casperStatus`, `cep3009TypedData`, `exactCasper`.
 
-**Types (20):** `Broadcaster`, `CasperAddress`, `CasperAuthorization`, `CasperBlockCall`, `CasperBlockPage`, `CasperCall`, `CasperChoice`, `CasperCursor`, `CasperHead`, `CasperNetwork`, `CasperPaymentPayload`, `CasperReader`, `CasperRef`, `CasperRefRead`, `CasperStatus`, `CasperUnsigned`, `Cep3009TypedData`, `PackageHash`, `X402Advertise`, `X402Read`.
+**Types (21):** `AtIssue`, `Broadcaster`, `CasperAddress`, `CasperAuthorization`, `CasperBlockCall`, `CasperBlockPage`, `CasperCall`, `CasperChoice`, `CasperCursor`, `CasperHead`, `CasperNetwork`, `CasperPaymentPayload`, `CasperReader`, `CasperRef`, `CasperRefRead`, `CasperStatus`, `CasperUnsigned`, `Cep3009TypedData`, `PackageHash`, `X402Advertise`, `X402Read`.
 
 ## `@integraledger/lcp/ccd`
 
@@ -210,7 +210,7 @@ import { accountBytes, CCD_EXPIRY_MARGIN, CCD_MAX_ADDRESS, … } from "@integral
 
 **Values (13):** `accountBytes`, `CCD_EXPIRY_MARGIN`, `CCD_MAX_ADDRESS`, `CCD_MAX_MEMO`, `CCD_MAX_OPERATIONS`, `CCD_MAX_TRANSACTION`, `CCD_SEARCH_NUMBERS`, `ccdMemo`, `ccdRecover`, `ccdStatus`, `exactCcd`, `memoCarrier`, `pltMemo`.
 
-**Types (15):** `Broadcaster`, `CcdBlockItem`, `CcdChoice`, `CcdItem`, `CcdMark`, `CcdNetwork`, `CcdPaymentPayload`, `CcdReader`, `CcdRef`, `CcdSearch`, `CcdStatus`, `CcdTransfer`, `CcdUnsigned`, `X402Advertise`, `X402Read`.
+**Types (16):** `AtIssue`, `Broadcaster`, `CcdBlockItem`, `CcdChoice`, `CcdItem`, `CcdMark`, `CcdNetwork`, `CcdPaymentPayload`, `CcdReader`, `CcdRef`, `CcdSearch`, `CcdStatus`, `CcdTransfer`, `CcdUnsigned`, `X402Advertise`, `X402Read`.
 
 ## `@integraledger/lcp/core`
 
@@ -246,7 +246,7 @@ import { AUTHORIZATION_CANCELED_TOPIC, AUTHORIZATION_STATE_SELECTOR, AUTHORIZATI
 
 **Values (33):** `AUTHORIZATION_CANCELED_TOPIC`, `AUTHORIZATION_STATE_SELECTOR`, `AUTHORIZATION_USED_TOPIC`, `authorizationIdDigest`, `authorizationUsed`, `bindSalt`, `BLOCK_WALK_NETWORKS`, `decodePermissionContext`, `DELEGATION_MANAGER`, `DELEGATION_MANAGER_CHAINS`, `eip3009Recover`, `eip3009Status`, `eip3009TypedData`, `ESCROW`, `evmStatus`, `EXACT_PERMIT2_PROXY`, `MAX_SEARCH_PAGES`, `MAX_WALK_CALLS`, `NONCE_BITMAP_SELECTOR`, `PAYMENT_AUTHORIZED_TOPIC`, `PAYMENT_INFO_TYPEHASH`, `paymentHash`, `PERMIT2`, `permit2TypedData`, `ReaderError`, `REDEEMED_DELEGATION_TOPIC`, `SALT_BINDING_TYPEHASH`, `SEARCH_PAGE_BLOCKS`, `TRANSFER_TOPIC`, `TRANSFER_WITH_AUTHORIZATION_TYPEHASH`, `transferDigest`, `UNORDERED_NONCE_INVALIDATION_TOPIC`, `UPTO_PERMIT2_PROXY`.
 
-**Types (35):** `AuthCaptureRef`, `BatchEvmRef`, `Delegation`, `Eip155`, `Eip3009Ref`, `Eip3009TypedData`, `Erc7710Ref`, `EvmBlockReceipt`, `EvmBreadthStatus`, `EvmCursor`, `EvmHeader`, `EvmLog`, `EvmLogEntry`, `EvmMark`, `EvmProof`, `EvmQuery`, `EvmReader`, `EvmReadRefBase`, `EvmReceipt`, `EvmRef`, `EvmStatus`, `EvmTransaction`, `EvmTxRef`, `EvmWalk`, `Field`, `HederaNetwork`, `Hex`, `PaymentInfo`, `Permit2Ref`, `Permit2TypedData`, `PullAuthorization`, `Signed`, `TransferIdentity`, `TransferLog`, `X402EvmRefBase`.
+**Types (36):** `AtIssue`, `AuthCaptureRef`, `BatchEvmRef`, `Delegation`, `Eip155`, `Eip3009Ref`, `Eip3009TypedData`, `Erc7710Ref`, `EvmBlockReceipt`, `EvmBreadthStatus`, `EvmCursor`, `EvmHeader`, `EvmLog`, `EvmLogEntry`, `EvmMark`, `EvmProof`, `EvmQuery`, `EvmReader`, `EvmReadRefBase`, `EvmReceipt`, `EvmRef`, `EvmStatus`, `EvmTransaction`, `EvmTxRef`, `EvmWalk`, `Field`, `HederaNetwork`, `Hex`, `PaymentInfo`, `Permit2Ref`, `Permit2TypedData`, `PullAuthorization`, `Signed`, `TransferIdentity`, `TransferLog`, `X402EvmRefBase`.
 
 ## `@integraledger/lcp/hedera`
 
@@ -260,7 +260,7 @@ import { CHANNEL_CLOSED_TOPIC, CHANNEL_OPENED_TOPIC, decodeHederaTx, … } from 
 
 **Values (13):** `CHANNEL_CLOSED_TOPIC`, `CHANNEL_OPENED_TOPIC`, `decodeHederaTx`, `exactHedera`, `exactHederaExecutor`, `executorStatus`, `FETCHED`, `hederaChannelId`, `hederaIdDigest`, `hederaStatus`, `hederaVoucher`, `txIdMirror`, `txIdText`.
 
-**Types (27):** `Broadcaster`, `ExecutorPayload`, `ExecutorPaymentPayload`, `ExecutorRef`, `HederaBody`, `HederaChannelConfig`, `HederaCloseRef`, `HederaCursor`, `HederaNetwork`, `HederaPresented`, `HederaQuery`, `HederaReader`, `HederaRef`, `HederaRow`, `HederaStatus`, `HederaTransfer`, `HederaTxId`, `HederaUnsigned`, `HederaVoucherTypedData`, `HederaWalk`, `MirrorBlock`, `MirrorEntry`, `MirrorNftRow`, `MirrorPage`, `MirrorRow`, `X402Payment`, `X402Read`.
+**Types (29):** `AgreedAt`, `AtIssue`, `Broadcaster`, `ExecutorPayload`, `ExecutorPaymentPayload`, `ExecutorRef`, `HederaBody`, `HederaChannelConfig`, `HederaCloseRef`, `HederaCursor`, `HederaNetwork`, `HederaPresented`, `HederaQuery`, `HederaReader`, `HederaRef`, `HederaRow`, `HederaStatus`, `HederaTransfer`, `HederaTxId`, `HederaUnsigned`, `HederaVoucherTypedData`, `HederaWalk`, `MirrorBlock`, `MirrorEntry`, `MirrorNftRow`, `MirrorPage`, `MirrorRow`, `X402Payment`, `X402Read`.
 
 ## `@integraledger/lcp/legal-context-return`
 
@@ -293,14 +293,14 @@ import { chargeLightning, checkPreimage, decodeBolt11, … } from "@integraledge
 The `mpp` entry point: MPP's challenge pieces, its three fields (`encodeChallenge` writes a `WWW-Authenticate` value, `encodeCredential` and `decodeCredential` write and read an `Authorization` value, `encodeReceipt` and `decodeReceipt` write and read a `Payment-Receipt` value) and its pairings: the EVM charges, defined here, and every other MPP charge, session and subscription pairing but Lightning's, re-exported from its module.
 
 ```ts no-check
-import { attributionMemo, CARRIER, challengeBound, … } from "@integraledger/lcp/mpp";
+import { agreementOf, attributionMemo, CARRIER, … } from "@integraledger/lcp/mpp";
 ```
 
 **Pairings:** `mpp/charge/card`, `mpp/charge/evm/authorization`, `mpp/charge/evm/hash`, `mpp/charge/evm/permit2`, `mpp/charge/evm/transaction`, `mpp/charge/lcp/hedera`, `mpp/charge/nearintents`, `mpp/charge/solana`, `mpp/charge/solana/unsponsored`, `mpp/charge/stripe`, `mpp/charge/tempo/split-memo`, `mpp/charge/tempo/split-memo/push`, `mpp/charge/usdc/evm`, `mpp/charge/usdc/gateway`, `mpp/charge/usdc/solana`, `mpp/charge/usdc/stacks`, `mpp/charge/xrpl`, `mpp/session/evm`, `mpp/session/hedera/stock`, `mpp/session/solana/memo`, `mpp/session/solana/stock`, `mpp/session/tempo`, `mpp/session/xrpl`, `mpp/session/xrpl/stock`, `mpp/subscription/solana`, `mpp/subscription/stripe`, `mpp/subscription/tempo`.
 
-**Values (63):** `attributionMemo`, `CARRIER`, `challengeBound`, `challengeH`, `challengeHash`, `challengeId`, `chargeCard`, `chargeLcpHedera`, `chargeNearIntents`, `chargeSolana`, `chargeSolanaUnsponsored`, `chargeStripe`, `chargeUsdcEvm`, `chargeUsdcGateway`, `chargeUsdcSolana`, `chargeUsdcStacks`, `chargeXrpl`, `checkAttribution`, `decodeCredential`, `decodeReceipt`, `encodeChallenge`, `encodeCredential`, `encodeReceipt`, `evmAuthorization`, `evmChannelId`, `evmHash`, `evmPermit2`, `evmSessionAuthorizationNonce`, `evmTransaction`, `FETCHED`, `hederaStockStatus`, `issuedDigest`, `keySearch`, `LEGAL_CONTEXT_METADATA_KEY`, `MPP_BINDINGS`, `network`, `opaqueMembers`, `pairingsOf`, `pairingsOfPlaced`, `parseChallenges`, `place`, `problem`, `read`, `sessionEvm`, `sessionHederaStock`, `sessionResume`, `sessionSolanaMemo`, `sessionSolanaStock`, `sessionStatus`, `sessionTempo`, `sessionXrpl`, `sessionXrplStock`, `subscriptionSolana`, `subscriptionStripe`, `subscriptionTempo`, `tempoSplitMemo`, `tempoSplitMemoPush`, `tie`, `toX402`, `transferPresent`, `usdcGatewaySalt`, `usdcNonce`, `usdcRequestHash`.
+**Values (69):** `agreementOf`, `attributionMemo`, `CARRIER`, `challengeBound`, `challengeH`, `challengeHash`, `challengeId`, `chargeCard`, `chargeLcpHedera`, `chargeNearIntents`, `chargeSolana`, `chargeSolanaUnsponsored`, `chargeStripe`, `chargeUsdcEvm`, `chargeUsdcGateway`, `chargeUsdcSolana`, `chargeUsdcStacks`, `chargeXrpl`, `checkAttribution`, `decodeCredential`, `decodeReceipt`, `encodeChallenge`, `encodeCredential`, `encodeReceipt`, `evmAuthorization`, `evmChannelId`, `evmHash`, `evmPermit2`, `evmSessionAuthorizationNonce`, `evmTransaction`, `FETCHED`, `hederaStockStatus`, `issuedDigest`, `keySearch`, `LEGAL_CONTEXT_AGREEMENT`, `LEGAL_CONTEXT_METADATA_KEY`, `LEGAL_CONTEXT_POSITION`, `MPP_BINDINGS`, `network`, `opaqueMembers`, `pairingsOf`, `pairingsOfPlaced`, `parseChallenges`, `place`, `positionOf`, `problem`, `read`, `sessionEvm`, `sessionHederaStock`, `sessionResume`, `sessionSolanaMemo`, `sessionSolanaStock`, `sessionStatus`, `sessionTempo`, `sessionXrpl`, `sessionXrplStock`, `subscriptionSolana`, `subscriptionStripe`, `subscriptionTempo`, `tempoSplitMemo`, `tempoSplitMemoPush`, `tie`, `toX402`, `transferPresent`, `usdcGatewaySalt`, `usdcNonce`, `usdcRequestHash`, `withAgreement`, `withPosition`.
 
-**Types (77):** `Broadcaster`, `ChannelKind`, `ChargeRefBase`, `CloseAuthorizationTypedData`, `EvmLogEntry`, `EvmMark`, `EvmMoved`, `EvmQuery`, `EvmSearchReader`, `GatewayChargeChoice`, `GatewayPreimage`, `GatewaySaltInput`, `HederaCursor`, `HederaNetwork`, `HederaQuery`, `HederaSessionUnsigned`, `HederaStockReader`, `HederaStockRef`, `HederaStockStatus`, `HederaVoucherTypedData`, `LandedCredential`, `LcpHederaChoice`, `LcpHederaLanded`, `LcpHederaRef`, `LcpHederaUnsigned`, `LcpRail`, `LcpValidation`, `MppChallenge`, `MppChoice`, `MppCredential`, `MppEchoedChallenge`, `MppEip3009Ref`, `MppEvmReader`, `MppEvmStatus`, `MppIntent`, `MppMethod`, `MppNamedRef`, `MppPairingId`, `MppPermit2Ref`, `MppReceipt`, `MppSessionOpeningRef`, `MppUnsigned`, `NearIntentsRef`, `Presentation`, `RailSessionChoice`, `RailSessionUnsigned`, `ReceiveTypedData`, `Seen`, `SessionChoice`, `SessionRef`, `SessionStatus`, `SessionUnsigned`, `SessionWithin`, `SessionWithinUnsigned`, `Signed`, `SolanaChargeChoice`, `SolanaChargeUnsigned`, `SolanaSessionChoice`, `SolanaSessionUnsigned`, `SolanaTablesCredential`, `StacksChargeChoice`, `StockQuery`, `StripeSubscriptionReceipt`, `TempoLandedCredential`, `TempoSplitLanded`, `TempoSplitQuery`, `TempoSplitRef`, `TempoSplitStatus`, `TokenDomain`, `UsdcUnsigned`, `VoucherTypedData`, `WithinSigningRequest`, `X402Mapped`, `XrplChargeChoice`, `XrplChargeUnsigned`, `XrplQuery`, `XrplSessionUnsigned`.
+**Types (81):** `AgreedAt`, `AtIssue`, `Broadcaster`, `ChannelKind`, `ChargeRefBase`, `CloseAuthorizationTypedData`, `EvmLogEntry`, `EvmMark`, `EvmMoved`, `EvmQuery`, `EvmSearchReader`, `GatewayChargeChoice`, `GatewayPreimage`, `GatewaySaltInput`, `HederaCursor`, `HederaNetwork`, `HederaQuery`, `HederaSessionUnsigned`, `HederaStockReader`, `HederaStockRef`, `HederaStockStatus`, `HederaVoucherTypedData`, `IssuePosition`, `LandedCredential`, `LcpHederaChoice`, `LcpHederaLanded`, `LcpHederaRef`, `LcpHederaUnsigned`, `LcpRail`, `LcpValidation`, `MppChallenge`, `MppChoice`, `MppCredential`, `MppEchoedChallenge`, `MppEip3009Ref`, `MppEvmReader`, `MppEvmStatus`, `MppIntent`, `MppMethod`, `MppNamedRef`, `MppPairingId`, `MppPermit2Ref`, `MppReceipt`, `MppSessionOpeningRef`, `MppUnsigned`, `NearIntentsRef`, `Presentation`, `RailSessionChoice`, `RailSessionUnsigned`, `ReceiveTypedData`, `Seen`, `SessionChoice`, `SessionRef`, `SessionStatus`, `SessionUnsigned`, `SessionWithin`, `SessionWithinUnsigned`, `Signed`, `SolanaChargeChoice`, `SolanaChargeUnsigned`, `SolanaSessionChoice`, `SolanaSessionUnsigned`, `SolanaTablesCredential`, `StacksChargeChoice`, `StatedAgreement`, `StockQuery`, `StripeSubscriptionReceipt`, `TempoLandedCredential`, `TempoSplitLanded`, `TempoSplitQuery`, `TempoSplitRef`, `TempoSplitStatus`, `TokenDomain`, `UsdcUnsigned`, `VoucherTypedData`, `WithinSigningRequest`, `X402Mapped`, `XrplChargeChoice`, `XrplChargeUnsigned`, `XrplQuery`, `XrplSessionUnsigned`.
 
 ## `@integraledger/lcp/near`
 
@@ -314,7 +314,7 @@ import { exactNear, FT_TRANSFER_GAS, ftTransferArgs, … } from "@integraledger/
 
 **Values (10):** `exactNear`, `FT_TRANSFER_GAS`, `ftTransferArgs`, `MAX_FT_TRANSFER_ARGS_BYTES`, `MAX_SIGNED_DELEGATE_BASE64`, `nearCarrier`, `nearRecover`, `nearRequest`, `nearStatus`, `NEP461_DELEGATE`.
 
-**Types (19):** `Answer`, `Broadcaster`, `NearChoice`, `NearCursor`, `NearFunctionCall`, `NearKeyChange`, `NearKeyChanges`, `NearMark`, `NearNetwork`, `NearOutcome`, `NearPayment`, `NearQuery`, `NearReader`, `NearReceipt`, `NearRef`, `NearStatus`, `NearUnsigned`, `X402Payment`, `X402Read`.
+**Types (20):** `Answer`, `AtIssue`, `Broadcaster`, `NearChoice`, `NearCursor`, `NearFunctionCall`, `NearKeyChange`, `NearKeyChanges`, `NearMark`, `NearNetwork`, `NearOutcome`, `NearPayment`, `NearQuery`, `NearReader`, `NearReceipt`, `NearRef`, `NearStatus`, `NearUnsigned`, `X402Payment`, `X402Read`.
 
 ## `@integraledger/lcp/polkadot`
 
@@ -328,17 +328,17 @@ import { decodeProfileCall, encodeProfileCall, exactPolkadotRemark, … } from "
 
 **Values (11):** `decodeProfileCall`, `encodeProfileCall`, `exactPolkadotRemark`, `extrinsicHash`, `LCP_ASSETS_REMARK`, `POLKADOT_BOUNDS`, `polkadotRecover`, `polkadotRuntime`, `polkadotStatus`, `splitSigned`, `ss58Decode`.
 
-**Types (19):** `Broadcaster`, `PolkadotCursor`, `PolkadotEra`, `PolkadotExtrinsic`, `PolkadotLanded`, `PolkadotMark`, `PolkadotNetwork`, `PolkadotPayload`, `PolkadotPaymentPayload`, `PolkadotQuery`, `PolkadotReader`, `PolkadotRef`, `PolkadotRuntime`, `PolkadotState`, `PolkadotStatus`, `PolkadotUnsigned`, `ProfileCall`, `X402Payment`, `X402Read`.
+**Types (20):** `AtIssue`, `Broadcaster`, `PolkadotCursor`, `PolkadotEra`, `PolkadotExtrinsic`, `PolkadotLanded`, `PolkadotMark`, `PolkadotNetwork`, `PolkadotPayload`, `PolkadotPaymentPayload`, `PolkadotQuery`, `PolkadotReader`, `PolkadotRef`, `PolkadotRuntime`, `PolkadotState`, `PolkadotStatus`, `PolkadotUnsigned`, `ProfileCall`, `X402Payment`, `X402Read`.
 
 ## `@integraledger/lcp/registry`
 
 The registry's types: what a pairing is (`Binding`), its id and surface, what the buyer presents to one (`Presented`), a pairing's data and codec, and the read of a landed payment or agreement (`Act`, `StatusQuery`, `StatusAnswer`), with no pairing.
 
 ```ts no-check
-import type { Act, AgreementData, Authorizer, … } from "@integraledger/lcp/registry";
+import type { Act, AgreementData, AtIssue, … } from "@integraledger/lcp/registry";
 ```
 
-**Types (43):** `Act`, `AgreementData`, `Authorizer`, `Binding`, `Carrier`, `CarrierAfterH`, `CarriesUndecoded`, `ChannelKind`, `Codec`, `Coverage`, `DataMembers`, `EndpointKind`, `Entry`, `FailedReason`, `Family`, `FeeParty`, `FeePayer`, `ForeignItem`, `ForeignReason`, `IsNever`, `Life`, `Moved`, `MppBinding`, `Named`, `NoneWhereNever`, `NonZeroDigit`, `OptionData`, `OtherAct`, `PairingData`, `PairingId`, `PairingOn`, `PendingReason`, `Presented`, `PresentedOn`, `PushMode`, `ReadData`, `RecoverInput`, `StatusAnswer`, `StatusQuery`, `Surface`, `SurfaceOf`, `UnreadableReason`, `X402Binding`.
+**Types (45):** `Act`, `AgreementData`, `AtIssue`, `Authorizer`, `Binding`, `Carrier`, `CarrierAfterH`, `CarriesUndecoded`, `ChannelKind`, `Codec`, `Coverage`, `DataMembers`, `EndpointKind`, `Entry`, `FailedReason`, `Family`, `FeeParty`, `FeePayer`, `ForeignItem`, `ForeignReason`, `IsNever`, `IssuePosition`, `Life`, `Moved`, `MppBinding`, `Named`, `NoneWhereNever`, `NonZeroDigit`, `OptionData`, `OtherAct`, `PairingData`, `PairingId`, `PairingOn`, `PendingReason`, `Presented`, `PresentedOn`, `PushMode`, `ReadData`, `RecoverInput`, `StatusAnswer`, `StatusQuery`, `Surface`, `SurfaceOf`, `UnreadableReason`, `X402Binding`.
 
 ## `@integraledger/lcp/spend-permissions`
 
@@ -350,9 +350,9 @@ import { APPROVE_SELECTOR, APPROVE_WITH_SIGNATURE_SELECTOR, approvedIn, … } fr
 
 **Pairings:** `spend-permissions/eip155`.
 
-**Values (17):** `APPROVE_SELECTOR`, `APPROVE_WITH_SIGNATURE_SELECTOR`, `approvedIn`, `checkReturn`, `decodeSpendPermissionHeader`, `encodeSpendPermissionHeader`, `IS_APPROVED_SELECTOR`, `IS_REVOKED_SELECTOR`, `issuedDigest`, `permissionHash`, `SPEND_PERMISSION_APPROVED_TOPIC`, `SPEND_PERMISSION_DOMAIN`, `SPEND_PERMISSION_HEADER`, `SPEND_PERMISSION_REVOKED_TOPIC`, `SPEND_PERMISSION_TYPEHASH`, `spendPermissionsEip155`, `tie`.
+**Values (20):** `APPROVE_SELECTOR`, `APPROVE_WITH_SIGNATURE_SELECTOR`, `approvedIn`, `checkReturn`, `decodeSpendPermissionHeader`, `encodeSpendPermissionHeader`, `IS_APPROVED_SELECTOR`, `IS_REVOKED_SELECTOR`, `issuedDigest`, `LEGAL_CONTEXT_POSITION`, `permissionHash`, `positionOf`, `SPEND_PERMISSION_APPROVED_TOPIC`, `SPEND_PERMISSION_DOMAIN`, `SPEND_PERMISSION_HEADER`, `SPEND_PERMISSION_REVOKED_TOPIC`, `SPEND_PERMISSION_TYPEHASH`, `spendPermissionsEip155`, `tie`, `withPosition`.
 
-**Types (16):** `Broadcaster`, `EvmMark`, `EvmQuery`, `EvmReadRefBase`, `OfferedPermission`, `SpendPermission`, `SpendPermissionBody`, `SpendPermissionChoice`, `SpendPermissionError`, `SpendPermissionOffer`, `SpendPermissionOfferInput`, `SpendPermissionRef`, `SpendPermissionReturn`, `SpendPermissionRoute`, `SpendPermissionTypedData`, `SpendPermissionUnsigned`.
+**Types (18):** `AtIssue`, `Broadcaster`, `EvmMark`, `EvmQuery`, `EvmReadRefBase`, `IssuePosition`, `OfferedPermission`, `SpendPermission`, `SpendPermissionBody`, `SpendPermissionChoice`, `SpendPermissionError`, `SpendPermissionOffer`, `SpendPermissionOfferInput`, `SpendPermissionRef`, `SpendPermissionReturn`, `SpendPermissionRoute`, `SpendPermissionTypedData`, `SpendPermissionUnsigned`.
 
 ## `@integraledger/lcp/stacks`
 
@@ -364,7 +364,7 @@ import { MAX_SEARCH_NONCES, MAX_STACKS_TX_BYTES, stacksRecover, … } from "@int
 
 **Values (5):** `MAX_SEARCH_NONCES`, `MAX_STACKS_TX_BYTES`, `stacksRecover`, `stacksStatus`, `stacksTxid`.
 
-**Types (12):** `StacksAssetEvent`, `StacksCursor`, `StacksLanded`, `StacksListed`, `StacksMark`, `StacksMempool`, `StacksNetwork`, `StacksPage`, `StacksQuery`, `StacksReader`, `StacksRef`, `StacksStatus`.
+**Types (13):** `AtIssue`, `StacksAssetEvent`, `StacksCursor`, `StacksLanded`, `StacksListed`, `StacksMark`, `StacksMempool`, `StacksNetwork`, `StacksPage`, `StacksQuery`, `StacksReader`, `StacksRef`, `StacksStatus`.
 
 ## `@integraledger/lcp/starknet`
 
@@ -378,7 +378,7 @@ import { ANY_CALLER, chainIdFelt, EVENT_TRANSFER, … } from "@integraledger/lcp
 
 **Values (22):** `ANY_CALLER`, `chainIdFelt`, `EVENT_TRANSFER`, `exactStarknet`, `FELT_P`, `MASK_250`, `outsideExecution`, `SELECTOR_EXECUTE_FROM_OUTSIDE_V2`, `SELECTOR_TRANSFER`, `snNonce`, `STARKNET_MAX_CANDIDATES`, `STARKNET_MAX_CONTINUATION`, `STARKNET_MAX_EVENT_PAGES`, `STARKNET_MAX_EVENTS`, `STARKNET_MAX_SIGNATURE_FELTS`, `STARKNET_MAX_TRACE_DEPTH`, `STARKNET_MAX_TYPED_DATA_BYTES`, `starknetFloor`, `starknetIdDigest`, `starknetLandedNonce`, `starknetRecover`, `starknetStatus`.
 
-**Types (24):** `Broadcaster`, `Felt`, `Field`, `OutsideExecutionTypedData`, `StarknetCall`, `StarknetCursor`, `StarknetEmittedEvent`, `StarknetEvent`, `StarknetEventPage`, `StarknetEventQuery`, `StarknetHead`, `StarknetInvocation`, `StarknetMark`, `StarknetNetwork`, `StarknetOutsideExecution`, `StarknetPayment`, `StarknetReader`, `StarknetReceipt`, `StarknetRef`, `StarknetRefRead`, `StarknetStatus`, `StarknetUnsigned`, `X402Payment`, `X402Read`.
+**Types (25):** `AtIssue`, `Broadcaster`, `Felt`, `Field`, `OutsideExecutionTypedData`, `StarknetCall`, `StarknetCursor`, `StarknetEmittedEvent`, `StarknetEvent`, `StarknetEventPage`, `StarknetEventQuery`, `StarknetHead`, `StarknetInvocation`, `StarknetMark`, `StarknetNetwork`, `StarknetOutsideExecution`, `StarknetPayment`, `StarknetReader`, `StarknetReceipt`, `StarknetRef`, `StarknetRefRead`, `StarknetStatus`, `StarknetUnsigned`, `X402Payment`, `X402Read`.
 
 ## `@integraledger/lcp/stellar`
 
@@ -390,7 +390,7 @@ import { decodeStellarTx, MAX_CANDIDATES, MAX_ORDER, … } from "@integraledger/
 
 **Values (17):** `decodeStellarTx`, `MAX_CANDIDATES`, `MAX_ORDER`, `MAX_PAGES`, `muxedFor`, `parseStellarPosition`, `PASSPHRASE`, `PAYLOAD_BYTES`, `readSignedPayload`, `SCVAL_MAX_DEPTH`, `signedPayload`, `stellarLocate`, `stellarPosition`, `stellarRecover`, `stellarStatus`, `transferEventOf`, `transferEventTopics`.
 
-**Types (16):** `PayloadSigner`, `StellarCandidate`, `StellarCursor`, `StellarEvent`, `StellarEventRow`, `StellarLanded`, `StellarMark`, `StellarNetwork`, `StellarPayment`, `StellarPaymentPayload`, `StellarQuery`, `StellarReader`, `StellarRef`, `StellarSearch`, `StellarStatus`, `StellarUnsigned`.
+**Types (17):** `AtIssue`, `PayloadSigner`, `StellarCandidate`, `StellarCursor`, `StellarEvent`, `StellarEventRow`, `StellarLanded`, `StellarMark`, `StellarNetwork`, `StellarPayment`, `StellarPaymentPayload`, `StellarQuery`, `StellarReader`, `StellarRef`, `StellarSearch`, `StellarStatus`, `StellarUnsigned`.
 
 ## `@integraledger/lcp/sui`
 
@@ -404,7 +404,7 @@ import { decodeSuiTx, exactSui, MAX_SUI_BALANCE_CHANGES, … } from "@integraled
 
 **Values (10):** `decodeSuiTx`, `exactSui`, `MAX_SUI_BALANCE_CHANGES`, `MAX_SUI_COIN_TYPE_LENGTH`, `MAX_SUI_CURSOR_LENGTH`, `MAX_SUI_SEARCH_PAGES`, `suiCarrier`, `suiFloor`, `suiRecover`, `suiStatus`.
 
-**Types (18):** `Broadcaster`, `SuiBalanceChange`, `SuiCursor`, `SuiExecuted`, `SuiFound`, `SuiMark`, `SuiNetwork`, `SuiPage`, `SuiPayload`, `SuiPaymentPayload`, `SuiReader`, `SuiRef`, `SuiSearchRange`, `SuiStatus`, `SuiTransfer`, `SuiTx`, `SuiUnsigned`, `X402Read`.
+**Types (19):** `AtIssue`, `Broadcaster`, `SuiBalanceChange`, `SuiCursor`, `SuiExecuted`, `SuiFound`, `SuiMark`, `SuiNetwork`, `SuiPage`, `SuiPayload`, `SuiPaymentPayload`, `SuiReader`, `SuiRef`, `SuiSearchRange`, `SuiStatus`, `SuiTransfer`, `SuiTx`, `SuiUnsigned`, `X402Read`.
 
 ## `@integraledger/lcp/svm`
 
@@ -416,7 +416,7 @@ import { ATA_PROGRAM, buildChannelMessage, buildSvmMessage, … } from "@integra
 
 **Values (32):** `ATA_PROGRAM`, `buildChannelMessage`, `buildSvmMessage`, `channelInstruction`, `channelPda`, `channelVoucherMessage`, `COMPUTE_BUDGET`, `decodeSvmTx`, `findPda`, `isKey`, `MEMO_V3`, `MEMO_V4`, `OPEN_DISCRIMINATOR`, `openInstructionData`, `openOf`, `PAYMENT_CHANNELS`, `RENT_SYSVAR`, `SEAL_DISCRIMINATOR`, `sessionProof`, `SETTLE_AND_SEAL_DISCRIMINATOR`, `solanaVoucher`, `SVM_MAX_CANDIDATES`, `SVM_WALK_CALLS`, `svmCarrier`, `svmChannelStatus`, `svmDigest`, `svmOpeningStatus`, `svmRecover`, `svmStatus`, `SYSTEM`, `TOKEN`, `TOKEN_2022`.
 
-**Types (23):** `ChannelBuildInput`, `ChannelIx`, `ChannelStatus`, `SolanaNetwork`, `SvmBlock`, `SvmBuildInput`, `SvmCloseRef`, `SvmCloseStatus`, `SvmCommitment`, `SvmCursor`, `SvmInner`, `SvmInstruction`, `SvmLanded`, `SvmMark`, `SvmNonce`, `SvmQuery`, `SvmReader`, `SvmRef`, `SvmSignature`, `SvmStatus`, `SvmTokenBalance`, `SvmTx`, `SvmV1Header`.
+**Types (25):** `AgreedAt`, `AtIssue`, `ChannelBuildInput`, `ChannelIx`, `ChannelStatus`, `SolanaNetwork`, `SvmBlock`, `SvmBuildInput`, `SvmCloseRef`, `SvmCloseStatus`, `SvmCommitment`, `SvmCursor`, `SvmInner`, `SvmInstruction`, `SvmLanded`, `SvmMark`, `SvmNonce`, `SvmQuery`, `SvmReader`, `SvmRef`, `SvmSignature`, `SvmStatus`, `SvmTokenBalance`, `SvmTx`, `SvmV1Header`.
 
 ## `@integraledger/lcp/tempo`
 
@@ -442,7 +442,7 @@ import { decodeTronTx, encodeTronRaw, exactTronMemo, … } from "@integraledger/
 
 **Values (14):** `decodeTronTx`, `encodeTronRaw`, `exactTronMemo`, `LCP_TRC20_MEMO`, `TRANSFER_SELECTOR`, `TRANSFER_TOPIC`, `TRIGGER_SMART_CONTRACT`, `TRIGGER_URL`, `TRON_BOUNDS`, `tronAddress`, `tronCarrier`, `tronRecover`, `tronRequest`, `tronStatus`.
 
-**Types (18):** `Broadcaster`, `TronBlock`, `TronChoice`, `TronCursor`, `TronInfo`, `TronLevel`, `TronMark`, `TronNetwork`, `TronNow`, `TronPayment`, `TronQuery`, `TronRaw`, `TronReader`, `TronRef`, `TronStatus`, `TronUnsigned`, `X402Payment`, `X402Read`.
+**Types (19):** `AtIssue`, `Broadcaster`, `TronBlock`, `TronChoice`, `TronCursor`, `TronInfo`, `TronLevel`, `TronMark`, `TronNetwork`, `TronNow`, `TronPayment`, `TronQuery`, `TronRaw`, `TronReader`, `TronRef`, `TronStatus`, `TronUnsigned`, `X402Payment`, `X402Read`.
 
 ## `@integraledger/lcp/tvm`
 
@@ -456,7 +456,7 @@ import { exactTvm, lcpComment, MAX_TVM_ATTACHED_ABOVE_FORWARD, … } from "@inte
 
 **Values (14):** `exactTvm`, `lcpComment`, `MAX_TVM_ATTACHED_ABOVE_FORWARD`, `MAX_TVM_BOC_BYTES`, `MAX_TVM_CELLS`, `MAX_TVM_DEPTH`, `MAX_TVM_LISTED`, `OP`, `TVM_EXPIRY_MARGIN`, `tvmCarrier`, `tvmRecover`, `tvmRequest`, `tvmStatus`, `W5R1_CODE_HASH`.
 
-**Types (20):** `Broadcaster`, `TonAccountState`, `TonAccountStatus`, `TonCell`, `TonIndexed`, `TonLink`, `TonOutMsg`, `TonTx`, `TonWalletState`, `TvmChoice`, `TvmMark`, `TvmNetwork`, `TvmPayment`, `TvmReader`, `TvmRef`, `TvmSearch`, `TvmStatus`, `TvmUnsigned`, `X402Payment`, `X402Read`.
+**Types (21):** `AtIssue`, `Broadcaster`, `TonAccountState`, `TonAccountStatus`, `TonCell`, `TonIndexed`, `TonLink`, `TonOutMsg`, `TonTx`, `TonWalletState`, `TvmChoice`, `TvmMark`, `TvmNetwork`, `TvmPayment`, `TvmReader`, `TvmRef`, `TvmSearch`, `TvmStatus`, `TvmUnsigned`, `X402Payment`, `X402Read`.
 
 ## `@integraledger/lcp/ucp`
 
@@ -474,17 +474,17 @@ import { agentSigned, ap2Mandate, bookingAp2Mandate, … } from "@integraledger/
 
 ## `@integraledger/lcp/x402`
 
-x402 v2 documents, the request commitment, and the x402 pairings on eip155 chains: `exact` over EIP-3009, Permit2 and ERC-7710 (with its salt level), `upto` over Permit2, `auth-capture` over EIP-3009 and Permit2, and `exact` in Circle Gateway's batched domain.
+x402 v2 documents, the request commitment, and the x402 pairings on eip155 chains: `exact` over EIP-3009, Permit2 and ERC-7710 (with its salt level), `upto` over Permit2, `auth-capture` over EIP-3009 and Permit2, `exact` in Circle Gateway's batched domain, and `exact` settled by Tempo's facilitator.
 
 ```ts no-check
-import { authCaptureEip3009, authCapturePermit2, decodePaymentRequired, … } from "@integraledger/lcp/x402";
+import { agreementOf, authCaptureEip3009, authCapturePermit2, … } from "@integraledger/lcp/x402";
 ```
 
-**Pairings:** `x402/auth-capture/eip155/eip3009`, `x402/auth-capture/eip155/permit2`, `x402/exact/eip155/eip3009`, `x402/exact/eip155/erc7710`, `x402/exact/eip155/erc7710-salt`, `x402/exact/eip155/gateway-batched`, `x402/exact/eip155/permit2`, `x402/upto/eip155/permit2`.
+**Pairings:** `x402/auth-capture/eip155/eip3009`, `x402/auth-capture/eip155/permit2`, `x402/exact/eip155/eip3009`, `x402/exact/eip155/erc7710`, `x402/exact/eip155/erc7710-salt`, `x402/exact/eip155/gateway-batched`, `x402/exact/eip155/permit2`, `x402/exact/eip155/tempo-settlement`, `x402/upto/eip155/permit2`.
 
-**Values (22):** `authCaptureEip3009`, `authCapturePermit2`, `decodePaymentRequired`, `decodePaymentResponse`, `decodePaymentSignature`, `encodeHeader`, `exactEip3009`, `exactErc7710`, `exactErc7710Salt`, `exactGatewayBatched`, `exactPermit2`, `issuedDigest`, `LEGAL_CONTEXT`, `LEGAL_CONTEXT_SCHEMA`, `pairingOfPayment`, `PAYMENT_REQUIRED`, `PAYMENT_RESPONSE`, `PAYMENT_SIGNATURE`, `requestCommitment`, `tie`, `toolCallCommitment`, `uptoPermit2`.
+**Values (30):** `agreementOf`, `authCaptureEip3009`, `authCapturePermit2`, `decodePaymentRequired`, `decodePaymentResponse`, `decodePaymentSignature`, `encodeHeader`, `exactEip3009`, `exactErc7710`, `exactErc7710Salt`, `exactGatewayBatched`, `exactPermit2`, `exactTempoSettlement`, `issuedDigest`, `LEGAL_CONTEXT`, `LEGAL_CONTEXT_AGREEMENT`, `LEGAL_CONTEXT_POSITION`, `LEGAL_CONTEXT_SCHEMA`, `pairingOfPayment`, `PAYMENT_REQUIRED`, `PAYMENT_RESPONSE`, `PAYMENT_SIGNATURE`, `positionOf`, `requestCommitment`, `tempoSettlementNonce`, `tie`, `toolCallCommitment`, `uptoPermit2`, `withAgreement`, `withPosition`.
 
-**Types (34):** `BatchedAuthorization`, `BreadthBase`, `BreadthId`, `Broadcaster`, `Eip3009Authorization`, `Eip3009Payment`, `Eip3009TypedData`, `EvmMark`, `EvmQuery`, `GatewayBatchedChoice`, `GatewayBatchedPayment`, `GatewayBatchedTypedData`, `GatewayBatchedUnsigned`, `HeaderDigest`, `HeaderFields`, `HttpRequest`, `LcpPattern`, `Pairings`, `PaymentPayload`, `PaymentRequired`, `PaymentRequirements`, `Permit2Authorization`, `RequestCommitment`, `SettlementResponse`, `ToolCall`, `ToolCallCommitment`, `Unsigned`, `X402Advertise`, `X402Choice`, `X402Offer`, `X402PairingId`, `X402Read`, `X402SchemePayload`, `X402Unsigned`.
+**Types (44):** `AgreedAt`, `AtIssue`, `BatchedAuthorization`, `BreadthBase`, `BreadthId`, `Broadcaster`, `Eip3009Authorization`, `Eip3009Payment`, `Eip3009TypedData`, `EvmMark`, `EvmQuery`, `GatewayBatchedChoice`, `GatewayBatchedPayment`, `GatewayBatchedTypedData`, `GatewayBatchedUnsigned`, `HeaderDigest`, `HeaderFields`, `HttpRequest`, `IssuePosition`, `LcpPattern`, `Pairings`, `PaymentPayload`, `PaymentRequired`, `PaymentRequirements`, `Permit2Authorization`, `RequestCommitment`, `SettlementResponse`, `StatedAgreement`, `TempoPayout`, `TempoPayoutQuery`, `TempoPayoutSearch`, `TempoSettlementPayment`, `TempoSettlementRef`, `TempoSettlementUnsigned`, `ToolCall`, `ToolCallCommitment`, `Unsigned`, `X402Advertise`, `X402Choice`, `X402Offer`, `X402PairingId`, `X402Read`, `X402SchemePayload`, `X402Unsigned`.
 
 ## `@integraledger/lcp/x402-batch-settlement`
 
@@ -580,5 +580,5 @@ import { decodeBlob, mppInvoiceId, x402InvoiceId, … } from "@integraledger/lcp
 
 **Values (12):** `decodeBlob`, `mppInvoiceId`, `x402InvoiceId`, `XRPL_MAX_BLOB_BYTES`, `XRPL_MAX_DEPTH`, `XRPL_MAX_PAGES`, `xrplChannelId`, `xrplChannelStatus`, `xrplChargeStatus`, `xrplClaim`, `xrplOpenStatus`, `xrplStatus`.
 
-**Types (20):** `XrplAmount`, `XrplChannelEntry`, `XrplChannelRef`, `XrplCloseRef`, `XrplCloseStatus`, `XrplCursor`, `XrplLanded`, `XrplLedgerName`, `XrplMark`, `XrplNetwork`, `XrplPage`, `XrplQuery`, `XrplReached`, `XrplReader`, `XrplRef`, `XrplServer`, `XrplSigned`, `XrplStatus`, `XrplTxJson`, `XrplUnsigned`.
+**Types (22):** `AgreedAt`, `AtIssue`, `XrplAmount`, `XrplChannelEntry`, `XrplChannelRef`, `XrplCloseRef`, `XrplCloseStatus`, `XrplCursor`, `XrplLanded`, `XrplLedgerName`, `XrplMark`, `XrplNetwork`, `XrplPage`, `XrplQuery`, `XrplReached`, `XrplReader`, `XrplRef`, `XrplServer`, `XrplSigned`, `XrplStatus`, `XrplTxJson`, `XrplUnsigned`.
 

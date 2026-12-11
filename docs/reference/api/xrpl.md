@@ -31,17 +31,20 @@ A `PayChannel` ledger entry: its `Account`, `Destination` and `Amount`, and its 
 ### XrplChannelRef
 
 The read keys of a channel at coverage `none`: the network, the channel the presented payment names, in upper case,
-the payer it names, the option's payee, and the ledger index the create must come after, which is the caller's.
+the payer it names, and the option's payee, position at issue and agreement, which `reference` takes from the option
+the payment answers.
 
 #### Properties
 
-| Property | Type |
-| ------ | ------ |
-| <a id="property-channel"></a> `channel` | `string` |
-| <a id="property-fromledger"></a> `fromLedger` | `number` |
-| <a id="property-network"></a> `network` | `` `xrpl:${number}` `` |
-| <a id="property-payee"></a> `payee` | `string` |
-| <a id="property-payer"></a> `payer` | `string` |
+| Property | Modifier | Type | Description |
+| ------ | ------ | ------ | ------ |
+| <a id="property-agreement"></a> `agreement?` | `readonly` | [`AgreedAt`](index.md#agreedat)\<`number`\> | The agreement the channel's create must come after, as the option the payment answers states it, the seller's: its transaction's hash on this network, 64 hex digits in upper case, or the validated ledger it settled by and that ledger's hash. Without one, `status` answers a create found `pending`, `agreement-unshown`. |
+| <a id="property-channel"></a> `channel` | `public` | `string` | - |
+| <a id="property-h"></a> `h?` | `readonly` | `` `0x${string}` `` | Where `agreement` names a transaction, H, which that transaction must carry. |
+| <a id="property-network"></a> `network` | `public` | `` `xrpl:${number}` `` | - |
+| <a id="property-payee"></a> `payee` | `public` | `string` | - |
+| <a id="property-payer"></a> `payer` | `public` | `string` | - |
+| <a id="property-position"></a> `position?` | `readonly` | [`AtIssue`](index.md#atissue)\<`number`, `string`\> | The position at issue the option the payment answers states, as the seller issued it (read-status rule 4): a validated ledger's index, the issue ledger, and that ledger's `ledger_hash`, 64 hex digits in upper case. The pairing's `reference` takes it from that option alone; absent where it states none. It is only where the search of `account_tx` starts, that ledger included; with none, that search starts at the earliest ledger the server holds. |
 
 ***
 
@@ -68,13 +71,24 @@ found it: `ledger` is then the first ledger of the range the next call asks `tx`
 absent, and the search of `account_tx`, once the lookup finds the payment, begins at the issue ledger. Only that read
 takes such a position. `looked`, on every position of that read's search of `account_tx`, the first ledger of the
 range in which the lookup found the payment, from which the next call looks it up again before its search, a read of
-what the position carries, so that the lookup never starts again from the issue ledger. A call moves the search on
+what the position carries, so that the lookup never starts again from the issue ledger; 0 where the reference states
+no position at issue, the lookup asking the hash over no range. A call moves the search on
 where the position it answers is past the one it began from: by its `ledger`, and at the same ledger by its `seq`, a
 position without one being at the ledger's first transaction, every position of `account_tx` being past every
 position of the lookup, and at the same place by its `looked`; on a channel's thread, where it names another
-`previous`, each step reaching an earlier transaction (read-status rule 19). `undecoded` holds the items the search
-could not decode, by their hashes, in upper case, which `decide` writes (read-status rule 19): the search reads on past
-each, and the next call names it again without reading it again; absent where the search met none.
+`previous`, each step reaching an earlier transaction (read-status rule 19). `end`, on the read of a payment or an
+opening, the search's fixed end: the validated ledger of the call that first read that the payment presented can no
+longer land, its sequence number or ticket taken or its `LastLedgerSequence` passed, to which every later call reads,
+however far the ledger has moved on; on a position of a search from a position at issue that has range left below it
+alone, so that a search read whole to it that proves no absence reads on with the ledger. A search read whole gives
+the ledger after the last it read, or, for the lookup of a payment presented by its hash alone, the same with
+`lookup`: validated ledgers are final, so the next call reads none of them again; but where the payer's account does
+not show its listing whole (`xrplStatus`), it gives its start. `undecoded` holds the items the search could not
+decode, by their hashes, in upper case, which `decide` writes (read-status rule 19): the search reads on past each,
+and the next call names it again without reading it again; absent where the search met none. `check`, the digest
+of the keys of the payment, or the channel, the search is for and of every other member here, `undecoded` among them
+(`checkOf`): a position of another's search, or one a writer changed, an item dropped from its `undecoded` among them,
+is `unparseable`.
 
 #### Extends
 
@@ -84,9 +98,11 @@ each, and the next call names it again without reading it again; absent where th
 
 | Property | Modifier | Type | Inherited from |
 | ------ | ------ | ------ | ------ |
+| <a id="property-check"></a> `check` | `readonly` | `string` | - |
 | <a id="property-counted"></a> `counted?` | `readonly` | `object` | - |
 | `counted.sequence` | `readonly` | `number` | - |
 | `counted.tickets` | `readonly` | `number` | - |
+| <a id="property-end"></a> `end?` | `readonly` | `number` | - |
 | <a id="property-found"></a> `found?` | `readonly` | `string` | - |
 | <a id="property-ledger"></a> `ledger` | `readonly` | `number` | - |
 | <a id="property-looked"></a> `looked?` | `readonly` | `number` | - |
@@ -210,6 +226,23 @@ those after it: one page.
 
 `Promise`\<[`XrplChannelEntry`](#xrplchannelentry) \| \{ `ledgerIndex`: `number`; `notFound`: `true`; \}\>
 
+##### ledger()
+
+> **ledger**(`index`): `Promise`\<\{ `hash`: `string`; `ledgerIndex`: `number`; \} \| \{ `notFound`: `true`; \}\>
+
+`ledger` at the validated ledger of that index: the index and the `ledger_hash` the server answers; or not found, a
+ledger the server does not hold (rippled's and Clio's `lgrNotFound`) or has not validated.
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `index` | `number` |
+
+###### Returns
+
+`Promise`\<\{ `hash`: `string`; `ledgerIndex`: `number`; \} \| \{ `notFound`: `true`; \}\>
+
 ##### server()
 
 > **server**(): `Promise`\<[`XrplServer`](#xrplserver)\>
@@ -263,20 +296,19 @@ ledger holds yet, is not found, with `searchedAll` false: the answer shows no le
 ### XrplRef
 
 The read keys `reference` returns: the network; the presented transaction's hash, a way to look and never the
-identity; H; the option's payee, which `reference` takes from the option the payment answers; and, where the
-payment presents its blob, the payer's instrument and signed body. `fromLedger`, the ledger index the search starts
-from, the issue ledger, is the caller's.
+identity; H; the option's payee and the position at issue, which `reference` takes from the option the payment
+answers; and, where the payment presents its blob, the payer's instrument and signed body.
 
 #### Properties
 
-| Property | Type |
-| ------ | ------ |
-| <a id="property-fromledger-1"></a> `fromLedger` | `number` |
-| <a id="property-h"></a> `h` | `` `0x${string}` `` |
-| <a id="property-network-2"></a> `network` | `` `xrpl:${number}` `` |
-| <a id="property-payee-1"></a> `payee` | `string` |
-| <a id="property-signed"></a> `signed?` | [`XrplSigned`](#xrplsigned) |
-| <a id="property-transaction"></a> `transaction` | `string` |
+| Property | Modifier | Type | Description |
+| ------ | ------ | ------ | ------ |
+| <a id="property-h-1"></a> `h` | `public` | `` `0x${string}` `` | - |
+| <a id="property-network-2"></a> `network` | `public` | `` `xrpl:${number}` `` | - |
+| <a id="property-payee-1"></a> `payee` | `public` | `string` | - |
+| <a id="property-position-1"></a> `position?` | `readonly` | [`AtIssue`](index.md#atissue)\<`number`, `string`\> | The position at issue the option the payment answers states, as the seller issued it (read-status rule 4): a validated ledger's index, the issue ledger, and that ledger's `ledger_hash`, 64 hex digits in upper case. The pairing's `reference` takes it from that option alone; absent where it states none. The read searches from the issue ledger, that ledger included, and proves no absence from it before it has held its hash to the one the server answers for that index (`XrplReader.ledger`). Without it the read has no position (read-status rule 18): it lists the payer's transactions from the earliest ledger the server lists them from, and proves no absence. |
+| <a id="property-signed"></a> `signed?` | `public` | [`XrplSigned`](#xrplsigned) | - |
+| <a id="property-transaction"></a> `transaction` | `public` | `string` | - |
 
 ***
 
@@ -382,17 +414,20 @@ An amount as rippled writes it: drops of XRP, an issued currency's value, or an 
 
 > **XrplCloseRef** = `object`
 
-The read keys of a reported close: the network, the channel, the close's transaction and the option's payee.
+The read keys of a reported close: the network, the channel, the close's transaction, and the payee and the position at
+issue of the challenge the session answers, which `closeRef` takes from that challenge; `position`, as `XrplRef`
+carries it, is absent where the challenge states none, and the read of the close places the close against none.
 
 #### Properties
 
-| Property | Type |
-| ------ | ------ |
-| <a id="property-channel-1"></a> `channel` | `string` |
-| <a id="property-network-3"></a> `network` | [`XrplNetwork`](#xrplnetwork) |
-| <a id="property-payee-2"></a> `payee` | `string` |
-| <a id="property-phase"></a> `phase` | `"close"` |
-| <a id="property-transaction-1"></a> `transaction` | `string` |
+| Property | Modifier | Type |
+| ------ | ------ | ------ |
+| <a id="property-channel-1"></a> `channel` | `public` | `string` |
+| <a id="property-network-3"></a> `network` | `public` | [`XrplNetwork`](#xrplnetwork) |
+| <a id="property-payee-2"></a> `payee` | `public` | `string` |
+| <a id="property-phase"></a> `phase` | `public` | `"close"` |
+| <a id="property-position-2"></a> `position?` | `readonly` | [`AtIssue`](index.md#atissue)\<`number`\> |
+| <a id="property-transaction-1"></a> `transaction` | `public` | `string` |
 
 ***
 
@@ -637,16 +672,20 @@ ledger (`ledger_entry`); where it shows the channel, the channel's thread, from 
 entry (its `PreviousTxnID` and `PreviousTxnLgrSeq`) back, by each transaction's metadata, to the
 `PaymentChannelCreate` that created it, each step a lookup by hash (`tx`) that lies before the step that named it, at
 most `XRPL_MAX_PAGES` a call; where it
-does not, the `account_tx` of the payer the presented payment names, from the ledger the create must come after, or
-the place of the search position the query gives, to the latest validated ledger (`XrplServer.validated`) as
+does not, the `account_tx` of the payer the presented payment names, from the issue ledger, the position at issue
+the reference states, that ledger included, or, where it states none, the first ledger of the latest run
+`complete_ledgers` states, below which it resumes no search, or the place of the search position the query gives, to the latest validated ledger (`XrplServer.validated`) as
 `server_info` states it read again after the entry, or as it stated it first where that is later, for the
 `PaymentChannelCreate` whose metadata creates the channel's entry, or, where the metadata names none, whose
 `Account`, `Destination` and sequence or ticket give the channel's id. A search position that names a thread step
-(`XrplCursor.previous`) is read on from that step. That create is the act where its `Account` is the payer and its
+(`XrplCursor.previous`) is read on from that step, which is read, and held to be a step of this channel's thread,
+before its ledger is placed against the agreement's. That create is the act where its `Account` is the payer and its
 `Destination` the payee; one another account opened, or one to another account, took the channel and answers
-`failed`, `instrument-consumed`; one at or before the query's `after`, `failed`, `before-position`. A thread step at
-or before the query's `after` shows the create there or before it: `failed`, `before-position`, naming no
-transaction, nothing past it read. A step the server does not find is `history-gap`, one it fails is unreadable by its
+`failed`, `instrument-consumed`. A create found is placed against the agreement the reference states (`agreedOf`):
+at or before it, `failed`, `before-position`; with none stated, one not shown, or one in the create's ledger whose
+index there the read did not read, `pending`, `agreement-unshown`, naming the create. A thread step in a ledger
+before the agreement's, named by the entry or by a step this call read, shows the create there or before it:
+`failed`, `before-position`, naming no transaction, nothing past it read. A step the server does not find is `history-gap`, one it fails is unreadable by its
 reason, one out of the reader's form, another transaction than the one asked among them, unvalidated, in another
 ledger than its link names, not before the step that named it, or whose metadata names neither the channel's creation
 nor an earlier step for it, `unparseable`; each ends the read at that step, `unreadable`
@@ -659,7 +698,13 @@ read answers once it finds the create, at coverage `none`, so its search positio
 `unparseable`. A page the server fails or answers out of its form ends the search, the
 pages read kept (read-status rule 19): `pending`, `search-incomplete`, at that page's place where that is past the
 place the call began from, and otherwise `unreadable` by the read's reason, unless the create read settles, is below
-the mark or answers `before-position`. A search position that is not an `XrplCursor` is `unparseable`.
+the mark or answers `before-position`. A search position that is not an `XrplCursor` is `unparseable`. Every `failed`
+answer states as `through` the latest validated ledger the read reached: the one `server_info` states first, at which
+the entry and the thread are read, or, where the payer's search is read, the ledger that search reads to. Where the
+validated ledger does not show the channel, a position at issue above the latest validated ledger `server_info`
+states, the issue ledger, is a range the server has not reached: no search, and `pending`, `search-incomplete`, with
+range left, at the search position given (read-status rules 18 and 19); and with no position at issue a create the
+search does not hold is `pending`, `absence-unproven` (rule 18).
 
 #### Parameters
 
@@ -694,6 +739,18 @@ The bytes a channel claim signs: `CLM\0` ‖ channel id (32 bytes) ‖ drops as 
 `Uint8Array`\<`ArrayBuffer`\> \| [`Refusal`](index.md#refusal)
 
 ## References
+
+### AgreedAt
+
+Re-exports [AgreedAt](index.md#agreedat)
+
+***
+
+### AtIssue
+
+Re-exports [AtIssue](index.md#atissue)
+
+***
 
 ### XrplQuery
 

@@ -115,7 +115,7 @@ https://docs.near.org/api-reference/post-experimental_tx_status, read 2026-12-10
 | Property | Type | Description |
 | ------ | ------ | ------ |
 | <a id="property-delegate"></a> `delegate` | \{ `actions`: readonly ([`NearFunctionCall`](#nearfunctioncall) \| `null`)[]; `maxBlockHeight`: `bigint`; `nonce`: `bigint`; `publicKey`: `string`; `receiverId`: `string`; `senderId`: `string`; \} \| `null` | The delegate action among the transaction's actions, as the RPC writes a `Delegate` action's `delegate_action` (NEP-366), or a `DelegateV2` action's (nearcore 2.13.0), whose `nonce` names an access key's nonce or a gas key's nonce of one index, given here as that nonce: its `sender_id`, `public_key`, `nonce`, `max_block_height` and `receiver_id`, and its actions in order, each a `FunctionCall` or null for an action of any other kind. The sender and the receiver are NEAR account ids, and the key is written as the RPC writes one. Null: the transaction carries no delegate action. A transaction carries one at most: nearcore refuses an action list that holds two (`DelegateActionMustBeOnlyOne`). |
-| <a id="property-receipts"></a> `receipts` | readonly [`NearReceipt`](#nearreceipt)[] | Each receipt of `receipts_outcome`, in the RPC's order: its `id`, its `executor_id`, a NEAR account id, its outcome (`SuccessValue` or `SuccessReceiptId` as `success`, `Failure` as `failure`, `Unknown` as `pending`), and the height of the block it executed in, which the reader reads from the outcome's `block_hash`, absent while it has not executed; and, where its outcome gives one, `value`, the `SuccessValue` the receipt returned, base64 as the RPC writes it, or `next`, the receipt id a `SuccessReceiptId` names, whose outcome is this receipt's result. With them, where the reader gives them, what the RPC answers of the receipt itself, by which the read follows an `ft_transfer_call` that is not its receipt's last action (`NearReceipt`). |
+| <a id="property-receipts"></a> `receipts` | readonly [`NearReceipt`](#nearreceipt)[] | Each receipt of `receipts_outcome`, in the RPC's order: its `id`, its `executor_id`, a NEAR account id, its outcome (`SuccessValue` or `SuccessReceiptId` as `success`, `Failure` as `failure`, `Unknown` as `pending`), and the height of the block it executed in, which the reader reads from the outcome's `block_hash`, absent while it has not executed; and, where its outcome gives one, `value`, the `SuccessValue` the receipt returned, base64 as the RPC writes it, which the read reads only as an amount, so that a reader may leave out one too long to be one, or `next`, the receipt id a `SuccessReceiptId` names, whose outcome is this receipt's result. With them, where the reader gives them, what the RPC answers of the receipt itself, by which the read follows an `ft_transfer_call` that is not its receipt's last action (`NearReceipt`). |
 | <a id="property-status"></a> `status` | `string` | `final_execution_status`: `FINAL` once the transaction and all its receipts are in final blocks. |
 | <a id="property-transaction-1"></a> `transaction` | \{ `actions`: readonly ([`NearFunctionCall`](#nearfunctioncall) \| `null`)[]; `nonce`: `bigint`; `publicKey`: `string`; `receiverId`: `string`; `signerId`: `string`; \} \| `null` | The signed transaction, as the RPC writes `transaction`: its signer (`signer_id`), the public key it is signed with (`public_key`), written as the RPC writes one, its nonce, its receiver (`receiver_id`), and its actions in order, each a `FunctionCall` or null for an action of any other kind, a `Delegate` among them. The signer and the receiver are NEAR account ids. Null where the RPC's transaction is not a signed transaction. |
 
@@ -175,6 +175,18 @@ name it.
 
 `Promise`\<[`NearKeyChanges`](#nearkeychanges)\>
 
+##### earliestHeight()
+
+> **earliestHeight**(): `Promise`\<`bigint` \| `null`\>
+
+`status`'s `sync_info.earliest_block_height`: the lowest height whose block the node holds, from which it serves
+history; null where the node names none, as nearcore's `StatusSyncInfo` admits (`Option<BlockHeight>`). The read
+asks it only where the reference states no position, to start the search's listing there.
+
+###### Returns
+
+`Promise`\<`bigint` \| `null`\>
+
 ##### finalHeight()
 
 > **finalHeight**(): `Promise`\<`bigint`\>
@@ -192,7 +204,9 @@ name it.
 `EXPERIMENTAL_tx_status` with `wait_until` "NONE", for the transaction's hash and its signer's account where the
 read knows it (the RPC's `sender_account_id`); null: unknown. The RPC refuses a hash named without its signer,
 so a reader resolves the signer itself, as a seller's reader can from the accounts that relayed its payments (the
-profile `x402-exact-near-memo`, rule 9).
+profile `x402-exact-near-memo`, rule 9). The chain sizes the RPC's answer by what the transaction's payer bought,
+some 300 MB at most, so a reader bounds what it keeps and not what it reads: what `NearOutcome` names of each
+receipt, read as the answer arrives.
 
 ###### Parameters
 
@@ -216,7 +230,9 @@ the RPC's `receipts`, the receipt with its `receipt_id` (`EXPERIMENTAL_tx_status
 it gives, with its actions), `actions`, each a `FunctionCall` or null for an action of any other kind, `inputDataIds`,
 its `input_data_ids`, the data it waits on, and `outputDataReceivers`, its `output_data_receivers`, each `data_id` and
 `receiver_id`, the account its result is sent to as that data. The read needs them only for an `ft_transfer_call`
-that is not its receipt's last action: without them it names such an act as an item it could not decode.
+that is not its receipt's last action: without them it names such an act as an item it could not decode. Of a
+receipt's actions it reads the methods, and the `sender_id` and the `amount` of an `ft_on_transfer`'s arguments, so a
+reader may give those two alone, and no arguments of any other call.
 
 #### Properties
 
@@ -237,29 +253,31 @@ that is not its receipt's last action: without them it names such an act as an i
 
 ### NearRef
 
-The read keys `reference` returns, JSON-serialisable: the option's payee (`payTo`), the key of the read's two party
-tests; the network; and the delegate action the payer signed, whole, its signature apart: its sender (`payer`), its
-receiver (`asset`), its key, `nonce` and `maxBlockHeight` as decimal strings, and its one function call, an
-`ft_transfer` whose arguments are held by their SHA-256 (`argsDigest`, `0x` and lowercase hex) with its `gas` and
-`deposit` as decimal strings; and `h`, the hash its memo carries. `transaction` is a hint where a settler names one: it
-shortens the search and proves nothing.
+The read keys `reference` returns, JSON-serialisable save the number of `position`, a bigint: the option's payee
+(`payTo`), the key of the read's two party tests; the network; the delegate action the payer signed, whole, its
+signature apart: its sender (`payer`), its receiver (`asset`), its key, `nonce` and `maxBlockHeight` as decimal
+strings, and its one function call, an `ft_transfer` whose arguments are held by their SHA-256 (`argsDigest`, `0x`
+and lowercase hex) with its `gas` and `deposit` as decimal strings; `h`, the hash its memo carries; and the position
+at issue the option states, where it states one, from which the search reads. `transaction` is a hint where a settler
+names one: it shortens the search and proves nothing.
 
 #### Properties
 
-| Property | Type |
-| ------ | ------ |
-| <a id="property-argsdigest"></a> `argsDigest` | `` `0x${string}` `` |
-| <a id="property-asset"></a> `asset` | `string` |
-| <a id="property-deposit-1"></a> `deposit` | `string` |
-| <a id="property-gas-1"></a> `gas` | `string` |
-| <a id="property-h"></a> `h` | `` `0x${string}` `` |
-| <a id="property-maxblockheight"></a> `maxBlockHeight` | `string` |
-| <a id="property-network-1"></a> `network` | [`NearNetwork`](#nearnetwork) |
-| <a id="property-nonce-1"></a> `nonce` | `string` |
-| <a id="property-payee"></a> `payee` | `string` |
-| <a id="property-payer-1"></a> `payer` | `string` |
-| <a id="property-publickey-2"></a> `publicKey` | `string` |
-| <a id="property-transaction-2"></a> `transaction?` | `string` |
+| Property | Modifier | Type | Description |
+| ------ | ------ | ------ | ------ |
+| <a id="property-argsdigest"></a> `argsDigest` | `public` | `` `0x${string}` `` | - |
+| <a id="property-asset"></a> `asset` | `public` | `string` | - |
+| <a id="property-deposit-1"></a> `deposit` | `public` | `string` | - |
+| <a id="property-gas-1"></a> `gas` | `public` | `string` | - |
+| <a id="property-h"></a> `h` | `public` | `` `0x${string}` `` | - |
+| <a id="property-maxblockheight"></a> `maxBlockHeight` | `public` | `string` | - |
+| <a id="property-network-1"></a> `network` | `public` | [`NearNetwork`](#nearnetwork) | - |
+| <a id="property-nonce-1"></a> `nonce` | `public` | `string` | - |
+| <a id="property-payee"></a> `payee` | `public` | `string` | - |
+| <a id="property-payer-1"></a> `payer` | `public` | `string` | - |
+| <a id="property-position"></a> `position?` | `readonly` | [`AtIssue`](index.md#atissue)\<`bigint`, `string`\> | The position at issue the option the payment answers states, as the seller issued it (read-status rule 4): the height of a block and that block's hash in base58. `reference` takes it from that option alone, and `status` reads from it and from nowhere else; absent where the option states none, which `status` reads with no position. No answer of `status` rests on the hash, to which it does not hold the ledger. |
+| <a id="property-publickey-2"></a> `publicKey` | `public` | `string` | - |
+| <a id="property-transaction-2"></a> `transaction?` | `public` | `string` | - |
 
 ***
 
@@ -308,9 +326,12 @@ is 0x20 or more is `x402/signature-malformed`: nearcore reads none, and a valid 
 > **NearKeyChanges** = \{ `changes`: readonly [`NearKeyChange`](#nearkeychange)[]; `through`: `bigint`; \} \| \{ `history`: `"missing"`; \}
 
 A range read of access-key changes: every change in the blocks from `from` to `through`, the last height the reader
-read, at most the range's end, a height with no block holding none; or `history: "missing"` where the node holds no
-block at the range's start (the RPC's `GARBAGE_COLLECTED_BLOCK` or `UNKNOWN_BLOCK` for a height it should hold). The
-read takes a block's changes in an order of its own, whatever order the reader gives them in.
+read, at most the range's end, a height NEAR produced no block at holding none; or `history: "missing"` where the
+node holds no block at the range's start (the RPC's `GARBAGE_COLLECTED_BLOCK` or `UNKNOWN_BLOCK` for a height it
+should hold). The RPC answers `UNKNOWN_BLOCK` for a height NEAR skipped, for one whose block it pruned and for one it
+has not reached, under HTTP 422 where it is below its own head: a height is skipped only where the next block's
+header states a `prev_height` below it, and a range ends before any other. The read takes a block's changes in an
+order of its own, whatever order the reader gives them in.
 
 ***
 
@@ -520,18 +541,22 @@ are `near/sda-too-large`; without borsh, bytes within the bound are `near/peer-m
 
 > **nearStatus**(`ref`, `reader`, `query`): `Promise`\<[`Answer`](#answer)\>
 
-Answers `status` as the profile `read-status` gives it, from what the read observed. The read holds the single-use
-value, the payer's access key's nonce, read at `final` and at the latest head; and reads:
+Answers `status` as the profile `read-status` gives it, from what the read observed. The read starts from the
+position at issue the reference states (`ref.position`), which `reference` takes from the option the payment answers,
+as the seller issued it, and from nowhere else: the query gives none, and an `after` a caller writes into it is not
+read (read-status rule 4). The read holds the single-use value, the payer's access key's nonce, read at `final` and
+at the latest head; and reads:
 - the search for H: the changes of every access key of the payer's account, each read through the transaction that
   carried it, from the search position an earlier answer returned where the caller gives one at or past the position
-  it gives, and otherwise from the block after the position the caller gives (the first block where it gives none),
-  up to the latest head the reader serves, a block's changes taken by key, then by nonce, then by transaction,
-  whatever order the reader gives them in;
+  at issue, and otherwise from the block after the position at issue (where the reference states none, the earliest
+  block the node holds, as its status states it, `NearReader.earliestHeight`, a listing of every block since, its
+  cost a read of each), up to the latest head the reader serves, a block's changes taken by key, then by nonce, then
+  by transaction, whatever order the reader gives them in;
 - among them, the access-key search's find: where the nonce is read at or past the signed one, the first change of
   the reference's key that carried it to or past the signed one, at or below the block it was read so at, and the
   transaction that carried it. Where an earlier answer's position carries that change, its transaction is read again
   by its hash, before the search, since the range resumed from no longer lists it; one the node no longer gives ends
-  the read where the call began, `history-gap`, the search not made, the position given still carrying it;
+  the read where the call began, `history-gap`, the search not made, the search position given still carrying it;
 - the transaction the reference names as a hint, read before the search with no signer named, which the reader
   resolves; it proves nothing and stops no search.
 The act a transaction holds is its delegate action, where it holds one, and otherwise the transaction itself: its
@@ -566,26 +591,35 @@ caller gave is named `given`); a find above the final mark other than the access
 its change. A read of the search's that rejects, that answers out of the reader's form, whose range the node holds no
 history for, or that asks a transaction the node does not know (`history-gap`), ends the search at the change it
 read for, or where the search began for its range, from which the next call reads it again, and what was read
-stands; a search position or a position given above the latest head the node serves, which shows the node behind
-what an earlier read read, ends it where it began, `history-gap`, the search reading nothing; where the position the answer gives is where the search began, the answer is `unreadable` by the reason of
-the lower of that read and a change the reader cannot name, unless what was read decides it: the act found,
-`settled` or `pending`, `below-mark`, or a transaction at or before the position given, `failed`,
-`before-position`. Every `pending` answer gives a search position (`NearCursor`): the place the search
-read to, the latest head where it read to it, never past a change that held it and never above the final height,
-inside a block by the count of its changes read, carrying the access-key search's find where it read it at or below
-the final height, and the transactions it could not decode. The value is read at the final
-mark and at the latest head: consumed where the nonce is at or past the signed one; lapsed where it is below the
-signed one at a block past `max_block_height`; a key that is absent at either read leaves the value unread, since the
-value may have been taken before the key went: such a read answers `pending`, `search-incomplete`, never
-`not-found`. No run has yet shown the search across the account's keys whole, so a search read to the latest head
-proves no absence, and every `failed` but `before-position` answers `pending`, `absence-unproven`.
+stands; a search position given above the latest head the node serves, which shows the node behind what an earlier
+read read, ends it where it began, `history-gap`, the search reading nothing; where the position the answer gives is
+where the search began, the answer is `unreadable` by the reason of the lower of that read and a change the reader
+cannot name, unless what was read decides it: the act found, `settled` or `pending`, `below-mark`. A position at
+issue above the final height the node serves is a range it has not reached: no read of the search is made, the change
+a search position carries among them, and the answer is `pending`, `search-incomplete`, with range left, with the
+search position given where one was, an act the hint names standing. Where the reference states no position, an
+absence the read would state is `pending`, `absence-unproven`, and a node that names no earliest block, or answers
+that it does not hold the one it names, shows no history from it, the listing not read. Every other `pending` answer
+gives a search position (`NearCursor`), save where the search read no block: the place the search read to, the
+latest head where it read to it, never past a change that held it and never above the final height, inside a block by
+the count of its changes read, carrying the access-key search's find where it read it at or below the final height,
+and the transactions it could not decode; it has range left only where the search did not read to the latest head.
+The value is read at the final mark and at the latest head: consumed where the nonce is at or past the signed one;
+lapsed where it is below the signed one at a block past `max_block_height`; a key that is absent at either read
+leaves the value unread, since the value may have been taken before the key went: where it finds no act, such a read
+with a position at issue answers `pending`, `search-incomplete`, never `not-found`, with no range left once its
+search is read to the latest head, and with no position an absence it would state is `absence-unproven`. No run has
+yet shown the search across the account's keys whole, so a search read to the latest head proves no absence, and
+every `failed`, `before-position` among them, answers `pending`, `absence-unproven`; a `failed` answer would state as
+`through` the latest head the node serves.
 A `settled` answer states `presented`: `yes` where the delegate is, member by member, the one the reference holds,
 `no` otherwise. A read before the search that rejects is unreadable by its reason, `transport`, or a `ReaderError`'s
 `too-large` or `unparseable`; one that answers outside the reader's documented form, `unparseable`; and so is a read
 of the search's that ends it where it began, as above, a change outside the range asked among its answers out of
 form, and a range the node holds no history for `history-gap`. A reader for another network than the reference's,
-`chain-mismatch`; a reference, reader or query that is not one, a search position that is not a `NearCursor` among
-them, `unparseable`, with nothing read.
+`chain-mismatch`; a reference, reader or query that is not one, a search position that is not a `NearCursor` and a
+reference whose position is not a block height below 2^64 as a bigint and a block hash in base58 among them,
+`unparseable`, with nothing read.
 
 #### Parameters
 
@@ -600,6 +634,12 @@ them, `unparseable`, with nothing read.
 `Promise`\<[`Answer`](#answer)\>
 
 ## References
+
+### AtIssue
+
+Re-exports [AtIssue](index.md#atissue)
+
+***
 
 ### Broadcaster
 

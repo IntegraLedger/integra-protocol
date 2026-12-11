@@ -145,10 +145,9 @@ it; a range of `blocks` of more blocks that rejects `too-large` or `timeout` is 
 
 #### Properties
 
-| Property | Modifier | Type | Description |
-| ------ | ------ | ------ | ------ |
-| <a id="property-archival"></a> `archival?` | `readonly` | `boolean` | Declared by the caller where its node holds the chain's whole history, so that with no position given absence can be read; absent, it is not declared. |
-| <a id="property-network"></a> `network` | `readonly` | `` `tron:${number}` `` | - |
+| Property | Modifier | Type |
+| ------ | ------ | ------ |
+| <a id="property-network"></a> `network` | `readonly` | `` `tron:${number}` `` |
 
 #### Methods
 
@@ -268,22 +267,24 @@ lookup does not return ends the search, `history-gap`, whatever time it names.
 
 ### TronRef
 
-The read keys `reference` returns, JSON-serialisable. `raw` is the `raw_data` the owner signed, lowercase hex, which
-is the payment presented; `txid` its SHA-256, the single-use value; `asset` the contract's 21-byte address;
-`expiration` decimal milliseconds; `payer` the transaction's owner in base58check, read from the signed bytes; and
-`payee` the `payTo` of the option the payment answers, the key of the two party tests and no search key.
+The read keys `reference` returns, JSON-serialisable but for `position`'s number, a bigint. `raw` is the `raw_data`
+the owner signed, lowercase hex, which is the payment presented; `txid` its SHA-256, the single-use value; `asset`
+the contract's 21-byte address; `expiration` decimal milliseconds; `payer` the transaction's owner in base58check,
+read from the signed bytes; `payee` the `payTo` of the option the payment answers, the key of the two party tests and
+no search key; and `position` the position at issue that option states, where it states one.
 
 #### Properties
 
-| Property | Type |
-| ------ | ------ |
-| <a id="property-asset"></a> `asset` | `` `0x${string}` `` |
-| <a id="property-expiration-1"></a> `expiration` | `string` |
-| <a id="property-network-1"></a> `network` | `` `tron:${number}` `` |
-| <a id="property-payee"></a> `payee` | `string` |
-| <a id="property-payer-1"></a> `payer` | `string` |
-| <a id="property-raw"></a> `raw` | `string` |
-| <a id="property-txid"></a> `txid` | `` `0x${string}` `` |
+| Property | Modifier | Type | Description |
+| ------ | ------ | ------ | ------ |
+| <a id="property-asset"></a> `asset` | `public` | `` `0x${string}` `` | - |
+| <a id="property-expiration-1"></a> `expiration` | `public` | `string` | - |
+| <a id="property-network-1"></a> `network` | `public` | `` `tron:${number}` `` | - |
+| <a id="property-payee"></a> `payee` | `public` | `string` | - |
+| <a id="property-payer-1"></a> `payer` | `public` | `string` | - |
+| <a id="property-position"></a> `position?` | `readonly` | [`AtIssue`](index.md#atissue)\<`bigint`, `string`\> | The position at issue the option the payment answers states in `extra.legalContextPosition`, as the seller issued it (read-status rule 4): a solidified block number and that block's `blockID`, 64 hex digits in lower case as java-tron writes it. `reference` takes it from that option alone; absent where it states none. `tronStatus` searches from the block after it, and reads with no position where it is absent. |
+| <a id="property-raw"></a> `raw` | `public` | `string` | - |
+| <a id="property-txid"></a> `txid` | `public` | `` `0x${string}` `` | - |
 
 ***
 
@@ -570,32 +571,42 @@ value, in decimal; and `h`, the hash the memo carries. Bytes longer than the lon
 
 > **tronStatus**(`ref`, `reader`, `query`): `Promise`\<[`TronStatus`](#tronstatus)\>
 
-Answers the read of the act the query asks about as the profile `read-status` gives it, by the pairing's profile, rule
-8. The single-use value is the transaction id, the SHA-256 of the `raw_data` the owner signed, which the reference
-holds whole as the payment presented. The read takes the latest solidified block first, then the transaction by id at
-the solidified level and at the head, each lookup naming its own node's latest block time. Found, the transaction
-consumed the id: it is the payer's act where its owner is the reference's payer and not the option's payee, it
-succeeded where its receipt's result is `SUCCESS` and the answer does not mark it `FAILED` (`TronInfo`), and what
-it moved is each `Transfer` log of its receipt whose sender is the owner, named by the id and the log's place among the receipt's logs, or, where the receipt holds no
-`Transfer` log and its signed call is a transfer of zero, that call's transfer of zero to its `to`; on the act
-`payment` it is the payment only where one of those names `payTo`. Its owner is the answer's signer, and its
-`Permission_id` the answer's authority. Absent from both lookups, each lookup's node at or past the solidified head's
-time, and the node holding the block at the position the caller gave (or declared archival where it gave none), the
-id is counted unconsumed, by those lookups and the search for H alone: a lookup by id is no read of the id's state, a
-node that does not hold the transaction answering it as one that never landed, and the search proves no absence, so
-the read never answers `instrument-live`: before the lapse, two slots past `expiration`, it answers `pending`,
-`absence-unproven` where the search was read whole, and `search-incomplete` where it was not. A lookup that finds
-nothing and names its node's latest block below the solidified head's time is a node shown behind, and `{}` for the
-block at the position given is a block the node does not hold, whatever its latest block: either ends the read where
-the call begins, `history-gap`, keeping what the lookups found. A lookup that names no time shows nothing of where its
-node stands and reads no value at its level: at the solidified level the id is unread, so the read answers no
-`failed`, the search runs, and read whole with nothing found the answer is `pending`, `not-found`; at the head alone,
-the id is unread there. The search for H runs wherever an act of the payer under another id could change the answer
-(the profile `read-status`, rules 7 and 15): wherever neither lookup finds the id, before the lapse as after it, and
-wherever the transaction found under it is neither at or before the position given nor the act asked about at the
-finality asked for, the presented payment, which the one order settles on before any act under another id. It reads
-every block after the position given, or after the search position an earlier answer returned, up to the solidified
-head read first through `/walletsolidity`, then on to the full node's head under `/wallet`, at most
+Answers the read of the act the query asks about as the profile `read-status` gives it, by the pairing's profile,
+rule 8. The single-use value is the transaction id, the SHA-256 of the `raw_data` the owner signed, which the
+reference holds whole as the payment presented. The read takes the latest solidified block first, then the
+transaction by id at the solidified level and at the head, each lookup naming its own node's latest block time.
+Found, the transaction consumed the id: it is the payer's act where its owner is the reference's payer and not the
+option's payee, it succeeded where its receipt's result is `SUCCESS` and the answer does not mark it `FAILED`
+(`TronInfo`), and what it moved is each `Transfer` log of its receipt whose sender is the owner, named by the id and
+the log's place among the receipt's logs, or, where the receipt holds no `Transfer` log and its signed call is a
+transfer of zero, that call's transfer of zero to its `to`; on the act `payment` it is the payment only where one of
+those names `payTo`. Its owner is the answer's signer, and its `Permission_id` the answer's authority. Absent from
+both lookups, each lookup's node at or past the solidified head's time, the id is counted unconsumed, by those
+lookups and the search for H alone: a lookup by id is no read of the id's state, a node that does not hold the
+transaction answering it as one that never landed, and the search proves no absence, so the read never answers
+`instrument-live`: before the lapse, two slots past `expiration`, it answers `pending`, `absence-unproven` where the
+search was read whole, and `search-incomplete` where it was not. The read holds the position at issue to the chain by
+no hash, the search proving nothing from it: a search that begins there reads the block at it, at the solidified
+level, to link the next one to, and one resumed from a search position reads no block before it. A
+lookup that finds nothing and names its node's latest block below the solidified head's time is a node shown behind,
+and `{}` for the block at the position at issue is a block the node does not hold, whatever its latest block: either
+ends the read where the call begins, `history-gap`, keeping what the lookups found. A lookup that names no time shows
+nothing of where its node stands and reads no value at its level: at the solidified level the id is unread, so the
+read answers no `failed`, the search runs, and read whole with nothing found the answer is `pending`, `not-found`; at
+the head alone, the id is unread there. The search for H runs wherever an act of the payer under another id could
+change the answer (the profile `read-status`, rules 7, 15 and 16): wherever neither lookup finds the id, before the
+lapse as after it, and wherever the transaction found under it is not the act asked about at the finality asked for,
+the presented payment, which the one order settles on before any act under another id, a transaction at or before the
+position at issue among them. A position at issue above the solidified head read first, the node's final head, is a
+range the node has not reached: the read makes no search from it and needs no history there, and answers `pending`,
+`search-incomplete`, with range left and the search position given as it was given, a transaction the lookups found
+standing. Where the reference states no position, the read has no start for a search: it makes none, the lookups by
+id being its read, read whole, but the one a search position given resumes, and where it would state an absence,
+`not-found` among them, it answers `pending`, `absence-unproven` (read-status rule 18). The search fixes no end: at
+every call it reads on to the heads the node then serves. The head the read reaches is the solidified
+head read first, or the full node's head where the search read to it, which a `failed` answer states as `through`. It
+reads every block after the position at issue, or after the search position an earlier answer returned, up to the
+solidified head read first through `/walletsolidity`, then on to the full node's head under `/wallet`, at most
 `TRON_BOUNDS.rangeBlocks` a call and `TRON_BOUNDS.searchBlocks` a read, each block linked to the one before it by its
 `parentHash`, so that each call reads only the blocks after the position the last one reached; a range of more than
 one block the node answers over the reader's byte bound, or not in time, is asked again at half its width, the
@@ -605,30 +616,29 @@ node names for that range is below it: a node that names none is no node shown b
 a block's place, a block above it, as java-tron answers for a range that starts below the lowest block a pruned node
 holds, shows the node holds no block from that one up to it (`TronReader`), `history-gap`. A search that rests on a
 solidified head the read could not read ends where the call began, by that read's reason. Each transaction whose
-`data`, field 10 of its `raw_data`, is H's LCP string, its hex digits
-in either case as `bound` reads it, is read by its id: one of the form whose owner is the payer and that meets the act's tests is the act asked about; any other is
+`data`, field 10 of its `raw_data`, is H's LCP string, its hex digits in either case as `bound` reads it, is read by
+its id: one of the form whose owner is the payer and that meets the act's tests is the act asked about; any other is
 named as a foreign item where a reason holds, its success read as java-tron defines it (`TronInfo`): one that runs
 contract code where its receipt's result is `SUCCESS`, and one that runs none, a TRX or TRC-10 transfer among them,
 for which java-tron gives no receipt result, by being in a block, either only where the answer does not mark it
-`FAILED`. A transaction that is no protobuf message is named as an item the search
-could not decode, and the search reads on past it, its position carrying it. Until a run shows that a block's answer
-lists every transaction of its block, a search read whole proves no absence, so where the read would answer `failed`,
-but for `before-position`, it answers `pending`, `absence-unproven`. A link that fails above the solidified head, a
-fork, holds the search at the last block linked at or below it; one at or below it ends the search, `history-gap`.
-A ref, a reader or a
-query that is not one, a ref whose `raw` does not hash to its `txid`, is not the form's or is not owned by its
-`payer`, or a search position that is not a `TronCursor`, is unreadable `unparseable`, with nothing read; a reader for
-another network `chain-mismatch`; a read that rejects `transport`, one block over the reader's byte bound
-`too-large`, an answer out of the reader's documented shape `unparseable`, and absence where the node does not hold
-the history, or is shown behind it, `history-gap`. In the search, such a read, and an answer that shows the node does not hold what the read
-asked, `history-gap`: `{}` for a block, a block a range leaves out from a node that names its head below it, a range
-that gives a block above the one asked at its place, a part
-whose head the node names below the last block linked, and a lookup that does not return a transaction a block
-lists, keeps what was read and holds the search at the last block linked before it, from which the next call
-reads it again, and, where that read is of a transaction of a block at or below the solidified head, at the
-transactions of that block read before it, which the next call passes over; it is unreadable by its reason only where
-that is the position the search started from and what was read answers neither the act found, `settled` or
-`below-mark`, nor `failed`, `before-position` (the profile `x402/exact/tron/lcp-trc20-memo`).
+`FAILED`. A transaction that is no protobuf message is named as an item the search could not decode, and the search
+reads on past it, its position carrying it. Until a run shows that a block's answer lists every transaction of its
+block, a search read whole proves no absence, so where the read would answer any `failed`, `before-position` among
+them, it answers `pending`, `absence-unproven`. A link that fails above the solidified head, a fork, holds the search
+at the last block linked at or below it; one at or below it ends the search, `history-gap`. A ref, a reader or a
+query that is not one, a ref whose position is not a block number and its `blockID` as `reference` writes them, a ref
+whose `raw` does not hash to its `txid`, is not the form's or is not owned by its `payer`, or a search position that
+is not a `TronCursor`, is unreadable `unparseable`, with nothing read; a reader for another network `chain-mismatch`;
+a read that rejects `transport`, one block over the reader's byte bound `too-large`, an answer out of the reader's
+documented shape `unparseable`, and absence where the node does not hold the history, or is shown behind it,
+`history-gap`. In the search, such a read, and an answer that shows the node does not hold what the read asked,
+`history-gap`: `{}` for a block, a block a range leaves out from a node that names its head below it, a range that
+gives a block above the one asked at its place, a part whose head the node names below the last block linked, and a
+lookup that does not return a transaction a block lists, keeps what was read and holds the search at the last block
+linked before it, from which the next call reads it again, and, where that read is of a transaction of a block at or
+below the solidified head, at the transactions of that block read before it, which the next call passes over; it is
+unreadable by its reason only where that is the position the search started from and what was read does not answer
+the act found, `settled` or `below-mark` (the profile `x402/exact/tron/lcp-trc20-memo`).
 
 #### Parameters
 
@@ -643,6 +653,12 @@ that is the position the search started from and what was read answers neither t
 `Promise`\<[`TronStatus`](#tronstatus)\>
 
 ## References
+
+### AtIssue
+
+Re-exports [AtIssue](index.md#atissue)
+
+***
 
 ### Broadcaster
 

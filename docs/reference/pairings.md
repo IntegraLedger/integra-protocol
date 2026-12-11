@@ -7,7 +7,7 @@ description: Every pairing @integraledger/lcp implements, generated from its reg
 
 This page is generated from the package by `node scripts/docs-reference.mjs`, and CI checks that it matches.
 
-`BINDINGS` holds 77 pairings on 8 surfaces (`ack`, `acp`, `ap2`, `card`, `mpp`, `spend-permissions`, `ucp`, `x402`). Each row gives the pairing's id, the export that implements it, its data's `coverage` (`full` where the payer's own signed act on a public ledger binds H, `none` where no public payer-signed act carries it) and `confirmed` (`yes` where something outside this package has shown the form as its profile defines it, `no` where nothing has yet), and these members of its `pattern` record: the binding pattern, where it names one, whether the binding is visible on a public ledger, whether the hash can be recovered from the chain alone, and the LCP profile that defines the binding, where one does. [Binding](../concepts/binding.md) explains each member, `forwardIndexable` included. Each pairing's id links to [where H rides in it and what its binding proves](#what-each-binding-proves).
+`BINDINGS` holds 78 pairings on 8 surfaces (`ack`, `acp`, `ap2`, `card`, `mpp`, `spend-permissions`, `ucp`, `x402`). Each row gives the pairing's id, the export that implements it, its data's `coverage` (`full` where the payer's own signed act on a public ledger binds H, `none` where no public payer-signed act carries it) and `confirmed` (`yes` where something outside this package has shown the form as its profile defines it, `no` where nothing has yet), and these members of its `pattern` record: the binding pattern, where it names one, whether the binding is visible on a public ledger, whether the hash can be recovered from the chain alone, and the LCP profile that defines the binding, where one does. [Binding](../concepts/binding.md) explains each member, `forwardIndexable` included. Each pairing's id links to [where H rides in it and what its binding proves](#what-each-binding-proves).
 
 ## `ack`
 
@@ -110,6 +110,7 @@ This page is generated from the package by `node scripts/docs-reference.mjs`, an
 | [`x402/exact/eip155/erc7710-salt`](#x402exacteip155erc7710-salt) | `exactErc7710Salt` from `@integraledger/lcp/x402` | `full` | yes | `native-field` | yes | yes | [`x402/exact/eip155/erc7710-salt`](../../lcp/profiles/x402-exact-eip155-erc7710-salt.md) |
 | [`x402/exact/eip155/gateway-batched`](#x402exacteip155gateway-batched) | `exactGatewayBatched` from `@integraledger/lcp/x402` | `none` | yes | `native-field` | no | no | [`x402/exact/eip155/gateway-batched`](../../lcp/profiles/x402-exact-eip155-gateway-batched.md) |
 | [`x402/exact/eip155/permit2`](#x402exacteip155permit2) | `exactPermit2` from `@integraledger/lcp/x402` | `full` | yes | `native-field` | yes | yes | [`x402/exact/eip155/permit2`](../../lcp/profiles/x402-exact-eip155-permit2.md) |
+| [`x402/exact/eip155/tempo-settlement`](#x402exacteip155tempo-settlement) | `exactTempoSettlement` from `@integraledger/lcp/x402` | `full` | yes | `id-reuse` | yes | no | [`x402/exact/eip155/tempo-settlement`](../../lcp/profiles/x402-exact-eip155-tempo-settlement.md) |
 | [`x402/exact/hedera`](#x402exacthedera) | `exactHedera` from `@integraledger/lcp/hedera` | `full` | yes | `native-field` | yes | yes | [`x402/exact/hedera`](../../lcp/profiles/x402-exact-hedera.md) |
 | [`x402/exact/hedera/transfer-executor`](#x402exacthederatransfer-executor) | `exactHederaExecutor` from `@integraledger/lcp/hedera` | `none` | no | `http-advisory` | no | no | [`x402/exact/hedera`](../../lcp/profiles/x402-exact-hedera.md) |
 | [`x402/exact/lnbtc/payment-hash`](#x402exactlnbtcpayment-hash) | `exactLnbtcPaymentHash` from `@integraledger/lcp/lightning` | `none` | yes | `native-field` | no | no | [`x402/exact/lnbtc/payment-hash`](../../lcp/profiles/x402-exact-lnbtc-payment-hash.md) |
@@ -501,6 +502,12 @@ For each pairing, where H rides, from its data's `carrier`: `signed`, the field 
 **Where H rides:** the Permit2 `nonce`, which is H, all of H; for the act `agreement`, the tagged digest over the agreement tag and H.
 
 **What it proves:** The payer signed a Permit2 witness transfer whose nonce is this ATR's hash, or for an agreement the agreement's value of it, with the scheme's x402 proxy as spender and the payee in the witness. Permit2 verified the signature when the proxy executed the transfer, and the hash is in the settlement transaction's calldata as the Permit2 nonce; no event carries it. This does not show that amount, payee, asset or timing match the ATR's content.
+
+### `x402/exact/eip155/tempo-settlement`
+
+**Where H rides:** the EIP-3009 `nonce`, Tempo's `nonce-v1` digest, `keccak256` over a tag, the chain id, the option's `extra.tempoSettlement` and a salt, which is H, all of H; H travels beside the signature as the payload's `tempoSettlementSalt`.
+
+**What it proves:** The payer signed an EIP-3009 transfer authorization to Tempo's deposit address whose nonce is a digest over the chain, the seller's address on Tempo and this ATR's hash. The token contract verified that signature when it executed the transfer, and the digest is on chain as the nonce topic of its AuthorizationUsed event in the settlement transaction: a holder of the ATR and the option can confirm the hash from it, and the chain alone does not reveal it. The payment reached Tempo's deposit address; that Tempo took it for this seller, and the payment to the seller on Tempo, are the facilitator's own acts, and this record does not show them. This does not show that amount, payee, asset or timing match the ATR's content.
 
 ### `x402/exact/hedera`
 

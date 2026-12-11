@@ -71,7 +71,16 @@ One call of an outside execution: the contract, the selector and the calldata, e
 The search's position: the blocks it reads (`from` to `to`, both included; `to` absent where the nonce has not been
 read consumed), the continuation of the page to read, and the events of that page already read; and `undecoded`, the
 items the search could not decode, by their transactions, which `decide` writes (read-status rule 19): the search
-reads on past each, and the next call names it again without reading it again.
+reads on past each, and the next call names it again without reading it again. `payment` is the digest of the
+reference the search is for, its position at issue among what it covers, and `check` the digest of `payment` and of
+every member here but `check` and `undecoded` (`checkOf`, profile rule 12): a position of another, or one a writer
+edited in a member the check covers, is `unparseable`. `from` never passes the newest `ACCEPTED_ON_L1` block. `below` is true where `to` was above that block
+when the listing began, so that a reorganisation can change what its pages hold: such a listing, read to its end with
+nothing found, begins again at `from`. `held` is true once a call held the position at issue to the ledger by its
+block's hash, so that no later call reads that block's hash again. `acts` is each transaction a call found to consume
+the nonce below the final mark, with its block: every later call reads each again before anything decides, until one
+shows it gone (profile rule 13). `to` too is kept, the nonce having been read consumed there, through a node that has
+not reached it.
 
 #### Extends
 
@@ -81,8 +90,13 @@ reads on past each, and the next call names it again without reading it again.
 
 | Property | Modifier | Type | Inherited from |
 | ------ | ------ | ------ | ------ |
+| <a id="property-acts"></a> `acts?` | `readonly` | readonly `object`[] | - |
+| <a id="property-below"></a> `below?` | `readonly` | `true` | - |
+| <a id="property-check"></a> `check` | `readonly` | `` `0x${string}` `` | - |
 | <a id="property-continuation"></a> `continuation?` | `readonly` | `string` | - |
 | <a id="property-from"></a> `from` | `readonly` | `bigint` | - |
+| <a id="property-held"></a> `held?` | `readonly` | `true` | - |
+| <a id="property-payment"></a> `payment` | `readonly` | `` `0x${string}` `` | - |
 | <a id="property-skip"></a> `skip?` | `readonly` | `number` | - |
 | <a id="property-to-1"></a> `to?` | `readonly` | `bigint` | - |
 | <a id="property-undecoded"></a> `undecoded?` | `readonly` | readonly `string`[] | [`CarriesUndecoded`](index.md#carriesundecoded).[`undecoded`](index.md#property-undecoded) |
@@ -212,6 +226,42 @@ from `@integraledger/lcp/evm`; `starknetStatus` states how it reads a rejection.
 
 #### Methods
 
+##### blockHash()
+
+> **blockHash**(`block`): `Promise`\<`` `0x${string}` `` \| `null`\>
+
+The `block_hash` of the block numbered `block`, by `starknet_getBlockWithTxHashes` with the block id
+`{block_number}` (starknet-specs v0.9.0, `BLOCK_HEADER`); null where the node answers `BLOCK_NOT_FOUND` (24).
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `block` | `bigint` |
+
+###### Returns
+
+`Promise`\<`` `0x${string}` `` \| `null`\>
+
+##### classHash()
+
+> **classHash**(`account`, `block`): `Promise`\<`` `0x${string}` `` \| `null`\>
+
+The hash of the class `account` runs at the block numbered `block`, by `starknet_getClassHashAt` with the block id
+`{block_number}`; null where the node does not serve that block's state. An account not deployed there rejects as
+`nonceValid` does, with an error whose `code` is 20 (`CONTRACT_NOT_FOUND`).
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `account` | `` `0x${string}` `` |
+| `block` | `bigint` |
+
+###### Returns
+
+`Promise`\<`` `0x${string}` `` \| `null`\>
+
 ##### events()
 
 > **events**(`query`): `Promise`\<[`StarknetEventPage`](#starkneteventpage) \| `null`\>
@@ -318,19 +368,21 @@ runs no outside execution at that block, its nonce unconsumed there.
 The read keys `reference` returns: the network, the payer's account (the contract whose outside-execution nonce is
 `nonce`), the asset, which is the event search's key, the signed nonce (H's low 250 bits on a payment, the agreement
 value's on an agreement), `settleBy`, which is `Execute Before`, the payee, the `payTo` of the option the payment
-answers, and the outside execution as presented, for `presented`.
+answers, the outside execution as presented, for `presented`, and the position at issue that option states, where it
+states one, from which the event search reads.
 
 #### Properties
 
-| Property | Type |
-| ------ | ------ |
-| <a id="property-asset"></a> `asset` | `` `0x${string}` `` |
-| <a id="property-from-2"></a> `from` | `` `0x${string}` `` |
-| <a id="property-network-1"></a> `network` | [`StarknetNetwork`](#starknetnetwork) |
-| <a id="property-nonce-1"></a> `nonce` | `` `0x${string}` `` |
-| <a id="property-payee"></a> `payee` | `string` |
-| <a id="property-presented"></a> `presented` | [`StarknetOutsideExecution`](#starknetoutsideexecution) |
-| <a id="property-settleby"></a> `settleBy` | `number` |
+| Property | Modifier | Type | Description |
+| ------ | ------ | ------ | ------ |
+| <a id="property-asset"></a> `asset` | `public` | `` `0x${string}` `` | - |
+| <a id="property-from-2"></a> `from` | `public` | `` `0x${string}` `` | - |
+| <a id="property-network-1"></a> `network` | `public` | [`StarknetNetwork`](#starknetnetwork) | - |
+| <a id="property-nonce-1"></a> `nonce` | `public` | `` `0x${string}` `` | - |
+| <a id="property-payee"></a> `payee` | `public` | `string` | - |
+| <a id="property-position"></a> `position?` | `readonly` | [`AtIssue`](index.md#atissue)\<`bigint`, `` `0x${string}` ``\> | The position at issue the option the payment answers states, as the seller issued it (read-status rule 4): the number of a block at `ACCEPTED_ON_L1`, the final mark, and that block's `block_hash`, a felt, to which `status` holds the ledger. `reference` takes it from that option alone, and `status` reads from it and from nowhere else; absent where the option states none, which `status` reads with no position. |
+| <a id="property-presented"></a> `presented` | `public` | [`StarknetOutsideExecution`](#starknetoutsideexecution) | - |
+| <a id="property-settleby"></a> `settleBy` | `public` | `number` | - |
 
 ***
 
@@ -714,15 +766,37 @@ transaction `too-large`. A read before the event search that fails is `unreadabl
 `ReaderError` kind, `too-large` or `unparseable` (`malformed`), and any other `transport`; an answer out of the
 reader's form `unparseable`; a block whose state the node does not serve, or a named transaction it gives no trace
 for, `history-gap`; and a named transaction whose trace is nested deeper than `STARKNET_MAX_TRACE_DEPTH` levels
-`too-large`; unless a transaction it read before, the named one or one the caller gave, settles the act, finds it
-below the mark asked for, or answers `failed`, `before-position`. A read inside the event search that fails the same
-way, a range the node does not hold, or a candidate's receipt or trace the node answers it does not hold
-(`history-gap`), ends the search: after the search's position moved in the call, `pending`, `search-incomplete`,
-held at that read, from which the next call reads it again; before, `unreadable` by its reason, unless what the call
-read settles the act, finds it below the mark asked for, or answers `failed`, `before-position`. An item the search
-could not decode, by what it holds, is named, and the search reads on past it, its position carrying it; once the
-transaction that consumed the nonce is found, none stands. Felts compare as numbers, and transactions are named in
-their shortest lowercase spelling. On `settled` the answer states `presented`.
+`too-large`; unless a transaction it read before, the named one or one the caller gave, settles the act or finds it
+below the mark asked for. A read inside the event search that fails the same way, a range the node does not hold, or
+a candidate's receipt or trace the node answers it does not hold (`history-gap`), ends the search: after the search's
+position moved in the call, `pending`, `search-incomplete`, held at that read, from which the next call reads it
+again; before, `unreadable` by its reason, unless what the call read settles the act or finds it below the mark asked
+for. An item the search could not decode, by what it holds, is named, and the search reads on past it, its position
+carrying it; once the transaction that consumed the nonce is found, none stands. The read starts from the position at
+issue the reference states (`ref.position`), which `reference` takes from the option the payment answers, as the
+seller issued it, and from nowhere else: the query gives none, and an `after` a caller writes into it is not read
+(read-status rule 4); a reference whose position is not a block number below 2^64 as a bigint and a `block_hash` felt
+is `unparseable`, and so is a search position of another reference, or one whose `check` does not hold over its
+members but `undecoded`, as one a writer edited (profile rule 12). The position is held to the ledger by its block's
+hash (`StarknetReader.blockHash`) before the nonce is read, once a search, whose position carries it held: a block
+the node holds under another hash proves nothing from the position, and the answer is `unreadable`,
+`position-mismatch`, unless the act is found (read-status rule 19); one it does not hold is `unreadable`,
+`history-gap`, and a read of it that fails `unreadable` by its reason, unless the act is found. The act found decides
+first, wherever it lies, at or before the position at issue included; a transaction at or before the position that
+consumed the nonce and is not the act answers `failed`, `before-position`, only once the search proves absence
+(read-status rule 16). A position at issue above the newest `ACCEPTED_ON_L1` block is a range the node has not
+reached: the nonce is not read and no search is made, and the answer is `pending`, `search-incomplete`, with range
+left, at the search position given where one was, a transaction read before standing. The nonce read proves absence
+only where the account ran one class at the position's block and at the final one (`StarknetReader.classHash`): where
+the two differ, or either is not read, an answer that would be `failed` or `instrument-live` is `pending`,
+`absence-unproven`. Where the reference states no position, which shows no class to hold it to, it proves none; the
+event search then reads from block 0, and a node that answers that it does not hold the events from block 0 leaves
+that listing unread, which with no position is no fault: a nonce read consumed whose transaction is not found is then
+`pending`, `search-incomplete`, with no range left, never `history-gap`. A transaction found to consume the nonce
+below the final mark is carried by the search position (`StarknetCursor.acts`) and read again by every later call,
+none of which answers `failed` until it is shown gone. Every `failed` answer states as `through` the newest
+`ACCEPTED_ON_L1` block read. Felts compare as numbers, and transactions are named in their shortest lowercase
+spelling. On `settled` the answer states `presented`.
 
 #### Parameters
 
@@ -737,6 +811,12 @@ their shortest lowercase spelling. On `settled` the answer states `presented`.
 `Promise`\<[`StarknetStatus`](#starknetstatus)\>
 
 ## References
+
+### AtIssue
+
+Re-exports [AtIssue](index.md#atissue)
+
+***
 
 ### Broadcaster
 

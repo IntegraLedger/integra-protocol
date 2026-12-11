@@ -127,7 +127,7 @@ authorization moves, which AP2's method does not name.
 
 #### Indexable
 
-> \[`k`: `string`\]: [`Json`](index.md#json)
+> \[`k`: `string`\]: [`Json`](index.md#json) \| `undefined`
 
 #### Properties
 
@@ -135,6 +135,7 @@ authorization moves, which AP2's method does not name.
 | ------ | ------ | ------ |
 | <a id="property-address"></a> `address` | `string` | The account the payment pays. |
 | <a id="property-asset"></a> `asset` | `string` | The token under whose EIP-712 domain the authorization is signed, a 20-byte address: the merchant's own configuration of the method, as x402's option names it `asset`. |
+| <a id="property-legalcontextposition"></a> `legalContextPosition?` | [`IssuePosition`](index.md#issueposition) & `object` | The position at issue the merchant states, where it states one (read-status rule 4): a block of the method's network, by its number as a decimal string and its hash as `0x` and 64 hex digits in lower case (`positionOf`). |
 | <a id="property-network"></a> `network` | `string` | The network: an `eip155:<chain id>` CAIP-2 id, or an x402 v1 EVM network name as AP2 writes it (`base-sepolia`). |
 | <a id="property-type"></a> `type` | `"x402"` | - |
 
@@ -262,14 +263,15 @@ before the merchant saw them. Nothing here reads the payment. A value outside `b
 > `const` **checkoutMandateX402**: `Readonly`\<\{ `advertise`: (`payload`, `h`, `link`, `offer`, `agreementUrl?`) => [`Refusal`](index.md#refusal) \| [`Payload`](#payload); `bound`: (`presented`) => `Promise`\<[`Refusal`](index.md#refusal) \| `` `0x${string}` ``\>; `broadcaster`: (`presented`) => `Promise`\<[`Refusal`](index.md#refusal) \| [`Broadcaster`](index.md#broadcaster)\>; `build`: (`offer`, `h`) => `Promise`\<[`Refusal`](index.md#refusal) \| [`Unsigned`](#unsigned)\>; `claims`: `boolean`; `data`: [`PairingData`](index.md#pairingdata); `id`: `"ap2/checkout-mandate/x402"`; `pattern`: [`LcpPattern`](x402.md#lcppattern); `read`: (`doc`) => [`Refusal`](index.md#refusal) \| \{ `agreement?`: `string`; `h`: `` `0x${string}` ``; `link`: `string`; `offer`: [`Ap2Offer`](#ap2offer); \}; `reference`: (`presented`, `option`) => `Promise`\<[`Refusal`](index.md#refusal) \| [`X402Ref`](#x402ref)\>; `status`: (`ref`, `reader`, `query`) => `Promise`\<[`StatusAnswer`](index.md#statusanswer)\<`bigint`, [`EvmMark`](#evmmark), [`EvmCursor`](evm.md#evmcursor)\>\>; `tie`: (`options`) => \[`"ap2"`, \{ `options`: readonly [`CheckoutOption`](#checkoutoption)[]; \}\]; `unplaced`: (`option`) => [`Refusal`](index.md#refusal) \| [`CheckoutOption`](#checkoutoption); \}\>
 
 `ap2/checkout-mandate/x402`. The payee broadcasts (`broadcaster` answers `"payee"`): the merchant forwards AP2's x402
-credential to its payment processor, which submits the authorization. `status` reads it by this pairing's
-`reference` as `x402/exact/eip155/eip3009`'s read does, the authorization's own nonce standing where that pairing has
-H: the payer's use of that nonce on whatever token is the act, and a `failed` but `before-position` comes only once
+credential to its payment processor, which submits the authorization. `status` reads it by this pairing's `reference`
+as `x402/exact/eip155/eip3009`'s read does, the authorization's own nonce standing where that pairing has H: the
+payer's use of that nonce on whatever token is the act, and a `failed`, `before-position` included, comes only once
 the search for those uses is read whole and proves absence, which a listing of logs never does: the read answers
 `pending`, `search-incomplete` with range left and `absence-unproven` read whole, where it would answer `failed`, but
-through a reader with `headers`, `blockReceipts` and `raw`, from a position the caller gives, on a network the profile
-`eip155-block-walk` lists, where it then walks the blocks, and the walk, read whole, proves absence. A value that is not a JSON object gets
-`ap2/mandate-malformed`, as `bound` refuses it.
+from the position at issue the reference states (`position`, which `reference` takes from the payment method the
+merchant issued), on a network the profile `eip155-block-walk` lists, where it walks the blocks from the first call
+that reads, at the final mark, that the authorization can be used no more, and the walk, read whole, proves absence.
+A value that is not a JSON object gets `ap2/mandate-malformed`, as `bound` refuses it.
 
 ***
 
@@ -340,6 +342,30 @@ never verified.
 
 ***
 
+### positionOf()
+
+> **positionOf**(`method`): [`Refusal`](index.md#refusal) \| [`IssuePosition`](index.md#issueposition) \| `undefined`
+
+The position at issue an AP2 x402 payment method states (read-status rule 4): its member `legalContextPosition`, an
+object of exactly `number`, a block number of the method's network as a decimal string with no sign and no leading
+zero, and `hash`, that block's hash as `0x` and 64 hex digits in lower case. The merchant writes it into the method
+object in the checkout's `accepted_payment_methods` before it signs the checkout, so that the checkout H binds states
+it. Undefined where the method states none; `ap2/issue-position-malformed` where the member is present and is not such an
+object, or the method is not an object. `ap2/checkout-mandate/x402`'s `reference` reads the position from the method
+it is given, the merchant's, through this one function, and never from the payment credential.
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `method` | `unknown` |
+
+#### Returns
+
+[`Refusal`](index.md#refusal) \| [`IssuePosition`](index.md#issueposition) \| `undefined`
+
+***
+
 ### readMandate()
 
 > **readMandate**(`m`): `Promise`\<[`Refusal`](index.md#refusal) \| [`MandateContent`](#mandatecontent)\>
@@ -383,6 +409,27 @@ The binding slot: the checkouts this ATR was minted for, each by its own `id`.
 
 ***
 
+### withPosition()
+
+> **withPosition**(`method`, `position`): [`Refusal`](index.md#refusal) \| [`X402Method`](#x402method)
+
+A copy of an AP2 x402 payment method that states `position` as its position at issue, in its member
+`legalContextPosition`, every other member kept. `ap2/issue-position-malformed` where `position` is not a block of an EVM
+network (`positionOf`), or the method is not an object.
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `method` | [`X402Method`](#x402method) |
+| `position` | [`IssuePosition`](index.md#issueposition) |
+
+#### Returns
+
+[`Refusal`](index.md#refusal) \| [`X402Method`](#x402method)
+
+***
+
 ### x402MethodNetwork()
 
 > **x402MethodNetwork**(`network`): `` `eip155:${string}` `` \| `undefined`
@@ -405,6 +452,24 @@ names the method's network so.
 
 ## References
 
+### AtIssue
+
+Re-exports [AtIssue](index.md#atissue)
+
+***
+
 ### Broadcaster
 
 Re-exports [Broadcaster](index.md#broadcaster)
+
+***
+
+### IssuePosition
+
+Re-exports [IssuePosition](index.md#issueposition)
+
+***
+
+### LEGAL\_CONTEXT\_POSITION
+
+Re-exports [LEGAL_CONTEXT_POSITION](index.md#legal_context_position)

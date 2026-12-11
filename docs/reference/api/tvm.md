@@ -330,39 +330,41 @@ GET /api/v3/walletStates?address=…: the wallet's state as the index holds it.
 
 ### TvmRef
 
-The read keys a payment's settlement is read by, the members of the payment presented, and the payee, the `payTo` of
-the option the payment answers, for both party tests and no search key. It names no asset.
+The read keys a payment's settlement is read by, the members of the payment presented, the payee, the `payTo` of the
+option the payment answers, for both party tests and no search key, and the position at issue that option states,
+where it states one. It names no asset.
 
 #### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| <a id="property-codehash-1"></a> `codeHash?` | `` `0x${string}` `` | The representation hash of the code in the state init the payment carries; absent where it carries none. |
-| <a id="property-h"></a> `h` | `` `0x${string}` `` | H, which the request's Jetton transfer carries: the search for H looks for it in every run of the wallet. |
-| <a id="property-jettonwallet-1"></a> `jettonWallet` | `string` | The payer's Jetton wallet, raw: the address TON sends the W5 request's one message to. |
-| <a id="property-network-1"></a> `network` | `` `tvm:${number}` `` | - |
-| <a id="property-payee"></a> `payee` | `string` | - |
-| <a id="property-requestbodyhash"></a> `requestBodyHash` | `` `0x${string}` `` | The representation hash of the signed W5 request: the whole body of the message to the payer's wallet, its signature and any bit or reference after `has_other_actions` 0, which W5 does not read, included. |
-| <a id="property-seqno-2"></a> `seqno` | `number` | The sequence number the request was signed against: the single-use value. |
-| <a id="property-signedhash"></a> `signedHash` | `` `0x${string}` `` | The representation hash of the W5 request with its signature removed, its last 512 bits: the hash the wallet's key signs. It holds the members of the payment presented, the request the payer signed, whole, its signature apart. |
-| <a id="property-transferbodyhash"></a> `transferBodyHash` | `` `0x${string}` `` | The representation hash of the Jetton transfer body the W5 request sends. |
-| <a id="property-validuntil"></a> `validUntil` | `number` | - |
-| <a id="property-wallet-1"></a> `wallet` | `string` | The payer's W5 wallet, raw: the address TON sends the settlement message to. |
+| Property | Modifier | Type | Description |
+| ------ | ------ | ------ | ------ |
+| <a id="property-codehash-1"></a> `codeHash?` | `public` | `` `0x${string}` `` | The representation hash of the code in the state init the payment carries; absent where it carries none. |
+| <a id="property-h"></a> `h` | `public` | `` `0x${string}` `` | H, which the request's Jetton transfer carries: the search for H looks for it in every run of the wallet. |
+| <a id="property-jettonwallet-1"></a> `jettonWallet` | `public` | `string` | The payer's Jetton wallet, raw: the address TON sends the W5 request's one message to. |
+| <a id="property-network-1"></a> `network` | `public` | `` `tvm:${number}` `` | - |
+| <a id="property-payee"></a> `payee` | `public` | `string` | - |
+| <a id="property-position"></a> `position?` | `readonly` | [`AtIssue`](index.md#atissue)\<`bigint`, `string`\> | The position at issue the option the payment answers states in `extra.legalContextPosition`, as the seller issued it (read-status rule 4): a masterchain block's sequence number and that block's `root_hash`, the base64 of its 32 bytes as TON Center v3 writes it, to which no read holds the index. `reference` takes it from that option alone; absent where it states none. `tvmStatus` reads the wallet's list back to the first transaction at or before its number, and reads with no position where it is absent. |
+| <a id="property-requestbodyhash"></a> `requestBodyHash` | `public` | `` `0x${string}` `` | The representation hash of the signed W5 request: the whole body of the message to the payer's wallet, its signature and any bit or reference after `has_other_actions` 0, which W5 does not read, included. |
+| <a id="property-seqno-2"></a> `seqno` | `public` | `number` | The sequence number the request was signed against: the single-use value. |
+| <a id="property-signedhash"></a> `signedHash` | `public` | `` `0x${string}` `` | The representation hash of the W5 request with its signature removed, its last 512 bits: the hash the wallet's key signs. It holds the members of the payment presented, the request the payer signed, whole, its signature apart. |
+| <a id="property-transferbodyhash"></a> `transferBodyHash` | `public` | `` `0x${string}` `` | The representation hash of the Jetton transfer body the W5 request sends. |
+| <a id="property-validuntil"></a> `validUntil` | `public` | `number` | - |
+| <a id="property-wallet-1"></a> `wallet` | `public` | `string` | The payer's W5 wallet, raw: the address TON sends the settlement message to. |
 
 ***
 
 ### TvmSearch
 
-The search position of the expiry read, from which the next read resumes: `top`, the newest transaction of the
-wallet the search had listed; `next`, where the list below `top` is not read to its end, the transaction it reads
+The search position of the expiry read, from which the next read resumes: `top`, the newest finalized transaction of
+the wallet the search had listed, so that no transaction it names is one a reorganisation can drop; `next`, where the list below `top` is not read to its end, the transaction it reads
 next, at or below which nothing is read yet; `until`, given only with `next`, the transaction at which the part from
 `next` ends, that transaction and every one below it having been read; and `again`, the transactions at or below
 `top`, newest first, that the next read reads again by their links. The next read first reads each of `again`, then
 reads on from `next` to `until`, or to the list's end where `until` is absent, then lists the wallet's transactions
 above `top`, which landed since; without `next`, every transaction from `top` down was read, so a call reads only
 `again` and what landed above `top`. `again` holds each transaction the list read whose reading can still change, or
-on which the answer rests: a run whose Jetton transfer is in flight, one read below the final mark, the run at the
-signed number, and a transaction that changed the account's status. A read of one of them that fails, or that finds
+on which the answer rests: a run whose Jetton transfer is in flight, or whose deliveries are not all finalized, the
+run at the signed number, and a transaction that changed the account's status. A read of one of them that fails, or that finds
 its run still in flight, ends the call at this position, however far the list moved on, since every call given it
 makes that read again (read-status rule 19). `undecoded` holds the items the search could not
 decode, by their hashes, which `decide` writes (read-status rule 19): the search reads on past each, and the next call
@@ -668,67 +670,76 @@ Answers the read of the request as the profile `read-status` gives it, from the 
 (rule 6) names, with `presented` on `settled`. The read takes, from one TON Center v3 index: the latest head's time;
 the index's statement of the masterchain blocks it holds; the W5 wallet's transactions with the request's body; the
 wallet's state; and, for a W5 wallet, its transactions from the latest back, each by its predecessor, to the first at
-or before the position given, or, with a search position, each of its `again` by its link, then its transactions on
-from its `next` and then those above its `top` (the expiry read, which is the search for H). Every run of the wallet
-whose Jetton `transfer` carries H is followed to the payer's Jetton wallet and from its `internal_transfer` to the
-Jetton wallet that took it, and tested by the two party tests: the W5 wallet is not the option's payee, on either act;
-and, on the act `payment`, the delivering account is the payee's Jetton wallet of the payer's Jetton wallet's master,
-read by `get_wallet_address` for `payTo` through the reader. Positions are masterchain block sequence numbers. The
-single-use value is the signed sequence number: consumed where a listed run is at it, where the active wallet's number
-is above it, or where a listed transaction removed or deployed the account; lapsed where the latest head is more than
-60 seconds past `validUntil`, and read at the final mark only where the stated finalized block is too. The number is
-the index's own record of the wallet's latest state (`walletStates`), which names no block and which an index behind
-the head answers with an earlier state, a lower number, without saying so: it is counted unconsumed only on the
-index's word, as the search is read, so the read never answers `instrument-live`, and where
-it would, it answers `pending`, `absence-unproven`, the search read whole, or `search-incomplete` (`read-status` rules
-22 and 25). The search, read to its end, is whole, and proves no absence until a run shows that the index lists whole
-(profile `x402-exact-tvm`, rule 6), so where the read would answer `failed`, but for `before-position`, it answers
-`pending`, `absence-unproven`; on a `pending` answer it gives the position it reached, its `top` the wallet's last
-transaction, from which the next call reads only the transactions of `again` and what landed above it. A run whose
-Jetton `transfer`, or whose `internal_transfer`, no transaction the index gives has taken is in flight: TON delivers
-every internal message to its destination, so the index has not shown that it holds the history the run's result is
-in (`read-status` rule 12, `history-gap`). The search reads on past it, and `again` carries it, the request found by
-its body hash being found again by that lookup. One met in the call's own list ends the search after the list: where
-the call moved the search on, the answer is `pending`, `search-incomplete`. One the call reads apart from its list, a
-transaction of `again`, or the request found by its body hash where the call's list did not read it, ends the search
-at the position the call began from however far the list moved on, the next call making that read again
-(`read-status` rule 19): `unreadable`, `history-gap` until the index records the delivery, unless what was read
-decides it. A transaction at TON Center's finality 0 is no transaction of the ledger, and the read takes none. A
-wallet that is not W5 gets no expiry read: its value is not read, and the body-hash lookup is its search, read whole
-where the stated block is at or past the latest head; it makes no list, so its request in flight is `unreadable`,
-`history-gap` on every call until the index records the delivery. An installed extension's action (op `extn`) whose
-Jetton `transfer` carries H is followed as a run is, and one whose plain comment carries H is an act of another kind;
-either is a foreign item signed by the extension's account.
-The read decodes the cells it reads itself, without @ton/core, and compares raw addresses itself, so every answer is
-the same with it and without it. A ref, a reader or a query that is not one, or a ref whose hashes are not `0x` and
-64 hex digits, is unreadable `unparseable`, with nothing read; a reader for another network than the ref's is
-`chain-mismatch`; a rejected read is `transport`, or `too-large` or `unparseable` for a `ReaderError` of that kind,
-and an answer out of the reader's form is `unparseable`. A read inside the search that is rejected or answers out of
-the reader's form ends the search there, keeping what was read, and so does a page that shows the index does not hold
-the transaction it named, the wallet's last, a predecessor or one of `again` (`history-gap`), and a transaction the
-read cannot place, link or classify for a member the index gave without (`unparseable`, or `history-gap` for an
-account state the index does not hold). In the list, a page, a lookup that follows a listed run, or a listed
-transaction holds the list at that read, from which the next call reads it again; where the call read past the
-position it started from, or read again a transaction of `again` that the next call need not read again, it moved the
-search on, and the answer is `pending`, `search-incomplete`, or the act found. A read of a transaction of `again`, or a
-lookup that follows one, ends the search at the position the call began from, however far the list moved on, the
-transaction staying in `again`. Where the search ended at the position the call began from, the answer is
-`unreadable` by the reason of the first such read in the order the call made them, unless what was read answers
-`settled`, `pending` `below-mark` naming a transaction, or `failed` `before-position`, each decided by a transaction
-found, which no read left unread changes; such a `pending` answer gives the position the call began from, so that the
-next call makes those reads again. The lookups that follow the request found by its body hash, and its states where
-the read needs them, are read before the search, and their failures are `unreadable` by their reason. A message body
-the read takes is read to TON's own bound on a message. A frozen account, its code removed, runs no request until a
-message restores the state its hash fixes, its number among it, so it reads as `uninit` and `nonexist` do: the
-number not passed.
-Every run of the payer that meets the tests of the act asked about is that act, at whatever sequence number it ran
-(`read-status` rules 7 and 15): a retry under H at another number answers `settled`, `presented` `no`. Where the read
-finds more than one, `decide` settles on one by rule 15's one order, which the read does not choose for: of those read
-at the finality asked for, one whose `presented` is `yes`, the request found by its body hash, or a listed run whose
-request, its signature apart, has the reference's `signedHash`; then the first that landed, by masterchain block, and
-of two in one block the first the read met; and with none at that finality, the first below it in the same order,
-`pending`, `below-mark`. So a caller that relays the request is answered on it wherever it is read at the finality
-asked for. The reference names the request by its body hash and names no transaction, so no act is `referenced`.
+or before the position at issue the reference states, or, with a search position, each of its `again` by its link,
+then its transactions on from its `next` and then those above its `top` (the expiry read, which is the search for H).
+Every run of the wallet whose Jetton `transfer` carries H is followed to the payer's Jetton wallet and from its
+`internal_transfer` to the Jetton wallet that took it, and tested by the two party tests: the W5 wallet is not the
+option's payee, on either act; and, on the act `payment`, the delivering account is the payee's Jetton wallet of the
+payer's Jetton wallet's master, read by `get_wallet_address` for `payTo` through the reader. Positions are
+masterchain block sequence numbers. The single-use value is the signed sequence number: consumed where a listed run
+is at it, where the active wallet's number is above it, or where a listed transaction removed or deployed the
+account; lapsed where the latest head is more than 60 seconds past `validUntil`, and read at the final mark only
+where the stated finalized block is too. The number is the index's own record of the wallet's latest state
+(`walletStates`), which names no block and which an index behind the head answers with an earlier state, a lower
+number, without saying so: it is counted unconsumed only on the index's word, as the search is read, so the read
+never answers `instrument-live`, and where it would, it answers `pending`, `absence-unproven`, the search read whole,
+or `search-incomplete` (`read-status` rules 22 and 25). The search, read to its end, is whole, and proves no absence
+until a run shows that the index lists whole (profile `x402-exact-tvm`, rule 6), so where the read would answer any
+`failed`, `before-position` among them, it answers `pending`, `absence-unproven`. A position at issue above the last
+block the index states it holds through, its final head, is a range the index has not reached: the read makes no
+search from it, neither the list nor the reads of a search position, and answers `pending`, `search-incomplete`, with
+range left, an act the lookup by the request's body hash found standing. Where the reference states no position, the
+list reads back to the wallet's first transaction, the listing from the earliest history the index serves, and where
+the read would state an absence, `not-found` or, its history unshown, `history-gap` among them, it answers `pending`,
+`absence-unproven` (read-status rule 18). The head the read reaches is that last block the index states, which a
+`failed` answer states as `through`. On a `pending` answer it gives the position it reached, its `top` the wallet's
+last finalized transaction, from which the next call reads only the transactions of `again` and what landed above it. A run
+whose Jetton `transfer`, or whose `internal_transfer`, no transaction the index gives has taken is in flight: TON
+delivers every internal message to its destination, so the index has not shown that it holds the history the run's
+result is in (`read-status` rule 12, `history-gap`). The search reads on past it, and `again` carries it, the request
+found by its body hash being found again by that lookup. One met in the call's own list ends the search after the
+list: where the call moved the search on, the answer is `pending`, `search-incomplete`. Where such runs are all that
+hold the search and the list is read to its end, the answer states no range left (`rangeLeft` false): only the index
+recording the delivery moves it on. One the call reads apart from its list, a transaction of `again`, or the request
+found by its body hash where the call's list did not read it, ends the search at the position the call began from
+however far the list moved on, the next call making that read again (`read-status` rule 19): `unreadable`,
+`history-gap` until the index records the delivery, unless what was read decides it. A transaction at TON Center's
+finality 0 is no transaction of the ledger, and the read takes none. A wallet that is not W5 gets no expiry read: its
+value is not read, and the body-hash lookup is its search, read whole where the stated block is at or past the latest
+head, and otherwise not whole with no range left (`rangeLeft` false), the next call making the same lookup until a
+later state of the index; it makes no list, so its request in flight is `unreadable`, `history-gap` on every call
+until the index records the delivery. An installed extension's action (op `extn`) whose Jetton `transfer` carries H is followed as a run is,
+and one whose plain comment carries H is an act of another kind; either is a foreign item signed by the extension's
+account. The read decodes the cells it reads itself, without @ton/core, and compares raw addresses itself, so every
+answer is the same with it and without it. A ref, a reader or a query that is not one, a ref whose hashes are not
+`0x` and 64 hex digits, or a ref whose position is not a sequence number and a hash as `reference` writes them, is
+unreadable `unparseable`, with nothing read; a reader for another network than the ref's is `chain-mismatch`; a
+rejected read is `transport`, or `too-large` or `unparseable` for a `ReaderError` of that kind, and an answer out of
+the reader's form is `unparseable`. A read inside the search that is rejected or answers out of the reader's form
+ends the search there, keeping what was read, and so does a page that shows the index does not hold the transaction
+it named, the wallet's last, a predecessor or one of `again` (`history-gap`), and a transaction the read cannot
+place, link or classify for a member the index gave without (`unparseable`, or `history-gap` for an account state the
+index does not hold). In the list, a page, a lookup that follows a listed run, or a listed transaction holds the list
+at that read, from which the next call reads it again; where the call read past the position it started from, or read
+again a transaction of `again` that the next call need not read again, it moved the search on, and the answer is
+`pending`, `search-incomplete`, or the act found. A read of a transaction of `again`, or a lookup that follows one,
+ends the search at the position the call began from, however far the list moved on, the transaction staying in
+`again`. Where the search ended at the position the call began from, the answer is `unreadable` by the reason of the
+first such read in the order the call made them, unless what was read answers `settled` or `pending` `below-mark`
+naming a transaction, each decided by a transaction found, which no read left unread changes; such a `pending` answer
+gives the position the call began from, so that the next call makes those reads again. The lookups that follow the
+request found by its body hash, and its states where the read needs them, are read before the search, and their
+failures are `unreadable` by their reason. A message body the read takes is read to TON's own bound on a message. A
+frozen account, its code removed, runs no request until a message restores the state its hash fixes, its number among
+it, so it reads as `uninit` and `nonexist` do: the number not passed. Every run of the payer that meets the tests of
+the act asked about is that act, at whatever sequence number it ran (`read-status` rules 7 and 15): a retry under H
+at another number answers `settled`, `presented` `no`. Where the read finds more than one, `decide` settles on one by
+rule 15's one order, which the read does not choose for: of those read at the finality asked for, one whose
+`presented` is `yes`, the request found by its body hash, or a listed run whose request, its signature apart, has the
+reference's `signedHash`; then the first that landed, by masterchain block, and of two in one block the first the
+read met; and with none at that finality, the first below it in the same order, `pending`, `below-mark`. So a caller
+that relays the request is answered on it wherever it is read at the finality asked for. The reference names the
+request by its body hash and names no transaction, so no act is `referenced`.
 
 #### Parameters
 
@@ -743,6 +754,12 @@ asked for. The reference names the request by its body hash and names no transac
 `Promise`\<[`TvmStatus`](#tvmstatus)\>
 
 ## References
+
+### AtIssue
+
+Re-exports [AtIssue](index.md#atissue)
+
+***
 
 ### Broadcaster
 

@@ -228,20 +228,22 @@ the node does not serve that block's state.
 
 The read keys `reference` returns: the network, the token package, the authorization's `from`, the signed nonce (H on
 a payment, the agreement's value on an agreement), `settleBy`, which is `validBefore` up to
-`Number.MAX_SAFE_INTEGER`, the payee, the `payTo` of the option the payment answers, and the authorization as
-presented, for `presented`. Addresses and hashes are lowercase.
+`Number.MAX_SAFE_INTEGER`, the payee, the `payTo` of the option the payment answers, the authorization as presented,
+for `presented`, and the position at issue that option states, where it states one. Addresses and hashes are
+lowercase.
 
 #### Properties
 
-| Property | Type |
-| ------ | ------ |
-| <a id="property-asset"></a> `asset` | `string` |
-| <a id="property-from-1"></a> `from` | `string` |
-| <a id="property-network-1"></a> `network` | `` `casper:${string}` `` |
-| <a id="property-nonce"></a> `nonce` | `` `0x${string}` `` |
-| <a id="property-payee"></a> `payee` | `string` |
-| <a id="property-presented"></a> `presented` | [`CasperAuthorization`](#casperauthorization) |
-| <a id="property-settleby"></a> `settleBy` | `number` |
+| Property | Modifier | Type | Description |
+| ------ | ------ | ------ | ------ |
+| <a id="property-asset"></a> `asset` | `public` | `string` | - |
+| <a id="property-from-1"></a> `from` | `public` | `string` | - |
+| <a id="property-network-1"></a> `network` | `public` | `` `casper:${string}` `` | - |
+| <a id="property-nonce"></a> `nonce` | `public` | `` `0x${string}` `` | - |
+| <a id="property-payee"></a> `payee` | `public` | `string` | - |
+| <a id="property-position"></a> `position?` | `readonly` | [`AtIssue`](index.md#atissue)\<`bigint`, `string`\> | The position at issue the option the payment answers states in `extra.legalContextPosition`, as the seller issued it (read-status rule 4): `number`, a block height, and `hash`, that block's hash, 64 hex digits; `reference` gives it where the option states one. `status` reads from this position and from no other, and with none it reads with no position (read-status rule 18); no answer of it rests on the hash, to which it does not hold the ledger. |
+| <a id="property-presented"></a> `presented` | `public` | [`CasperAuthorization`](#casperauthorization) | - |
+| <a id="property-settleby"></a> `settleBy` | `public` | `number` | - |
 
 ***
 
@@ -513,15 +515,25 @@ The read of the act the query asks about, as the profile `read-status` answers i
 reference or a search position that is not one, a reference without the authorization as presented among them, is
 `unreadable`, `unparseable`, with nothing read, and a reader for another network `chain-mismatch`. A read that fails
 before the search is `unreadable` by its reason: a rejection by its `ReaderError` kind, `too-large` or `unparseable`
-(`malformed`), and any other `transport`; an answer out of the reader's form `unparseable`; and the node's answer that
-it does not serve a block's state, or a transaction a search position names, `history-gap`. A read inside the search
-(a probe of the item, a page of the block's transactions, or a call of a page) that fails the same way, or a block
-the node does not serve, ends the search: after the search's position moved in the call, `pending`,
+(`malformed`), and any other `transport`; an answer out of the reader's form `unparseable`; and the node's answer
+that it does not serve a block's state, or a transaction a search position names, `history-gap`. A read inside the
+search (a probe of the item, a page of the block's transactions, or a call of a page) that fails the same way, or a
+block the node does not serve, ends the search: after the search's position moved in the call, `pending`,
 `search-incomplete`, held at that read, from which the next call reads it again, an act read before it answering as
-found; before, `unreadable` by its reason, unless what the call read settles the act or answers `failed`,
-`before-position`. The act asked about is the payer's authorization under the act's own nonce on whatever package it
-calls, the read comparing no asset. On `settled` the answer states `presented`, the executed call, its package among
-its members, compared with the authorization as presented.
+found; before, `unreadable` by its reason, unless what the call read settles the act. The act asked about is the
+payer's authorization under the act's own nonce on whatever package it calls, the read comparing no asset, and it is
+answered wherever it lies, at or before the position at issue included. The read starts from the position at issue
+the reference states (`ref.position`), which `reference` takes from the option the payment answers, as the seller
+issued it, and from no position a caller writes into its query; where the reference states none, the read has no
+position (read-status rules 4 and 18). A reference whose `position` is not a block height below 2^64 with a hash of
+64 hex digits is `unparseable`, with nothing read. A position at issue above the newest block the node has executed
+is one it has not reached: `pending`, `search-incomplete`, with range left, the search position given carried back.
+Where the reference states no position, an item already set at the lowest height the node serves, whose block lies
+below the history the node serves, is `pending`, `search-incomplete`, with no range left, never `history-gap`; where
+it states one it is `unreadable`, `history-gap`. The read of the item proves no absence, so the read answers no
+`failed`: where it would, `before-position` included, it answers `pending`, `absence-unproven`. On `settled` the
+answer states `presented`, the executed call, its package among its members, compared with the authorization as
+presented.
 
 #### Parameters
 
@@ -563,6 +575,12 @@ The CEP-3009 typed data for `TransferWithAuthorization`, with `validAfter` 0 and
 [`Refusal`](index.md#refusal) \| [`Cep3009TypedData`](#cep3009typeddata)
 
 ## References
+
+### AtIssue
+
+Re-exports [AtIssue](index.md#atissue)
+
+***
 
 ### Broadcaster
 

@@ -85,28 +85,33 @@ One block of the chain, as `getBlock` answers it.
 
 The search's handle, which a `pending` answer returns and the next call takes: `before`, the signature the next pass
 asks its first page below, in the range the buyer's account has left to read, the first signature below it being one
-an earlier pass listed, which that page lists again to show that the node holds `before`; `to`, where that range ends
-above the position given: a signature an earlier pass listed, below which every range down to the position was read,
-the range ending where its listing lists it; `head`, the newest signature an earlier pass read, so the next pass,
-once it has read the range below `before`, reads from the head down until it lists that signature; `met`, the
-signatures of the transactions carrying H an earlier pass met that the answer rests on, each a transaction that
-consumed the value or one the payer signed, other than those the caller gave and the transaction the reference names,
-which the next pass looks up by signature, since the ranges it resumes no longer list them, and the transactions the
-walk met that the answer rests on; `undecoded`, the items the search could not decode, by their signatures, which
-`decide` writes (read-status rule 19): the search reads on past each, and the next call names it again; and the walk
-of the chain's blocks (`anchor`, `top`, `base`, `walk`). Of the listing, only `before` moves the search on
-(read-status rule 19): a pass moves it where the handle it answers resumes below a signature that pass listed other than the `before`
-the handle given resumes below (a handle with no `head` resumes below none, its pass reading from the head), or where
-it read to its end the range below that `before`, or from a handle with no `head` the whole listing; `to`, `head`,
-`met` and `undecoded` move it nowhere. Of the walk, each block it reads moves the search on.
+an earlier pass listed, which that page lists again to show that the node holds `before`; `to`, where that range
+ends above the position at issue: a signature an earlier pass listed, below which every range down to the position
+was read, the range ending where its listing lists it; `head`, the newest signature an earlier pass read, so the
+next pass, once it has read the range below `before`, reads from the head down until it lists that signature; `met`,
+the signatures of the transactions carrying H an earlier pass met that the answer rests on, each a transaction that
+consumed the value or one the payer signed, other than those the caller gave and the transaction the reference
+names, which the next pass looks up by signature, since the ranges it resumes no longer list them, and the
+transactions the walk met that the answer rests on; `above`, those of them, and the candidates a listing named that
+no lookup found, met only above the final head, where a block can still be dropped, which the next pass looks up as
+well; `undecoded`, the items the search could not decode, by their signatures, which `decide` writes (read-status
+rule 19): the search reads on past each, and the next call names it again; and the walk of the chain's blocks
+(`began`, `reached`, `anchor`, `top`, `base`, `end`, `walk`). Of the listing, only `before` moves the search on
+(read-status rule 19): a pass moves it where the handle it answers resumes below a signature that pass listed other
+than the `before` the handle given resumes below (a handle with no `head` resumes below none, its pass reading from
+the head), or where it read to its end the range below that `before`, or from a handle with no `head` the whole
+listing; `to`, `head`, `met`, `above` and `undecoded` move it nowhere. Of the walk, each block it reads moves the
+search on.
 
-A handle that carries the walk is bound to the read it was made for: `after`, the position given; `for`, the search's
-keys; the walk's `anchor`; and `check`, over every member but `undecoded`. The read refuses, `unreadable`,
-`unparseable`, a handle given that carries any member of the walk, any of these four among them, where `after` is not
-the position the query gives, `for` is not the reference's, the anchor does not lie above that position with its parent
-at or below it, `top` lies below the anchor, or `check` is not the handle's own. So a handle made for another payment,
-another position, or edited in one member, never moves the walk. The handle is the read's own state, and the check is
-no secret: one a writer edits and checks again is read as given, and can turn absence into a wrong `failed`.
+Every handle is bound to the payment it was made for: `for`, the search's keys, the position at issue the reference
+states among them; and `check`, over every member but `undecoded`. The read refuses, `unreadable`, `unparseable`, a
+handle given with any member whose `for` is not the reference's or whose `check` is not its own; one that carries any
+member of the walk where the reference states no position or holds a durable nonce, under which the read makes no
+walk; and one whose anchor does not lie above the reference's position with that position its parent, or whose `top`
+lies below its anchor.
+So a handle made for another payment, under another stated position, or edited in one member, never moves the walk.
+The handle is the read's own state, and the check is no secret: one a writer edits and checks again is read as given,
+and can turn absence into a wrong `failed`.
 
 #### Extends
 
@@ -116,8 +121,8 @@ no secret: one a writer edits and checks again is read as given, and can turn ab
 
 | Property | Modifier | Type | Description | Inherited from |
 | ------ | ------ | ------ | ------ | ------ |
-| <a id="property-after"></a> `after?` | `readonly` | `string` | The position the query gave when the walk began, as a decimal string, wherever the handle carries the walk. | - |
-| <a id="property-anchor"></a> `anchor?` | `readonly` | `object` | The first block above the position given: its slot, its blockhash, and `parent`, its parent's slot, at or below the position, each slot as a decimal string: the block the walk's range begins at, once the first descent reads it. | - |
+| <a id="property-above"></a> `above?` | `readonly` | readonly `object`[] | The transactions that carry H an earlier pass met only above the final head, at `confirmed`, that the answer rests on, and the candidates its listing named that neither lookup found, each by its signature and the slot it was met at, a decimal string. The block that held one can still be dropped, so a lookup that finds it nowhere stops nothing: it is carried until the walk, whose blocks are final, has read past its slot, and either met it there or shown it dropped. | - |
+| <a id="property-anchor"></a> `anchor?` | `readonly` | `object` | The first block above the position at issue: its slot, its blockhash, and `parent`, its parent's slot, the position's own, each slot as a decimal string: the block the walk's range begins at, once the first descent reads it and holds the position to the parent it names, that parent's slot and blockhash the position's `number` and `hash`. | - |
 | `anchor.blockhash` | `readonly` | `string` | - | - |
 | `anchor.parent` | `readonly` | `string` | - | - |
 | `anchor.slot` | `readonly` | `string` | - | - |
@@ -125,16 +130,19 @@ no secret: one a writer edits and checks again is read as given, and can turn ab
 | `base.above` | `readonly` | `number` | - | - |
 | `base.slot` | `readonly` | `string` | - | - |
 | <a id="property-before"></a> `before?` | `readonly` | `string` | - | - |
+| <a id="property-began"></a> `began?` | `readonly` | `string` | The latest head the search's first call read, the slot `getSlot` named at `confirmed`, as a decimal string, on a handle whose read can walk. | - |
 | <a id="property-check"></a> `check?` | `readonly` | `string` | `0x` and the SHA-256, as lowercase hex, of the handle written as canonical JSON (members in name order, a member absent where undefined), every member but `check` and `undecoded`, which `decide` writes after the read. | - |
-| <a id="property-for"></a> `for?` | `readonly` | `string` | The search the walk is for: `0x` and the SHA-256, as lowercase hex, of the reference's search keys written as canonical JSON: `network`, `payer`, `h`, and where the reference holds them `digest`, `transaction`, `blockhash` and `nonce` (`account`, `value`), `h` and `digest` in lowercase. | - |
+| <a id="property-end"></a> `end?` | `readonly` | `string` | The search's fixed end, a slot as a decimal string, once the read has shown that the message presented can no longer land: that the walk has read the 151 blocks after its blockhash's own and it is in none, or that it landed, at `finalized`, in a transaction that is not the act asked about. It is the highest slot the search has reached (`reached`) by the call that first showed it, that call's latest head and that transaction's slot among them; an act a later call meets above the final head, or a candidate no lookup finds, past it raises it to its slot, and nothing else does. It is a bound, and need hold no block. The walk reads to it, in that call and the calls after, and no further, and a `failed` answer states it as `through`; until it is fixed the walk follows the head. | - |
+| <a id="property-for"></a> `for?` | `readonly` | `string` | The payment the handle is for: `0x` and the SHA-256, as lowercase hex, of the reference's search keys written as canonical JSON: `network`, `payer`, `h`, and where the reference holds them `digest`, `transaction`, `blockhash`, `nonce` (`account`, `value`) and `position`, the position at issue (`number` as a decimal string, `hash`), `h` and `digest` in lowercase. | - |
 | <a id="property-head"></a> `head?` | `readonly` | `string` | - | - |
 | <a id="property-met"></a> `met?` | `readonly` | readonly `string`[] | - | - |
+| <a id="property-reached"></a> `reached?` | `readonly` | `string` | The highest slot any call of the search has read as the chain's head, at either commitment, or met an act, a candidate no lookup found or the message's landing at, as a decimal string, on a handle whose read can walk. A later call, whichever node answers it, reads to it before it states any absence, and fixes no end below it. | - |
 | <a id="property-to"></a> `to?` | `readonly` | `string` | - | - |
-| <a id="property-top"></a> `top?` | `readonly` | `object` | The walk's top: the highest block of the range the walk has read whole, every block linked to its child by the parent's slot and blockhash the child names, from the first block above the position given; the slot as a decimal string. | - |
+| <a id="property-top"></a> `top?` | `readonly` | `object` | The walk's top: the highest block of the range the walk has read whole, every block linked to its child by the parent's slot and blockhash the child names, from the first block above the position at issue; the slot as a decimal string. | - |
 | `top.blockhash` | `readonly` | `string` | - | - |
 | `top.slot` | `readonly` | `string` | - | - |
 | <a id="property-undecoded"></a> `undecoded?` | `readonly` | readonly `string`[] | - | [`CarriesUndecoded`](index.md#carriesundecoded).[`undecoded`](index.md#property-undecoded) |
-| <a id="property-walk"></a> `walk?` | `readonly` | `object` | The walk's pass in progress: `until`, the slot `getSlot` named at `confirmed` when the pass began, the pass being read whole once `top` is at or past it; and the descent in progress, from `from`, the block at `finalized` it began at: `next`, the block it reads next, by the slot and blockhash its child named (no blockhash for `from` itself), and `read`, the blocks it has read; and, on the first descent, below the first block above the position, `below`, how many of that block's ancestors it has read looking for the blockhash's own block. | - |
+| <a id="property-walk"></a> `walk?` | `readonly` | `object` | The walk's pass in progress: `until`, the slot `getSlot` named at `confirmed` when the pass began, the pass being read whole once `top` is at or past it, or once the search's end is fixed, at or past `end`; and the descent in progress, from `from`, the block at `finalized` it began at: `next`, the block it reads next, by the slot and blockhash its child named (no blockhash for `from` itself), and `read`, the blocks it has read; and, on the first descent, below the first block above the position, `below`, how many of that block's ancestors it has read looking for the blockhash's own block. | - |
 | `walk.below?` | `readonly` | `number` | - | - |
 | `walk.from?` | `readonly` | `object` | - | - |
 | `walk.from.blockhash` | `readonly` | `string` | - | - |
@@ -253,7 +261,7 @@ data, or null when no account exists at that address.
 
 ##### block()
 
-> **block**(`slot`): `Promise`\<[`SvmBlock`](#svmblock) \| \{ `noBlock`: `true`; \}\>
+> **block**(`slot`, `details?`): `Promise`\<[`SvmBlock`](#svmblock) \| \{ `noBlock`: `true`; \}\>
 
 `getBlock(slot, { commitment: "finalized", transactionDetails: "full", encoding: "base64", rewards: false,
 maxSupportedTransactionVersion: 255 })`: the block, its transactions in the form `SvmLanded` gives, or `{ noBlock:
@@ -262,14 +270,19 @@ available), -32007 (skipped, or missing after a ledger jump), -32009 (skipped, o
 -32014 (its status not yet available), and a `null` result. Any other failure rejects, an RPC that does not serve the
 method, as Firedancer's answers HTTP 501, among them. A reader asks with 255: a node asked with a lower version
 refuses a whole block that holds a later one (-32015), while asked with 255 it answers that transaction, which the
-read names as one it could not decode, and reads on. The read never takes `noBlock` as a skipped slot: it asks only
-for a slot a block it read names as its parent, or one `getSlot` named at `finalized`.
+read names as one it could not decode, and reads on. With `details` `none`, which the read asks for a block it takes
+the blockhash of alone, it asks with `transactionDetails: "none"`, and gives `transactions` as none. The read never
+takes `noBlock` as a skipped slot: it asks only for a slot a block it read names as its parent, one `getSlot` named
+at `finalized`, the search's fixed end (`SvmCursor.end`), once the slot `getSlot` names at `finalized` is past it,
+or, at coverage `none`, that of the agreement the reference states, which `noBlock` leaves unshown. A fixed end that
+holds no block is a bound the walk reads past, and no block missing.
 
 ###### Parameters
 
 | Parameter | Type |
 | ------ | ------ |
 | `slot` | `bigint` |
+| `details?` | `"none"` |
 
 ###### Returns
 
@@ -318,17 +331,15 @@ ledger from that storage, which its upload fills behind the node. So no listing 
 
 ##### slot()
 
-> **slot**(`commitment`, `minContextSlot?`): `Promise`\<`bigint`\>
+> **slot**(`commitment`): `Promise`\<`bigint`\>
 
-`getSlot` at that commitment, with `minContextSlot` where it is given, so that a node that has not reached that slot
-fails the call.
+`getSlot` at that commitment.
 
 ###### Parameters
 
 | Parameter | Type |
 | ------ | ------ |
 | `commitment` | [`SvmCommitment`](#svmcommitment) |
-| `minContextSlot?` | `bigint` |
 
 ###### Returns
 
@@ -361,22 +372,24 @@ The read keys of a presented payment, which `reference` returns: the network; th
 signed in its first slot; the digest of the message the payer signed, the payment presented compared whole, absent
 where the payment was presented as a transaction alone; the buyer's account, which the search pages and whose
 signature is the act's; H as the presented payment carries it, which the search looks for; the option's payee, the
-key of the read's two party tests; the fee payer; and what bounds the message's life: its recent blockhash, or the
-durable nonce it uses.
+key of the read's two party tests; the fee payer; what bounds the message's life: its recent blockhash, or the
+durable nonce it uses; and the position at issue the option states, where it states one.
 
 #### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| <a id="property-blockhash-1"></a> `blockhash?` | `string` | The recent blockhash; absent for a durable-nonce message and for a transaction alone. |
-| <a id="property-digest"></a> `digest?` | `` `0x${string}` `` | - |
-| <a id="property-feepayer-2"></a> `feePayer?` | `string` | - |
-| <a id="property-h"></a> `h` | `` `0x${string}` `` | - |
-| <a id="property-network-1"></a> `network` | `` `solana:${string}` `` | - |
-| <a id="property-nonce"></a> `nonce?` | [`SvmNonce`](#svmnonce) | Present exactly when the message uses a durable nonce. |
-| <a id="property-payee"></a> `payee` | `string` | - |
-| <a id="property-payer-2"></a> `payer` | `string` | - |
-| <a id="property-transaction"></a> `transaction?` | `string` | - |
+| Property | Modifier | Type | Description |
+| ------ | ------ | ------ | ------ |
+| <a id="property-agreement"></a> `agreement?` | `readonly` | [`AgreedAt`](index.md#agreedat)\<`bigint`\> | On `mpp/session/solana/stock`, the agreement the opening must come after, as the challenge the payment answers states it, the seller's, in `opaque.legalContextAgreement`: its transaction's signature, or the finalized slot it settled by and that slot's blockhash. Without one, `status` answers an opening found `pending`, `agreement-unshown`; no other read takes it. |
+| <a id="property-blockhash-1"></a> `blockhash?` | `public` | `string` | The recent blockhash; absent for a durable-nonce message and for a transaction alone. |
+| <a id="property-digest"></a> `digest?` | `public` | `` `0x${string}` `` | - |
+| <a id="property-feepayer-2"></a> `feePayer?` | `public` | `string` | - |
+| <a id="property-h"></a> `h` | `public` | `` `0x${string}` `` | - |
+| <a id="property-network-1"></a> `network` | `public` | `` `solana:${string}` `` | - |
+| <a id="property-nonce"></a> `nonce?` | `public` | [`SvmNonce`](#svmnonce) | Present exactly when the message uses a durable nonce. |
+| <a id="property-payee"></a> `payee` | `public` | `string` | - |
+| <a id="property-payer-2"></a> `payer` | `public` | `string` | - |
+| <a id="property-position"></a> `position?` | `readonly` | [`AtIssue`](index.md#atissue)\<`bigint`, `string`\> | The position at issue (read-status rule 4): the slot, `number`, and that slot's blockhash in base58, `hash`, as the option the payment answers states them as issued, in an x402 option's `extra.legalContextPosition` or an MPP challenge's `opaque.legalContextPosition`. `reference` takes it from the option it is given, the seller's, and never from the payment's `accepted` or echoed challenge; absent where the option states none. The read starts from `number`, its search listing down to it and its walk reading from the first block above it, and reads with no position where the reference has none (read-status rule 18). The walk, the one search of the read's that proves absence, holds it to the chain: the first block above it names its parent's slot and blockhash, which must be `number` and `hash`, and where either is not the read answers `unreadable`, `position-mismatch`, unless an act asked about is found (read-status rule 19). Both are bound into the search position the walk carries (`SvmCursor.for`). |
+| <a id="property-transaction"></a> `transaction?` | `public` | `string` | - |
 
 ***
 
@@ -1016,3 +1029,15 @@ The read of a transfer pairing (`x402/exact/solana`, the three MPP charges, `mpp
 #### Returns
 
 `Promise`\<[`SvmStatus`](#svmstatus)\>
+
+## References
+
+### AgreedAt
+
+Re-exports [AgreedAt](index.md#agreedat)
+
+***
+
+### AtIssue
+
+Re-exports [AtIssue](index.md#atissue)

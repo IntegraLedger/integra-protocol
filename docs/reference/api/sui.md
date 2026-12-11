@@ -188,18 +188,20 @@ the same `afterCheckpoint` and `beforeCheckpoint`.
 ### SuiRef
 
 The read keys: the network, the digest, the epoch bound, the payee, the `payTo` of the option the payment answers,
-and the sender, by which the search for H finds the payer's acts. The digest is over the whole transaction data the
-payer signed, its signatures apart, so it also names the payment presented.
+the sender, by which the search for H finds the payer's acts, and the position at issue that option states, where it
+states one, from which the search reads. The digest is over the whole transaction data the payer signed, its
+signatures apart, so it also names the payment presented.
 
 #### Properties
 
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| <a id="property-digest-1"></a> `digest` | `string` | - |
-| <a id="property-network-1"></a> `network` | [`SuiNetwork`](#suinetwork) | - |
-| <a id="property-payee"></a> `payee` | `string` | - |
-| <a id="property-sender"></a> `sender` | `string` | - |
-| <a id="property-untilepoch"></a> `untilEpoch` | `string` \| `null` | The last epoch the transaction can execute in, as a decimal string, or null when it sets no maximum epoch. |
+| Property | Modifier | Type | Description |
+| ------ | ------ | ------ | ------ |
+| <a id="property-digest-1"></a> `digest` | `public` | `string` | - |
+| <a id="property-network-1"></a> `network` | `public` | [`SuiNetwork`](#suinetwork) | - |
+| <a id="property-payee"></a> `payee` | `public` | `string` | - |
+| <a id="property-position"></a> `position?` | `readonly` | [`AtIssue`](index.md#atissue)\<`bigint`, `string`\> | The position at issue the option the payment answers states, as the seller issued it (read-status rule 4): a checkpoint's sequence number and that checkpoint's digest in base58. `reference` takes it from that option alone, and `status` reads from it and from nowhere else; absent where the option states none, which `status` reads with no position. No answer of `status` rests on the digest, to which it does not hold the ledger. |
+| <a id="property-sender"></a> `sender` | `public` | `string` | - |
+| <a id="property-untilepoch"></a> `untilEpoch` | `public` | `string` \| `null` | The last epoch the transaction can execute in, as a decimal string, or null when it sets no maximum epoch. |
 
 ***
 
@@ -481,37 +483,45 @@ need no peer. One call.
 > **suiStatus**(`ref`, `reader`, `query`): `Promise`\<[`SuiStatus`](#suistatus)\>
 
 Answers the read of the recorded digest as the profile `read-status` gives it, with the search for H the profile
-`x402/exact/sui` states. The digest is the single-use value: Sui derives it from the signed bytes alone, so the
-transaction with it, succeeded or not, consumed it. That transaction must be these bytes carrying this hash, else
-the answer is unreadable `unparseable`. It is classified from what landed: its signer, the sender, against the
-option's payee and the reference's sender; the account it names, a positive balance change the payee's address owns
-or a recipient a signed transfer names, against the payee; and whether it is another act the caller gave by its
-reference. One with no checkpoint is in the state `executed`, after every checkpoint, so after the position given,
-and below the final mark. An absent transaction can still land while the endpoint holds transactions from the
-position given and the epoch at the search's head is not past its bound, or it has none; past it, it lapsed. No read
-shows the digest's state: an absent digest is counted unconsumed only by its lookup and by the search for H, which
-prove no absence, so the read never answers `instrument-live`, but `absence-unproven` where the search is read whole
-and `search-incomplete` where it is not (read-status rule 22). Wherever the digest is not found, and where the read
-would answer `failed` for any reason but `before-position`, it reads the search for H: the sender's
-transactions after the position given, or from the search's position an earlier answer returned, to the last
-checkpoint the endpoint states it holds for the sender filter, or to the head a position's cursor was read under, at
-most `MAX_SUI_SEARCH_PAGES` pages a call, each kept as it is read, each transaction read as `bound` reads one, those
-that carry H classified as the digest's is. The search rests on the endpoint's `sentAddress` listing, which can
-answer short without saying so, so it proves no absence: read to the range's last checkpoint it is whole, and where
-the read would answer `failed` for any reason but `before-position` it answers `pending`, `absence-unproven`, its
-position that checkpoint, from which the next call reads on. A transaction it passes that does not hash to its
-digest or does not decode is named among the items the search could not decode, and the search reads on past it,
-its position carrying it. A page the endpoint fails, answers out of the reader's form, or answers with a cursor
-longer than `MAX_SUI_CURSOR_LENGTH` ends the search at the position before that page, from which the next call reads
-it again:
-where a page was read before it in the same call, the answer keeps what was read, `pending`, `search-incomplete` at
-that position, or the act found;
-otherwise it is unreadable by the page's reason, `transport`, `unparseable` or `too-large`, unless what was read
-settles the act, names it below the mark, or answers `failed`, `before-position`. A range the endpoint does not state
-for the sender filter, one that begins after the position, or one that ends before the checkpoint the search reads
-after or a position's head, an endpoint behind the search, is unreadable `history-gap`. The digest's own read rejected is unreadable `transport`; its answer out of the reader's form
-`unparseable`; transaction bytes over the bound `too-large`; a reader for another network `chain-mismatch`; a ref, a
-reader, a query or a search position that is not one is `unparseable`, with nothing read.
+`x402/exact/sui` states, from the position at issue the reference states (`ref.position`), which `reference` takes
+from the option the payment answers, as the seller issued it, and from nowhere else: the query gives none, and an
+`after` a caller writes into it is not read (read-status rule 4). The digest is the single-use value: Sui derives it
+from the signed bytes alone, so the transaction with it, succeeded or not, consumed it. That transaction must be
+these bytes carrying this hash, else the answer is unreadable `unparseable`. It is classified from what landed: its
+signer, the sender, against the option's payee and the reference's sender; the account it names, a positive balance
+change the payee's address owns or a recipient a signed transfer names, against the payee; and whether it is another
+act the caller gave by its reference. One with no checkpoint is in the state `executed`, after every checkpoint, so
+after the position at issue, and below the final mark. An absent transaction can still land while the endpoint holds
+transactions from the position at issue and the epoch at the search's head is not past its bound, or it has none;
+past it, it lapsed. No read shows the digest's state: an absent digest is counted unconsumed only by its lookup and
+by the search for H, which prove no absence, so the read never answers `instrument-live`, but `absence-unproven`
+where the search is read whole and `search-incomplete` where it is not (read-status rule 22). The act the digest
+names, found in a checkpoint, decides first, wherever it lies, at or before the position at issue included
+(read-status rule 16). Wherever the digest is not found, and wherever what it names is not the act asked about, it
+reads the search for H: the sender's transactions after the position at issue, or from the search's position an
+earlier answer returned, to the last checkpoint the endpoint states it holds for the sender filter, or to the head a
+position's cursor was read under, at most `MAX_SUI_SEARCH_PAGES` pages a call, each kept as it is read, each
+transaction read as `bound` reads one, those that carry H classified as the digest's is. The search rests on the
+endpoint's `sentAddress` listing, which can answer short without saying so, so it proves no absence: read to the
+range's last checkpoint it is whole, and where the read would answer `failed`, `before-position` among them, it
+answers `pending`, `absence-unproven`, its position that checkpoint, from which the next call reads on; a `failed`
+answer would state as `through` the head the search reads to. A transaction it passes that does not hash to its
+digest or does not decode is named among the items the search could not decode, and the search reads on past it, its
+position carrying it. A page the endpoint fails, answers out of the reader's form, or answers with a cursor longer
+than `MAX_SUI_CURSOR_LENGTH` ends the search at the position before that page, from which the next call reads it
+again: where a page was read before it in the same call, the answer keeps what was read, `pending`,
+`search-incomplete` at that position, or the act found; otherwise it is unreadable by the page's reason, `transport`,
+`unparseable` or `too-large`, unless what was read settles the act or names it below the mark. A position at issue
+above the last checkpoint the endpoint states for the sender filter is a range it has not reached: the answer is
+`pending`, `search-incomplete`, with range left, at the search's position given where one was, an act the digest
+names standing. Where the reference states no position the read reads the digest alone and makes no search: the act
+it names stands, and where the read would state an absence the answer is `pending`, `absence-unproven` (read-status
+rule 18). A range the endpoint does not state for the sender filter, one that begins after the position, or one that
+ends before the checkpoint the search resumes after or a position's head, an endpoint behind the search, is
+unreadable `history-gap`. The digest's own read rejected is unreadable `transport`; its answer out of the reader's
+form `unparseable`; transaction bytes over the bound `too-large`; a reader for another network `chain-mismatch`; a
+ref, a reader, a query or a search position that is not one, a ref whose position is not a checkpoint sequence number
+below 2^64 as a bigint and a checkpoint digest in base58 among them, is `unparseable`, with nothing read.
 
 #### Parameters
 
@@ -526,6 +536,12 @@ reader, a query or a search position that is not one is `unparseable`, with noth
 `Promise`\<[`SuiStatus`](#suistatus)\>
 
 ## References
+
+### AtIssue
+
+Re-exports [AtIssue](index.md#atissue)
+
+***
 
 ### Broadcaster
 

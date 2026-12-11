@@ -162,6 +162,7 @@ The reference the `auth-capture` reads take.
 
 | Property | Modifier | Type | Description | Inherited from |
 | ------ | ------ | ------ | ------ | ------ |
+| <a id="property-agreement"></a> `agreement?` | `readonly` | [`AgreedAt`](index.md#agreedat)\<`bigint`, `` `0x${string}` ``\> | On a pairing at coverage `none`, the agreement the payment follows, as the option the payment answers states it: its transaction on this network, or the position it settled by. The pairing's `reference` takes it from that option alone; absent where it states none, and on every pairing at coverage `full`. | [`X402EvmRefBase`](#x402evmrefbase).[`agreement`](#property-agreement-6) |
 | <a id="property-asset"></a> `asset` | `readonly` | `` `0x${string}` `` | - | - |
 | <a id="property-escrow"></a> `escrow` | `readonly` | `` `0x${string}` `` | The escrow deployment and the event of the option's flow. | - |
 | <a id="property-event"></a> `event` | `readonly` | `` `0x${string}` `` | - | - |
@@ -171,6 +172,7 @@ The reference the `auth-capture` reads take.
 | <a id="property-payee"></a> `payee` | `readonly` | `string` | - | [`X402EvmRefBase`](#x402evmrefbase).[`payee`](#property-payee-8) |
 | <a id="property-payer"></a> `payer` | `readonly` | `` `0x${string}` `` | The escrow's `PaymentInfo.payer`, the token authorization's signer. | - |
 | <a id="property-paymentid"></a> `paymentId` | `readonly` | `` `0x${string}` `` | The escrow's payment hash of the presented `PaymentInfo`, and that hash with payer zero, the signed nonce. | - |
+| <a id="property-position"></a> `position?` | `readonly` | [`AtIssue`](index.md#atissue)\<`bigint`, `` `0x${string}` ``\> | The position at issue the option the payment answers states, as the seller issued it (read-status rule 4): a block number and that block's hash. The pairing's `reference` takes it from that option alone; absent where it states none. | [`X402EvmRefBase`](#x402evmrefbase).[`position`](#property-position-7) |
 | <a id="property-salt"></a> `salt` | `readonly` | `` `0x${string}` `` | `PaymentInfo.salt`: H, or the commitment to the receiver authorizer, the policy and H. | - |
 | <a id="property-scheme"></a> `scheme` | `readonly` | `"permit2"` \| `"eip3009"` | - | - |
 | <a id="property-signaturenonce"></a> `signatureNonce` | `readonly` | `` `0x${string}` `` | - | - |
@@ -193,6 +195,7 @@ nonce, its bound and the amount it moves.
 
 | Property | Modifier | Type | Description | Inherited from |
 | ------ | ------ | ------ | ------ | ------ |
+| <a id="property-agreement-1"></a> `agreement?` | `readonly` | [`AgreedAt`](index.md#agreedat)\<`bigint`, `` `0x${string}` ``\> | On a pairing at coverage `none`, the agreement the payment follows, as the option the payment answers states it: its transaction on this network, or the position it settled by. The pairing's `reference` takes it from that option alone; absent where it states none, and on every pairing at coverage `full`. | [`X402EvmRefBase`](#x402evmrefbase).[`agreement`](#property-agreement-6) |
 | <a id="property-amount"></a> `amount` | `readonly` | `string` | - | - |
 | <a id="property-asset-1"></a> `asset` | `readonly` | `` `0x${string}` `` | The channel's token. | - |
 | <a id="property-channel"></a> `channel` | `readonly` | `` `0x${string}` `` | The channel id, and the config's other members. | - |
@@ -202,6 +205,7 @@ nonce, its bound and the amount it moves.
 | <a id="property-payee-1"></a> `payee` | `readonly` | `string` | - | [`X402EvmRefBase`](#x402evmrefbase).[`payee`](#property-payee-8) |
 | <a id="property-payer-1"></a> `payer` | `readonly` | `` `0x${string}` `` | The channel's payer, the deposit authorization's signer. | - |
 | <a id="property-payerauthorizer"></a> `payerAuthorizer` | `readonly` | `` `0x${string}` `` | - | - |
+| <a id="property-position-1"></a> `position?` | `readonly` | [`AtIssue`](index.md#atissue)\<`bigint`, `` `0x${string}` ``\> | The position at issue the option the payment answers states, as the seller issued it (read-status rule 4): a block number and that block's hash. The pairing's `reference` takes it from that option alone; absent where it states none. | [`X402EvmRefBase`](#x402evmrefbase).[`position`](#property-position-7) |
 | <a id="property-receiver"></a> `receiver` | `readonly` | `` `0x${string}` `` | - | - |
 | <a id="property-receiverauthorizer"></a> `receiverAuthorizer` | `readonly` | `` `0x${string}` `` | - | - |
 | <a id="property-refundauthorizer"></a> `refundAuthorizer?` | `readonly` | `` `0x${string}` `` | In the scheme's refund-authorizer mode, the option's refund authorizer, whose 20 bytes end the channel salt: H is then the deposit authorization's salt, or the permit's nonce, and not the channel salt. | - |
@@ -236,15 +240,21 @@ The reference the `exact` EIP-3009 read takes.
 
 - [`X402EvmRefBase`](#x402evmrefbase)
 
+#### Extended by
+
+- [`TempoSettlementRef`](x402.md#temposettlementref)
+
 #### Properties
 
 | Property | Modifier | Type | Description | Inherited from |
 | ------ | ------ | ------ | ------ | ------ |
+| <a id="property-agreement-2"></a> `agreement?` | `readonly` | [`AgreedAt`](index.md#agreedat)\<`bigint`, `` `0x${string}` ``\> | On a pairing at coverage `none`, the agreement the payment follows, as the option the payment answers states it: its transaction on this network, or the position it settled by. The pairing's `reference` takes it from that option alone; absent where it states none, and on every pairing at coverage `full`. | [`X402EvmRefBase`](#x402evmrefbase).[`agreement`](#property-agreement-6) |
 | <a id="property-asset-2"></a> `asset` | `readonly` | `` `0x${string}` `` | The token under whose domain the authorization is signed, the option's `asset`. | - |
 | <a id="property-h-2"></a> `h` | `readonly` | `` `0x${string}` `` | - | [`X402EvmRefBase`](#x402evmrefbase).[`h`](#property-h-5) |
 | <a id="property-network-2"></a> `network` | `readonly` | `` `eip155:${string}` `` | - | [`X402EvmRefBase`](#x402evmrefbase).[`network`](#property-network-9) |
 | <a id="property-payee-2"></a> `payee` | `readonly` | `string` | - | [`X402EvmRefBase`](#x402evmrefbase).[`payee`](#property-payee-8) |
 | <a id="property-payer-2"></a> `payer` | `readonly` | `` `0x${string}` `` | The authorization's `from`, the signer of H. | - |
+| <a id="property-position-2"></a> `position?` | `readonly` | [`AtIssue`](index.md#atissue)\<`bigint`, `` `0x${string}` ``\> | The position at issue the option the payment answers states, as the seller issued it (read-status rule 4): a block number and that block's hash. The pairing's `reference` takes it from that option alone; absent where it states none. | [`X402EvmRefBase`](#x402evmrefbase).[`position`](#property-position-7) |
 | <a id="property-presented"></a> `presented` | `readonly` | [`Signed`](#signed) | The members of the payment presented: the token, `from`, `to`, `value` and `nonce`, lowercase, value in decimal. | - |
 | <a id="property-transaction-2"></a> `transaction?` | `readonly` | `` `0x${string}` `` | A transaction a settler or the caller named, read beside the search; never needed. | [`X402EvmRefBase`](#x402evmrefbase).[`transaction`](#property-transaction-7) |
 | <a id="property-validbefore"></a> `validBefore` | `readonly` | `string` | The authorization's `validBefore`, in decimal: the lapse's deadline, no member compared. | - |
@@ -288,11 +298,13 @@ The reference the ERC-7710 reads take.
 
 | Property | Modifier | Type | Description | Inherited from |
 | ------ | ------ | ------ | ------ | ------ |
+| <a id="property-agreement-3"></a> `agreement?` | `readonly` | [`AgreedAt`](index.md#agreedat)\<`bigint`, `` `0x${string}` ``\> | On a pairing at coverage `none`, the agreement the payment follows, as the option the payment answers states it: its transaction on this network, or the position it settled by. The pairing's `reference` takes it from that option alone; absent where it states none, and on every pairing at coverage `full`. | [`X402EvmRefBase`](#x402evmrefbase).[`agreement`](#property-agreement-6) |
 | <a id="property-asset-3"></a> `asset` | `readonly` | `` `0x${string}` `` | - | - |
 | <a id="property-h-3"></a> `h` | `readonly` | `` `0x${string}` `` | - | [`X402EvmRefBase`](#x402evmrefbase).[`h`](#property-h-5) |
 | <a id="property-network-3"></a> `network` | `readonly` | `` `eip155:${string}` `` | - | [`X402EvmRefBase`](#x402evmrefbase).[`network`](#property-network-9) |
 | <a id="property-payee-3"></a> `payee` | `readonly` | `string` | - | [`X402EvmRefBase`](#x402evmrefbase).[`payee`](#property-payee-8) |
 | <a id="property-payer-3"></a> `payer` | `readonly` | `` `0x${string}` `` | The payment's `delegator`: at the salt level the root delegator, whose account the transfer comes from. | - |
+| <a id="property-position-3"></a> `position?` | `readonly` | [`AtIssue`](index.md#atissue)\<`bigint`, `` `0x${string}` ``\> | The position at issue the option the payment answers states, as the seller issued it (read-status rule 4): a block number and that block's hash. The pairing's `reference` takes it from that option alone; absent where it states none. | [`X402EvmRefBase`](#x402evmrefbase).[`position`](#property-position-7) |
 | <a id="property-presented-1"></a> `presented?` | `readonly` | `Readonly`\<`Record`\<`string`, `string`\>\> | The payment presented: `delegation`, the EIP-712 hash of the leaf delegation its permission context encodes (`delegationHash`), which covers the leaf's caveats and, through its `authority`, every delegation above it, and which `status` compares with the leaf a `RedeemedDelegation` log carries. Absent where the context does not decode as the reference manager's: the read then shows no member, and `presented` is `unshown`. | - |
 | <a id="property-transaction-3"></a> `transaction?` | `readonly` | `` `0x${string}` `` | A transaction a settler or the caller named, read beside the search; never needed. | [`X402EvmRefBase`](#x402evmrefbase).[`transaction`](#property-transaction-7) |
 
@@ -324,27 +336,31 @@ receipt from before Byzantium gives `root`, the state root after its transaction
 ### EvmCursor
 
 The search's position, which a `pending` answer returns and the next call takes: `block`, the block the search
-resumes from; `found`, the hash of the transaction an earlier call met that consumed the single-use value, which
-the next call reads again by its hash, since the range it resumes from no longer lists it, so that a search resumed
+resumes from; `found`, the hash of the transaction an earlier call met that consumed the single-use value, which the
+next call reads again by its hash, since the range it resumes from no longer lists it, so that a search resumed
 across calls answers as one read whole in one call; `span`, the blocks of the last page the endpoint answered, from
 which the next call's first page asks twice as many, at most `SEARCH_PAGE_BLOCKS`; and `below`, where the read has
-begun to look below the position the caller gave for the transaction that consumed the value, the lowest block it
-has read down to, every block from it to that position read, the next page ending one block below it, or the block
-after that position where it has read nothing there yet; and `undecoded`, the hashes of
-the transactions the search met in the calls before and could not decode, in the order it met them, which `decide`
-writes (read-status rule 19): the search reads on past each, and the next call names each again without reading it
-again; and `walk`, on a Tempo read whose value reads consumed and whose search met no transaction that consumed it,
-how far the walk down from the head to the block that consumed it, and through that block's transactions, has read
-(`EvmWalk`), so that the next call resumes it there; and `proof`, where the read has begun the block walk of the
-profile `eip155-block-walk`, which then is the search for H from the block after the position given to the latest
-head, the log listing no longer read, how far it has read and the search it walks (`EvmProof`), the transaction
-`found` carries then lying below its `next`. `found` is absent where no call met such a transaction, and on a read that carries none; `span`
-where the endpoint answered every page at `SEARCH_PAGE_BLOCKS`; `below` where the read has not begun to read below
-the position given; `undecoded` where the search met no transaction it could not decode; `walk` where no walk has
-begun, or where one found the transaction that consumed the value and read it; `proof` where no block walk has begun.
+begun to look below the position at issue its reference states for the transaction that consumed the value, the
+lowest block it has read down to, every block from it to that position read, the next page ending one block below it,
+or the block after that position where it has read nothing there yet; and `undecoded`, the hashes of the transactions
+the search met in the calls before and could not decode, in the order it met them, which `decide` writes (read-status
+rule 19): the search reads on past each, and the next call names each again without reading it again; and `walk`, on
+a Tempo read whose value reads consumed and whose search met no transaction that consumed it, how far the walk down
+from the head to the block that consumed it, and through that block's transactions, has read (`EvmWalk`), so that the
+next call resumes it there; and `proof`, where the read has begun the block walk of the profile `eip155-block-walk`,
+which then is the search a `failed` answer rests on, from the block after the position at issue to the head it is
+fixed to read to (`EvmProof.end`), how far it has read and the search it walks (`EvmProof`), the pages from `block`
+to the latest head read beside it; and `acts`, on a read whose search can prove absence, each act the search found
+above the final head, by its transaction and the block it was seen in, which the next call reads by its hash before
+anything else (`carriedActs`). `found`
+is absent where no call met such a transaction, and on a read that carries none; `span` where the endpoint answered
+every page at `SEARCH_PAGE_BLOCKS`; `below` where the read has not begun to read below the position at issue;
+`undecoded` where the search met no transaction it could not decode; `walk` where no walk has begun, or where one
+found the transaction that consumed the value and read it; `proof` where no block walk has begun; `acts` where no
+act the search found lies above the final head.
 Only `block`, `below`, `walk` and `proof` move the search: a position is past another where its `block` is later, or,
-at the same block, its `below` lower, or, at the same block and `below`, its `walk` further on, or, at the same block,
-`below` and `walk`, its `proof` further on (`movedOn`).
+at the same block, its `below` lower, or, at the same block and `below`, its `walk` further on, or, at the same
+block, `below` and `walk`, its `proof` further on (`movedOn`).
 
 #### Extends
 
@@ -354,6 +370,7 @@ at the same block, its `below` lower, or, at the same block and `below`, its `wa
 
 | Property | Modifier | Type | Inherited from |
 | ------ | ------ | ------ | ------ |
+| <a id="property-acts"></a> `acts?` | `readonly` | readonly `object`[] | - |
 | <a id="property-below"></a> `below?` | `readonly` | `bigint` | - |
 | <a id="property-block"></a> `block` | `readonly` | `bigint` | - |
 | <a id="property-found"></a> `found?` | `readonly` | `` `0x${string}` `` | - |
@@ -403,18 +420,24 @@ One receipt log: the emitter, its topics and its data.
 ### EvmProof
 
 The block walk's position, carried in `EvmCursor.proof`: `from`, the block it began at, the block after the position
-the caller gave; `filters`, the digest of the network, the search's filters and the values the read binds the search
-to, where it binds any (`searchDigest`); `next`, the next block it reads; `parent`, the hash of block `next − 1` as it
-read it, absent where it has read nothing; and `settled`, the highest block it read at or below the final head of the
-call that read it, with its hash, absent where it has read none. Every block from `from` to `next − 1` has been read,
-each linked to the one before it, and every log a filter matches in it was found. A read refuses a position whose
-`from` or `filters` is not its own (`unparseable`), so that a position carried from another sale's search, or given
-with another position, is never read as this search's.
+at issue the read's reference states; `end`, the block it reads to, fixed when it began at the latest head of that
+call, the first that read, at the final mark, that the instrument presented can land no more, so that a chain that
+makes blocks faster than a reader serves them never keeps the walk from its end; `filters`, the digest of the
+network, the search's filters, the values the read binds the search to, the hash the position at issue states and
+the instrument presented with its bound among them (`searchDigest`), and `end` (`proofDigest`); `next`, the next
+block it reads; `parent`, the hash of block `next − 1` as it read it, absent where it has read nothing; and
+`settled`, the highest block it read at or below the final head of the call that read it, with its hash, absent
+where it has read none. Every block from `from` to `next − 1` has been read, the first linked to the block at the
+position at issue by the hash the position states, each other to the one before it, and every log a filter matches
+in it was found. A read refuses a position whose `from` or `filters` is not its own (`unparseable`, `isOfSearch`),
+so that a position carried from another payment's search, or made under another stated position, its number or its
+hash, or one whose `end` was edited, is never read as this search's.
 
 #### Properties
 
 | Property | Modifier | Type |
 | ------ | ------ | ------ |
+| <a id="property-end"></a> `end` | `readonly` | `bigint` |
 | <a id="property-filters"></a> `filters` | `readonly` | `` `0x${string}` `` |
 | <a id="property-from"></a> `from` | `readonly` | `bigint` |
 | <a id="property-next"></a> `next` | `readonly` | `bigint` |
@@ -427,11 +450,11 @@ with another position, is never read as this search's.
 
 ### EvmReader
 
-Bounded, read-only calls against one network's endpoint. Every failure rejects, for example with `ReaderError`; a
-rejected `receipt`, `transaction` or `call` reads as unreadable. A rejected `blockNumber` counts as a mark not
-reached where a read places a receipt it has read against the marks; where a read takes the marks before anything
-else, as the x402 reads on eip155 do with a reader that has no `block`, a rejected `finalized` mark is unreadable and
-a rejected `safe` mark reads as the final one.
+Bounded, read-only calls against one network's endpoint. Every member is required: each read calls those it needs.
+Every failure rejects, for example with `ReaderError`; a rejected `receipt`, `transaction` or `call` reads as
+unreadable. A rejected `blockNumber` counts as a mark not reached where a read places a receipt it has read against
+the marks; where a read takes the marks before anything else, as the x402 reads on eip155 do through `block`, a
+rejected `finalized` mark is unreadable and a rejected `safe` mark reads as the final one.
 
 #### Extended by
 
@@ -445,13 +468,13 @@ a rejected `safe` mark reads as the final one.
 
 #### Methods
 
-##### block()?
+##### block()
 
-> `optional` **block**(`at`): `Promise`\<\{ `number`: `bigint`; `timestamp`: `bigint`; \}\>
+> **block**(`at`): `Promise`\<\{ `hash`: `` `0x${string}` ``; `number`: `bigint`; `timestamp`: `bigint`; \}\>
 
-`eth_getBlockByNumber(at, false)`: its number and timestamp. Rejects with a `ReaderError` of kind `history` where the
-endpoint does not hold that block. Absent where the reader reads no block; a read that needs a block's time then
-reads no lapse.
+`eth_getBlockByNumber(at, false)`: its `number`, its `timestamp` and its `hash`, by which a read holds the position
+at issue to the chain (`positionHeld`), and a read of a payment at coverage `none` a stated agreement's position.
+Rejects with a `ReaderError` of kind `history` where the endpoint does not hold that block.
 
 ###### Parameters
 
@@ -461,7 +484,7 @@ reads no lapse.
 
 ###### Returns
 
-`Promise`\<\{ `number`: `bigint`; `timestamp`: `bigint`; \}\>
+`Promise`\<\{ `hash`: `` `0x${string}` ``; `number`: `bigint`; `timestamp`: `bigint`; \}\>
 
 ##### blockNumber()
 
@@ -479,16 +502,16 @@ reads no lapse.
 
 `Promise`\<`bigint`\>
 
-##### blockReceipts()?
+##### blockReceipts()
 
-> `optional` **blockReceipts**(`header`): `Promise`\<readonly [`EvmBlockReceipt`](#evmblockreceipt)[] \| `null`\>
+> **blockReceipts**(`header`): `Promise`\<readonly [`EvmBlockReceipt`](#evmblockreceipt)[] \| `null`\>
 
 `eth_getBlockReceipts(header.hash)`: the receipts of the block `header` names, in order; `null` where the endpoint
 holds none. The walk holds the answer whole to the header's `receiptsRoot`, so lcp sets no bound on it and derives
 none: a bound derived from the header's `gasUsed` would not admit what a chain adds outside its gas, as Polygon's
 state-sync receipt (`0x7f`) holds logs and uses none (block 98,792,256: 18 logs, `gasUsed` 0). A reader that bounds
 the answer, or the time it takes, ends the walk at a block whose answer is over its bound, `too-large` or `timeout`,
-at every later call. Absent where the reader reads no block's receipts: the read makes no walk.
+at every later call.
 
 ###### Parameters
 
@@ -518,15 +541,14 @@ at every later call. Absent where the reader reads no block's receipts: the read
 
 `Promise`\<`` `0x${string}` ``\>
 
-##### headers()?
+##### headers()
 
-> `optional` **headers**(`from`, `to`): `Promise`\<readonly ([`EvmHeader`](#evmheader) \| `null`)[]\>
+> **headers**(`from`, `to`): `Promise`\<readonly ([`EvmHeader`](#evmheader) \| `null`)[]\>
 
 The headers of blocks `from` to `to`, in order from `from`: as many as the reader serves in one call and at least
 one, `null` in place of a block the endpoint does not hold (`eth_getHeaderByNumber`, or `eth_getBlockByNumber(n,
 false)`). With `blockReceipts` and `raw`, it lets a read make the block walk of the profile `eip155-block-walk` on a
-network that profile lists, whose search proves absence. Absent where the reader reads no headers: the read makes no
-walk, and its log search proves no absence.
+network that profile lists, whose search proves absence.
 
 ###### Parameters
 
@@ -539,14 +561,13 @@ walk, and its log search proves no absence.
 
 `Promise`\<readonly ([`EvmHeader`](#evmheader) \| `null`)[]\>
 
-##### logs()?
+##### logs()
 
-> `optional` **logs**(`filter`): `Promise`\<readonly [`EvmLogEntry`](#evmlogentry)[]\>
+> **logs**(`filter`): `Promise`\<readonly [`EvmLogEntry`](#evmlogentry)[]\>
 
 `eth_getLogs` over `fromBlock` to `toBlock`: `address` absent, every contract's; a topic `null`, any value there.
 Rejects with a `ReaderError` of kind `too-large` for a range the endpoint refuses, and of kind `history` where the
-endpoint does not hold the history of the range. Absent where the reader makes no log query: a read that needs a
-search then holds its search open and answers no `failed` that rests on one.
+endpoint does not hold the history of the range.
 
 ###### Parameters
 
@@ -562,13 +583,13 @@ search then holds its search open and answers no `failed` that rests on one.
 
 `Promise`\<readonly [`EvmLogEntry`](#evmlogentry)[]\>
 
-##### raw()?
+##### raw()
 
-> `optional` **raw**(`tx`): `Promise`\<`` `0x${string}` `` \| `null`\>
+> **raw**(`tx`): `Promise`\<`` `0x${string}` `` \| `null`\>
 
 `eth_getRawTransactionByHash`: the signed transaction's bytes, whose keccak-256 is its hash; `null`, or `0x`, where
 the endpoint holds none. The block walk reads it for each receipt it keeps, to hold the hash the endpoint names the
-receipt by to the transaction's own bytes. Absent where the reader reads no signed bytes: the read makes no walk.
+receipt by to the transaction's own bytes.
 
 ###### Parameters
 
@@ -619,7 +640,8 @@ the reader's form, and every read takes it as one.
 
 ### EvmReadRefBase
 
-The reference every read over `statusOf` takes: the network, the option's payee, and a named transaction as a hint.
+The reference every read over `statusOf` takes: the network, the option's payee, the position at issue where the
+option states one, and a named transaction as a hint.
 
 #### Extended by
 
@@ -630,8 +652,10 @@ The reference every read over `statusOf` takes: the network, the option's payee,
 
 | Property | Modifier | Type | Description |
 | ------ | ------ | ------ | ------ |
+| <a id="property-agreement-4"></a> `agreement?` | `readonly` | [`AgreedAt`](index.md#agreedat)\<`bigint`, `` `0x${string}` ``\> | On a pairing at coverage `none`, the agreement the payment follows, as the option the payment answers states it: its transaction on this network, or the position it settled by. The pairing's `reference` takes it from that option alone; absent where it states none, and on every pairing at coverage `full`. |
 | <a id="property-network-5"></a> `network` | `readonly` | `` `eip155:${string}` `` | - |
 | <a id="property-payee-4"></a> `payee` | `readonly` | `string` | - |
+| <a id="property-position-4"></a> `position?` | `readonly` | [`AtIssue`](index.md#atissue)\<`bigint`, `` `0x${string}` ``\> | The position at issue the option the payment answers states, as the seller issued it (read-status rule 4): a block number and that block's hash. The pairing's `reference` takes it from that option alone; absent where it states none. |
 | <a id="property-transaction-4"></a> `transaction?` | `readonly` | `` `0x${string}` `` | A transaction a settler or the caller named, read beside the search; never needed. |
 
 ***
@@ -674,6 +698,7 @@ The read keys for a later settlement read of an EVM payment, and nothing else.
 | <a id="property-bindinglog"></a> `bindingLog?` | \{ address: \`0x$\{string\}\`; topic0: \`0x$\{string\}\`; value: \`0x$\{string\}\`; \} & (\{ index: 2 \| 1 \| 3; \} \| \{ dataWord: number; \}) | The log carrying H or its commitment: in topic `index`, or in 32-byte data word `dataWord`. |
 | <a id="property-network-6"></a> `network` | `` `eip155:${string}` `` \| [`HederaNetwork`](#hederanetwork) | - |
 | <a id="property-payee-5"></a> `payee` | `string` | The option's payee, which `reference` takes from the option the payment answers. |
+| <a id="property-position-5"></a> `position?` | [`AtIssue`](index.md#atissue)\<`bigint`, `` `0x${string}` ``\> | The position at issue the option the payment answers states, as the seller issued it (read-status rule 4): a block number and that block's hash. The pairing's `reference` takes it from that option alone, and `status` starts its read from it (`startOf`); absent where the option states none. |
 | <a id="property-search"></a> `search?` | `object` | The log filter that finds the transaction when none is named; absent, only a named transaction is read. |
 | `search.address` | `` `0x${string}` `` | - |
 | `search.topics` | readonly (`` `0x${string}` `` \| `null`)[] | - |
@@ -781,12 +806,14 @@ The reference the Permit2 reads take.
 
 | Property | Modifier | Type | Description | Inherited from |
 | ------ | ------ | ------ | ------ | ------ |
+| <a id="property-agreement-5"></a> `agreement?` | `readonly` | [`AgreedAt`](index.md#agreedat)\<`bigint`, `` `0x${string}` ``\> | On a pairing at coverage `none`, the agreement the payment follows, as the option the payment answers states it: its transaction on this network, or the position it settled by. The pairing's `reference` takes it from that option alone; absent where it states none, and on every pairing at coverage `full`. | [`X402EvmRefBase`](#x402evmrefbase).[`agreement`](#property-agreement-6) |
 | <a id="property-asset-5"></a> `asset` | `readonly` | `` `0x${string}` `` | - | - |
 | <a id="property-deadline"></a> `deadline` | `readonly` | `string` | The permit's `deadline`, in decimal. | - |
 | <a id="property-h-4"></a> `h` | `readonly` | `` `0x${string}` `` | - | [`X402EvmRefBase`](#x402evmrefbase).[`h`](#property-h-5) |
 | <a id="property-network-8"></a> `network` | `readonly` | `` `eip155:${string}` `` | - | [`X402EvmRefBase`](#x402evmrefbase).[`network`](#property-network-9) |
 | <a id="property-payee-7"></a> `payee` | `readonly` | `string` | - | [`X402EvmRefBase`](#x402evmrefbase).[`payee`](#property-payee-8) |
 | <a id="property-payer-5"></a> `payer` | `readonly` | `` `0x${string}` `` | The permit's owner, the signer of H. | - |
+| <a id="property-position-6"></a> `position?` | `readonly` | [`AtIssue`](index.md#atissue)\<`bigint`, `` `0x${string}` ``\> | The position at issue the option the payment answers states, as the seller issued it (read-status rule 4): a block number and that block's hash. The pairing's `reference` takes it from that option alone; absent where it states none. | [`X402EvmRefBase`](#x402evmrefbase).[`position`](#property-position-7) |
 | <a id="property-presented-2"></a> `presented` | `readonly` | [`Signed`](#signed) | The members of the payment presented: the permit's `token`, `amount`, `nonce` and `deadline`, its `spender`, the `owner`, and the witness's `to` and `validAfter`, with `facilitator` on `upto`. | - |
 | <a id="property-transaction-6"></a> `transaction?` | `readonly` | `` `0x${string}` `` | A transaction a settler or the caller named, read beside the search; never needed. | [`X402EvmRefBase`](#x402evmrefbase).[`transaction`](#property-transaction-7) |
 
@@ -872,9 +899,11 @@ The reference every x402 eip155 read takes: `EvmReadRefBase` and H.
 
 | Property | Modifier | Type | Description | Inherited from |
 | ------ | ------ | ------ | ------ | ------ |
+| <a id="property-agreement-6"></a> `agreement?` | `readonly` | [`AgreedAt`](index.md#agreedat)\<`bigint`, `` `0x${string}` ``\> | On a pairing at coverage `none`, the agreement the payment follows, as the option the payment answers states it: its transaction on this network, or the position it settled by. The pairing's `reference` takes it from that option alone; absent where it states none, and on every pairing at coverage `full`. | [`EvmReadRefBase`](#evmreadrefbase).[`agreement`](#property-agreement-4) |
 | <a id="property-h-5"></a> `h` | `readonly` | `` `0x${string}` `` | - | - |
 | <a id="property-network-9"></a> `network` | `readonly` | `` `eip155:${string}` `` | - | [`EvmReadRefBase`](#evmreadrefbase).[`network`](#property-network-5) |
 | <a id="property-payee-8"></a> `payee` | `readonly` | `string` | - | [`EvmReadRefBase`](#evmreadrefbase).[`payee`](#property-payee-4) |
+| <a id="property-position-7"></a> `position?` | `readonly` | [`AtIssue`](index.md#atissue)\<`bigint`, `` `0x${string}` ``\> | The position at issue the option the payment answers states, as the seller issued it (read-status rule 4): a block number and that block's hash. The pairing's `reference` takes it from that option alone; absent where it states none. | [`EvmReadRefBase`](#evmreadrefbase).[`position`](#property-position-4) |
 | <a id="property-transaction-7"></a> `transaction?` | `readonly` | `` `0x${string}` `` | A transaction a settler or the caller named, read beside the search; never needed. | [`EvmReadRefBase`](#evmreadrefbase).[`transaction`](#property-transaction-4) |
 
 ## Type Aliases
@@ -1007,9 +1036,11 @@ The chain ids on which an `erc7710` payment through `DELEGATION_MANAGER` is read
 > `const` **eip3009Status**: (`ref`, `reader`, `query`) => `Promise`\<[`StatusAnswer`](index.md#statusanswer)\<`bigint`, [`EvmMark`](ap2.md#evmmark), [`EvmCursor`](#evmcursor)\>\>
 
 `status` of `x402/exact/eip155/eip3009`. Its search is a listing of logs, which proves no absence; through a reader
-with `headers`, `blockReceipts` and `raw`, from a position the caller gives, on a network the profile
-`eip155-block-walk` lists, the read walks the blocks where it would otherwise answer `absence-unproven`, and the walk,
-read whole, proves absence.
+with `headers`, `blockReceipts` and `raw`, from the position at issue the reference states (`position`, which
+`reference` takes from the option the payment answers), on a network the profile `eip155-block-walk` lists, the read
+walks the blocks from the first call that reads, at the final mark, that the instrument presented can land no more,
+from the block after that position, whose hash it holds to the one the position states, to the latest head of that
+call, and the walk, read whole, proves absence through the lower of that head and the final head.
 
 #### Parameters
 
@@ -1166,7 +1197,8 @@ Whether `authorizer` had used the payment's pull authorization, `ref.authorizati
 `nonceBitmap(authorizer, nonce >> 8)` for `permit2`, whose bit `nonce & 0xff` is then read. A reader for another
 network than `ref.network` is `evm/wrong-reader`. A failed call, or an answer that is not one 32-byte word (for
 `eip3009`, one holding 0 or 1), is `evm/unreadable`. A ref with no well-formed `authorization`, an authorizer that
-is not an address, or a block that is not a non-negative bigint is `evm/field-malformed`.
+is not an address, or a block that is not a non-negative bigint is `evm/field-malformed`, and an authorizer, or an
+address of the authorization, whose letters mix cases and are not its EIP-55 checksum `eip155/address-checksum`.
 
 #### Parameters
 
@@ -1237,8 +1269,9 @@ is `evm/unreadable`; no receipt (`null`) is `evm/not-found`. A reverted transact
 `finalized` mark; above it, or where that mark cannot be read, each is `evm/not-final`, a read to repeat: a block
 above the mark can be replaced by one in which the transaction succeeds or holds other logs, and a refusal names no
 mark. The mark is read only for those. An input or reader that is not an object, a reader for another network, a `tx`
-that is not a 32-byte hash, or an option whose `asset` is not an address, is `evm/wrong-reader`, with nothing read.
-At most two calls.
+that is not a 32-byte hash, or an option whose `asset` is not an address, is `evm/wrong-reader`, and an `asset` whose
+letters mix cases and are not its EIP-55 checksum `eip155/address-checksum`, each with nothing read. At most two
+calls.
 
 #### Parameters
 
@@ -1296,15 +1329,18 @@ event of one contract, as Tempo's `TransferWithMemo` carries the memo and the tr
 the transfer counts only from a log that carries the binding. Where the binding log is the DelegationManager's
 `RedeemedDelegation`, only a leaf's log carries it: one whose delegate (data word 1) is the redeemer (topic 2) or the
 wildcard delegate, as `redeemedLeafRecover` reads it. The transfer's `from` is then that leaf's root delegator
-(topic 1); two leaves of one root delegator redeemed in one transaction are read alike, so one transfer from it
-counts for either. Settled carries the highest finality mark reached and the receipt's block as the position: the act
-at that mark, `settled` at or above the finality asked for and `below-mark` under it. A receipt the reader does not
-hold, a reverted one, a missing log, and a transfer a Tempo receive policy sent to `RECEIVE_POLICY_GUARD` are no act,
-and with no search for H yet answer `pending` `search-incomplete`. A reader that rejects is unreadable by its error
+(topic 1); two leaves of one root delegator redeemed in one transaction are read alike, so one transfer from it counts
+for either. Settled carries the highest finality mark reached and the receipt's block as the position: the act at that
+mark, `settled` at or above the finality asked for and `below-mark` under it. A receipt the reader does not hold, a
+reverted one, a missing log, and a transfer a Tempo receive policy sent to `RECEIVE_POLICY_GUARD` are no act, and
+with no search for H yet answer `pending` `search-incomplete`, with no range left (`rangeLeft` false), since no call
+makes that search: no answer is `failed`, with a position at issue (`position`, `startOf`) or with none, and every
+`pending` answer states no range left, `below-mark` included. A reader that rejects is unreadable by its error
 (`rejected`), a reader for another network `chain-mismatch`, and a ref whose `transaction` is not a 32-byte hash, or
 whose `bindingLog` or `transferLog` is present and not of the form a reference writes, a malformed reader answer, a
-receipt that names another transaction than the ref's among them, or a query that is not one `status` takes,
-`unparseable`, with nothing read for a ref or a query. At most three calls.
+receipt that names another transaction than the ref's among them, a ref whose `position` is out of form (`startOf`),
+or a query that is not one `status` takes, `unparseable`, with nothing read for a ref's position or a query. At most
+three calls.
 
 #### Parameters
 
@@ -1351,9 +1387,9 @@ witness gives `PermitWitnessTransferFrom`, or `PermitBatchWitnessTransferFrom` w
 a witness that is not an object; whose `type` is not an upper-case letter followed by up to 63 letters and digits, or
 is `TokenPermissions` or starts with `Permit`; whose `fields` is not an array of objects with a string `name` and
 `type`; whose `value` is not an object; or whose `value` holds, for a field of type `address`, a member that is not an
-address (`isAddress`: one whose letters mix cases is its EIP-55 checksum). Every address it writes, the domain's
-`verifyingContract`, each token, the
-`spender` and each witness member whose field type is `address`, is written as `signableAddress` gives it.
+address. An address whose letters mix cases and are not its EIP-55 checksum is refused `eip155/address-checksum`.
+Every address it writes, the domain's `verifyingContract`, each token, the `spender` and each witness member whose
+field type is `address`, is written as `signableAddress` gives it.
 
 #### Parameters
 
@@ -1398,6 +1434,12 @@ big-endian uint256. `authorizationIdDigest(from, to, value)` equals `transferDig
 `Promise`\<[`Refusal`](index.md#refusal) \| `` `0x${string}` ``\>
 
 ## References
+
+### AtIssue
+
+Re-exports [AtIssue](index.md#atissue)
+
+***
 
 ### EvmMark
 
