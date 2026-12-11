@@ -37,6 +37,7 @@ import {
 } from "./internal/read.js";
 import { bigintOrder, isQuery, ledgerOf } from "./internal/read-ledger.js";
 import { bigintAtIssue, isAtIssue, type AtIssue } from "./internal/position.js";
+import { heldToLedger, issuedIs } from "./internal/issue-hash.js";
 import type { Entry } from "./internal/registry.js";
 import type { MppChallenge } from "./mpp-challenge.js";
 export type { Broadcaster } from "./internal/broadcaster.js";
@@ -129,6 +130,11 @@ export interface CasperReader {
   nonceUsed(asset: PackageHash, from: CasperAddress, nonce: Uint8Array, height: bigint): Promise<boolean | null>;
   /** The page of the executed transactions of the block at `height` that starts at `start`; null where the node does not serve the block. */
   blockCalls(height: bigint, start: number): Promise<CasperBlockPage | null>;
+  /**
+   * `chain_get_block` at the block identifier `{Height}`: the block's `hash`, a `Version2` block's or a `Version1`
+   * one's, 64 lowercase hex digits; null where the node answers that it holds no such block (-32001).
+   */
+  blockHash(height: bigint): Promise<string | null>;
 }
 
 /**
@@ -148,9 +154,9 @@ export interface CasperRef {
   presented: CasperAuthorization;
   /**
    * The position at issue the option the payment answers states in `extra.legalContextPosition`, as the seller issued
-   * it (read-status rule 4): `number`, a block height, and `hash`, that block's hash as the option states it, 64 hex
-   * digits; `reference` gives it where the option states one. `status` reads from this position and from no other, and
-   * with none it reads with no position (read-status rule 18); it does not yet read the hash.
+   * it (read-status rule 4): `number`, a block height, and `hash`, that block's hash, 64 hex digits, to which `status`
+   * holds the ledger; `reference` gives it where the option states one. `status` reads from this position and from no
+   * other, and with none it reads with no position (read-status rule 18).
    */
   readonly position?: AtIssue<bigint>;
 }
@@ -162,7 +168,9 @@ export interface CasperRef {
  * next page of its transactions to read, the calls of that page already read, and the transaction that set the item
  * where an earlier page held it. `undecoded` holds the items the search could not decode, by their transactions, which
  * `decide` writes (read-status rule 19): the search reads on past each, and the next call names it again without
- * reading it again.
+ * reading it again. `issued` is the position at issue the search reads from, once a call held it to the ledger by its
+ * block's hash, so that no later call reads that block's hash again; one that is not the reference's is another
+ * search's.
  */
 export interface CasperCursor extends CarriesUndecoded {
   readonly unset?: bigint;
@@ -173,6 +181,7 @@ export interface CasperCursor extends CarriesUndecoded {
   /** The calls of the page that starts at `next` already read, which the next call passes over; given only with `block`. */
   readonly skip?: number;
   readonly found?: string;
+  readonly issued?: AtIssue<bigint>;
 }
 
 /**
@@ -412,6 +421,8 @@ async function readCasper(
   k: Keys,
   reader: CasperReader,
   query: DecideQuery<CasperRefRead, bigint, typeof FINAL, CasperCursor>,
+  position: AtIssue<bigint> | undefined,
+  mismatched: () => void,
 ): Promise<CasperFacts> {
   const nonce = hexBytes(k.nonce.slice(2));
   const usedAt = async (height: bigint): Promise<boolean> => {
@@ -422,17 +433,22 @@ async function readCasper(
   };
   const head = await reader.head();
   if (!isObject(head) || typeof head.height !== "bigint" || typeof head.timestamp !== "bigint") throw new Stop("unparseable");
-  // What every fact of the read states beside what it observed: the head it reached, and the position as it held it.
-  const base = { history: true, through: head.height, ...(query.after === undefined ? { start: "none" as const } : {}) };
   // A position at issue above the newest executed block is one the node has not reached (read-status rules 4 and 19).
   if (query.after !== undefined && query.after > head.height) {
     const at = query.search === undefined ? {} : { at: query.search };
     return { seen: [], search: { whole: false, ...at }, history: true, through: head.height, start: "above-head" };
   }
+  // Any other is held to the ledger by its block's hash before anything rests on it (`heldToLedger`). Where it is not
+  // held the read goes on, since an act it finds stands, and the answer states no absence.
+  const { issued, ...atIssue } = await heldToLedger(position, k.network, query.search, (h) => reader.blockHash(h), rejected);
+  if (atIssue.start === "mismatch") mismatched();
+  const tied = issued === undefined ? {} : { issued };
+  // What every fact of the read states beside what it observed: the head it reached, and the position as it held it.
+  const base = { history: true, through: head.height, ...atIssue };
   const lapsed = head.timestamp >= k.validBefore * 1000n;
   if (!(await usedAt(head.height))) {
     const value = { consumed: false, lapsed, mark: FINAL, head: { consumed: false } } as const;
-    return { seen: [], value, search: { whole: true, ...(query.search === undefined ? {} : { at: { unset: head.height } }) }, ...base };
+    return { seen: [], value, search: { whole: true, ...(query.search === undefined ? {} : { at: { unset: head.height, ...tied } }) }, ...base };
   }
   const value = { consumed: true, lapsed, mark: FINAL, head: { consumed: true } } as const;
   const cursor = query.search;
@@ -452,7 +468,7 @@ async function readCasper(
     const bisecting = (): CasperFacts => ({
       seen: [],
       value,
-      search: { whole: false, at: { ...(lo === undefined ? {} : { unset: lo }), set: hi } },
+      search: { whole: false, at: { ...(lo === undefined ? {} : { unset: lo }), set: hi, ...tied } },
       ...base,
     });
     try {
@@ -491,12 +507,13 @@ async function readCasper(
   }
   const seen: Seen<bigint, typeof FINAL>[] = [];
   const undecoded: Undecoded[] = [];
-  const position = (next: number, read: number): CasperCursor => ({
+  const placeAt = (next: number, read: number): CasperCursor => ({
     unset: block - 1n,
     block,
     next,
     ...(read === 0 ? {} : { skip: read }),
     ...(found === undefined ? {} : { found }),
+    ...tied,
   });
   // A call the read cannot decode is named, and the search reads on past it (read-status rule 19).
   const take = (tx: string, c: unknown): void => {
@@ -521,7 +538,7 @@ async function readCasper(
   // The page `at` and the calls of it read: the search's position, which moves with each call read and each page.
   let at = start;
   let read = skip;
-  const held = (): CasperFacts => ({ seen, value, search: { whole: false, at: position(at, read) }, undecoded, ...base });
+  const held = (): CasperFacts => ({ seen, value, search: { whole: false, at: placeAt(at, read) }, undecoded, ...base });
   // A read that ends the search keeps what was read, held at that read; at the position the call started from, nothing
   // was read that the next call would not read again, and the read reports its reason (`Facts.ended`).
   const ended = (reason: UnreadableReason): CasperFacts => (at === start && read === skip ? { ...held(), ended: reason } : held());
@@ -660,6 +677,10 @@ function presentedOf(c: CasperCall, asset: string, p: CasperAuthorization): "yes
  * position (read-status rules 4 and 18). A reference whose `position` is not a block height below 2^64 with a hash of
  * 64 hex digits is `unparseable`, with nothing read. A position at issue above the newest block the node has executed
  * is one it has not reached: `pending`, `search-incomplete`, with range left, the search position given carried back.
+ * Any other is held to the ledger by its block's hash (`CasperReader.blockHash`), once a search, whose position carries
+ * it held: a block the node holds under another hash proves nothing from the position, and the answer is `unreadable`,
+ * `position-mismatch`, unless the act is found (read-status rule 19); one it does not hold is `unreadable`,
+ * `history-gap`, and a read of it that fails `unreadable` by its reason, unless the act is found.
  * Where the reference states no position, an item already set at the lowest height the node serves, whose block lies
  * below the history the node serves, is `pending`, `search-incomplete`, with no range left, never `history-gap`; where
  * it states one it is `unreadable`, `history-gap`. The read of the item proves no absence, so the read answers no
@@ -675,7 +696,7 @@ export async function casperStatus(
   // The position the read starts from is the reference's (read-status rule 4).
   const after = startOf(ref);
   const asked = after === null ? undefined : fromReference(query, after);
-  if (asked === undefined || !isQuery(asked, MARKS) || (asked.search !== undefined && !isCursor(asked.search))) {
+  if (asked === undefined || !isQuery(asked, MARKS) || (asked.search !== undefined && !(isCursor(asked.search) && issuedIs(asked.search, ref)))) {
     return { state: "unreadable", reason: "unparseable", foreign: [] };
   }
   const k = await keysOf(ref, asked.act);
@@ -685,10 +706,12 @@ export async function casperStatus(
   const others = asked.others?.map((o) => ("transaction" in o && typeof o.transaction === "string" ? { transaction: o.transaction.toLowerCase() } : o));
   const q = { ...asked, ...(others === undefined ? {} : { others }) };
   let facts: CasperFacts;
+  let mismatch = false;
   try {
-    facts = await readCasper(k, reader, q);
+    facts = await readCasper(k, reader, q, ref.position, () => (mismatch = true));
   } catch (e) {
-    return { state: "unreadable", reason: rejected(e), foreign: [] };
+    // A position under another hash than the node's block is a fault no call passes, whatever read fails beside it.
+    return { state: "unreadable", reason: mismatch ? "position-mismatch" : rejected(e), foreign: [] };
   }
   return decide(facts, q, LEDGER);
 }

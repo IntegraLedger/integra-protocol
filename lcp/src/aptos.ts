@@ -40,6 +40,7 @@ import { decide, fromReference, type Ledger, type Moved, type Seen, type StatusA
 import { isQuery } from "./internal/read-ledger.js";
 import { canonicalJson } from "./internal/core.js";
 import { bigintAtIssue, isAtIssue, type AtIssue } from "./internal/position.js";
+import { heldToLedger, type IssueHeld } from "./internal/issue-hash.js";
 import type { Entry } from "./internal/registry.js";
 export type { Broadcaster } from "./internal/broadcaster.js";
 export type { AptosPaymentPayload } from "./internal/aptos.js";
@@ -128,6 +129,15 @@ export interface AptosReader {
    * (`ledger_version`), the final head the node serves.
    */
   ledger(): Promise<{ chainId: number; timestampUsecs: bigint; ledgerVersion: bigint }>;
+  /**
+   * `GET /v1/blocks/by_version/{version}`: the `block_hash` of the block that holds this ledger version, `0x` and 64
+   * hex digits; null where the node answers that it holds none, 404 `block_not_found` or `version_not_found`, or 410
+   * `version_pruned` (aptos-core at `dad589e62`, `api/types/src/block.rs`, `Block`; `api/src/context.rs`,
+   * `get_block_by_version`). The hash is the consensus block's id, the hash of its data: its payload, and the quorum
+   * certificate of its parent, which names the parent's id and the ledger's accumulator root after it, so it fixes
+   * every block up to its own (`consensus/consensus-types/src/block_data.rs`, `BlockData`).
+   */
+  blockHash(version: bigint): Promise<Hex | null>;
 }
 
 export interface AptosRef {
@@ -146,9 +156,9 @@ export interface AptosRef {
   payee: string;
   /**
    * The position at issue the option the payment answers states in `extra.legalContextPosition`, as the seller issued
-   * it (read-status rule 4): `number`, a ledger version, and `hash`, the 32-byte hash the option states with it, `0x`
-   * and 64 hex digits; `reference` gives it where the option states one. `status` reads from this position and from no
-   * other, and with none it reads with no position (read-status rule 18); it does not yet read the hash.
+   * it (read-status rule 4): `number`, a ledger version, and `hash`, the hash of the block that holds it, `0x` and 64
+   * hex digits, to which `status` holds the ledger; `reference` gives it where the option states one. `status` reads
+   * from this position and from no other, and with none it reads with no position (read-status rule 18).
    */
   readonly position?: AtIssue<bigint, Hex>;
 }
@@ -336,7 +346,11 @@ const FUNGIBLE_STORE = `${FRAMEWORK}::fungible_asset::FungibleStore`;
  * at or below it, else `history-gap`; where it states none, the read has no position (read-status rule 18), and what
  * the account's state shows stands. A position above the ledger's latest committed version (`GET /v1`'s
  * `ledger_version`) is one the node has not reached: the read makes no lookup, and the answer is `pending`,
- * `search-incomplete`, with range left. A `failed` answer states as `through` the ledger version at which the read read
+ * `search-incomplete`, with range left. Any other is held to the ledger by the hash of the block that holds its version
+ * (`AptosReader.blockHash`): a node that serves that block under another hash proves nothing from the position, and the
+ * answer is `unreadable`, `position-mismatch` (read-status rule 19); one that serves none is `unreadable`,
+ * `history-gap`, and a read of it that fails `unreadable` by its reason, unless the payment is found. A `failed` answer
+ * states as `through` the ledger version at which the read read
  * the value: the account answer's where nothing is at the number, and otherwise the ledger's latest version, or the
  * transaction's own where it is later. A reader for another network, or a ledger for another chain, is
  * `chain-mismatch`; a rejected read is `transport`, or by a `ReaderError`'s kind `too-large` or `unparseable`; an
@@ -372,6 +386,12 @@ export async function aptosStatus(
   if (sequenceNumber === undefined || expiresAt === undefined || sender === null || payee === null) return bad;
   if (idDigest === null || transaction === null || maxGas === null || gasPrice === null) return bad;
   const given = givenOf(q.others);
+  // The position at issue as the read held it to the ledger by the hash of the block that holds its version. Where it
+  // is not held the payment found stands, and anything else the read would state rests on a position that proves
+  // nothing: the answer is unreadable (read-status rules 4 and 19).
+  let held: IssueHeld = {};
+  const unreadable = (reason: UnreadableReason): AptosStatus => ({ state: "unreadable", reason: held.start === "mismatch" ? "position-mismatch" : reason, foreign: [] });
+  const answered = (a: AptosStatus): AptosStatus => (held.ended === undefined || a.state === "settled" ? a : unreadable(held.ended));
   try {
     const ledger = await reader.ledger();
     if (!isObject(ledger) || typeof ledger.timestampUsecs !== "bigint" || typeof ledger.ledgerVersion !== "bigint") return bad;
@@ -380,15 +400,17 @@ export async function aptosStatus(
     if (after !== undefined && after > ledger.ledgerVersion) {
       return decide({ seen: [], search: { whole: false }, history: false, start: "above-head" }, q, APTOS_LEDGER);
     }
-    // Where the reference states no position, the read has no position (read-status rule 18).
-    const start = after === undefined ? { start: "none" as const } : {};
+    // Any other is held to the ledger (`heldToLedger`); where the reference states none, the read has no position
+    // (read-status rule 18).
+    held = await heldToLedger(ref.position, ref.network, undefined, (v) => reader.blockHash(v), rejected);
+    const start = held.start === undefined ? {} : { start: held.start };
     let found: AptosCommitted | undefined;
     if (transaction !== undefined) {
       const named: unknown = await reader.byHash(transaction);
-      if (named !== null && !isObject(named)) return bad;
+      if (named !== null && !isObject(named)) return unreadable("unparseable");
       // A hint is passed over unless it names a user transaction: pending, or another kind the node commits.
       if (isObject(named) && named["type"] === "user_transaction") {
-        if (!isCommitted(named)) return bad;
+        if (!isCommitted(named)) return unreadable("unparseable");
         if (longAddress(named.sender) === sender && named.sequence_number === sequenceNumber.toString()) found = named;
       }
     }
@@ -396,26 +418,26 @@ export async function aptosStatus(
       const looked: unknown = await reader.bySequence(sender, sequenceNumber);
       const readTo = notFoundPoint(looked, "timestampUsecs");
       if (readTo === undefined) {
-        if (!isCommitted(looked)) return bad;
-        if (longAddress(looked.sender) !== sender || looked.sequence_number !== sequenceNumber.toString()) return bad;
+        if (!isCommitted(looked)) return unreadable("unparseable");
+        if (longAddress(looked.sender) !== sender || looked.sequence_number !== sequenceNumber.toString()) return unreadable("unparseable");
         found = looked;
       } else {
         const oldest = isObject(looked) ? looked["oldestVersion"] : undefined;
-        if (oldest !== undefined && typeof oldest !== "bigint") return bad;
+        if (oldest !== undefined && typeof oldest !== "bigint") return unreadable("unparseable");
         const account: unknown = await reader.account(sender);
-        if (!isObject(account) || typeof account["sequenceNumber"] !== "bigint" || typeof account["timestampUsecs"] !== "bigint") return bad;
-        if (typeof account["oldestVersion"] !== "bigint" || typeof account["ledgerVersion"] !== "bigint") return bad;
+        if (!isObject(account) || typeof account["sequenceNumber"] !== "bigint" || typeof account["timestampUsecs"] !== "bigint") return unreadable("unparseable");
+        if (typeof account["oldestVersion"] !== "bigint" || typeof account["ledgerVersion"] !== "bigint") return unreadable("unparseable");
         const floors = [account["oldestVersion"], ...(typeof oldest === "bigint" ? [oldest] : [])];
         const holds = after !== undefined && floors.every((f) => f <= after);
         const consumed = account["sequenceNumber"] > sequenceNumber;
         const lapsed = !consumed && account["timestampUsecs"] / 1_000_000n >= expiresAt;
         // Where the reference states a position, history is decided before instrument-unused, and before a number
         // passed whose transaction did not come back. With none, the account's state stands (read-status rule 18).
-        if (after !== undefined && (consumed || lapsed) && !holds) return { state: "unreadable", reason: "history-gap", foreign: [] };
+        if (after !== undefined && (consumed || lapsed) && !holds) return unreadable("history-gap");
         const value = { consumed, lapsed, mark: "committed" as const, head: { consumed } };
         // The lookup by number is read whole: a number passed whose transaction did not come back leaves none to read.
         const facts = { seen: [], value, search: { whole: true }, history: holds, through: account["ledgerVersion"], ...start };
-        return decide(facts, q, APTOS_LEDGER);
+        return answered(decide(facts, q, APTOS_LEDGER));
       }
     }
     const shown = committedInstrument(found, chainId);
@@ -423,13 +445,13 @@ export async function aptosStatus(
       ? "no"
       : await presentedOf(shown, { idDigest, expiresAt, ...(maxGas === undefined ? {} : { maxGas }), ...(gasPrice === undefined ? {} : { gasPrice }) });
     const seen = seenOf(found, sender, payee, given, presented);
-    if (seen === undefined) return bad;
+    if (seen === undefined) return unreadable("unparseable");
     const value = { consumed: true, lapsed: false, mark: "committed" as const, head: { consumed: true } };
     // The head the read reached: the ledger's latest version, or the transaction's own where it is later.
     const through = seen.position !== undefined && seen.position > ledger.ledgerVersion ? seen.position : ledger.ledgerVersion;
-    return decide({ seen: [seen], value, search: { whole: true }, history: true, through, ...start }, q, APTOS_LEDGER);
+    return answered(decide({ seen: [seen], value, search: { whole: true }, history: true, through, ...start }, q, APTOS_LEDGER));
   } catch (e) {
-    return { state: "unreadable", reason: rejected(e), foreign: [] };
+    return unreadable(rejected(e));
   }
 }
 

@@ -14,8 +14,8 @@
 // and the cases that give one are stated, those answering `before-position` by their reason. A case whose facts give no
 // position runs with a reference that states none, and one whose position is above the final head the reader serves
 // runs through an index whose stated last block is the one before it (read-status rule 28); every other case is read
-// from the position at issue its reference states, the case's, or block 1, with a hash as the offer would state it (no
-// read holds it yet). A search held at a position is a list that ends, after a transaction it read, at a transaction the index
+// from the position at issue its reference states, the case's, or block 1, with the root hash the index serves that
+// block under, or, where the case gives the position under another hash, with another. A search held at a position is a list that ends, after a transaction it read, at a transaction the index
 // gives without the account's states, which shows it does not hold them (`history-gap`), so that the search moved on
 // and holds there (profile rule 6, *The search position*); and an item it could not decode that gives no position is the
 // request itself, found by its body alone, whose delivery the read cannot decode. A W5 wallet's list holds a transaction
@@ -28,13 +28,11 @@
 import { exactTvm, type TvmRef, type TvmStatus } from "../../../src/tvm.js";
 import { isObject } from "../../../src/fields.js";
 import type { Act } from "../../../src/internal/read.js";
-import { ELSEWHERE, MASTERS, STRANGER, TVM_REF, ledgerReader, type LedgerSpec, type LedgerTx } from "../../tvm-ledger.js";
+import { ELSEWHERE, MASTERS, OTHER_ROOT_HASH, ROOT_HASH, STRANGER, TVM_REF, ledgerReader, type LedgerSpec, type LedgerTx } from "../../tvm-ledger.js";
 import type { Arranged, CaseAnswer, CaseMark, CaseSeen, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
 import { ACTS, answering, opening, READ_STATUS } from "../harness.js";
 
 const VU = TVM_REF.validUntil;
-/** The hash a case's position at issue states: a masterchain block's `root_hash` as TON Center v3 writes it, constructed. */
-const ROOT_HASH = "ERERERERERERERERERERERERERERERERERERERERERE=";
 const STATED =
   "x402-exact-tvm.md, rule 9, declared inapplicable to the read kit: while the expiry read proves no absence (rule 6, " +
   "*Not yet shown, and what the search proves*; read-status.md rules 25 and 28), each case at coverage `full` whose " +
@@ -146,6 +144,7 @@ function arrange(c: ReadCase, act: Act): Arranged | { inapplicable: string } {
       last: f.start === "above-head" ? BigInt(after!) - 1n : whole ? 50n : BigInt(f.search.at ?? 50),
       utime: statedUtime,
     },
+    ...(f.start === "mismatch" ? { rootHash: OTHER_ROOT_HASH } : {}),
     wallet: w5
       ? { status: "active", code: "w5", seqno: v !== undefined && v.head === undefined && !v.consumed ? null : v === undefined || v.consumed || movedAbove ? TVM_REF.seqno + 1 : TVM_REF.seqno }
       : { status: "active", code: "other", seqno: 0 },
@@ -200,6 +199,7 @@ function arrange(c: ReadCase, act: Act): Arranged | { inapplicable: string } {
 
 export const forms: readonly DeclaredForm[] = [
   // A search read to its end answers the position it reached, the wallet's last transaction (profile rule 6, *The
-  // search position*).
-  { form: { subject: "x402/exact/tvm", arrange, reached: true }, inapplicable: DECLARED },
+  // search position*); and the read holds the position at issue to the ledger by its masterchain block's root hash
+  // (profile rule 6, *The expiry read*).
+  { form: { subject: "x402/exact/tvm", arrange, reached: true, ties: true }, inapplicable: DECLARED },
 ];

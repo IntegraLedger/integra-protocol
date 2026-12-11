@@ -14,8 +14,8 @@ import { exactStarknet, type StarknetReader } from "../src/starknet.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/x402-exact-starknet.json", import.meta.url), "utf8"));
 const { position: _stated, ...UNSTATED } = V.S5.ref as Record<string, unknown>;
-/** A block_hash felt (constructed; no read checks it at this release). */
-const HASH = "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182";
+/** The block_hash of block 800: Starknet Sepolia's own (the vector file's S5.blocks). */
+const HASH: string = V.S5.blocks["800"];
 
 /** The node: blocks 1000 and 1010, the nonce consumed at both, every page of events empty; `from` records each page's start. */
 function node(): StarknetReader & { from: bigint[] } {
@@ -34,6 +34,9 @@ function node(): StarknetReader & { from: bigint[] } {
     },
     async nonceValid() {
       return false;
+    },
+    async blockHash(block) {
+      return V.S5.blocks[block.toString()] ?? null;
     },
     async events(q) {
       from.push(q.from);

@@ -151,6 +151,8 @@ type Row = {
   bySequence?: unknown;
   account?: { sequenceNumber: string; ledgerVersion: string; timestampUsecs: string; oldestVersion: string };
   readerError?: boolean;
+  /** The hash the node gives the block that holds a version, in place of V4's: null where it serves none. */
+  blocks?: Record<string, string | null>;
 };
 
 /** A scripted reader; `asked` holds the hash and the sender each lookup was given. */
@@ -163,6 +165,12 @@ function reader(row: Row, network = "aptos:1", chainId = 1): AptosReader & { cal
       r.calls++;
       if (row.readerError) throw new ReaderError("transport");
       return { chainId, timestampUsecs: BigInt(row.ledgerUsecs), ledgerVersion: BigInt(row.ledgerVersion) };
+    },
+    async blockHash(version: bigint) {
+      r.calls++;
+      const hash = { ...(V.V4.blocks as Record<string, string | null>), ...row.blocks }[version.toString()] ?? null;
+      if (hash === "reader-error") throw new ReaderError("transport");
+      return hash as `0x${string}` | null;
     },
     async byHash(hash: unknown) {
       r.calls++;
@@ -312,7 +320,8 @@ describe("V4 · status", () => {
     it(row.case, async () => {
       const r = reader(row);
       expect(plain(await exactAptos.status(refOf(row.ref), r, queryOf(row.query)))).toEqual(row.expect);
-      expect(r.calls).toBeLessThanOrEqual(4);
+      // With a position at issue, one more: the hash of the block that holds it.
+      expect(r.calls).toBeLessThanOrEqual(row.ref.position === undefined ? 4 : 5);
     });
   }
   it("a retry with another expiry has the same idDigest, and its commit settles only its own row", async () => {
@@ -445,12 +454,12 @@ describe("V4 · status", () => {
 
 // read-status rule 4: the read starts from the position at issue the reference states, which reference takes from the
 // option the payment answers, and from nowhere else. A caller that still writes `after` into its query changes nothing.
-// The reader is V4's row of the real answer read after its own version; the positions' hashes are the vector's rule.
+// The reader is V4's row of the real answer read after its own version; the positions' hashes are V4's blocks.
 describe("the read takes its start from the reference, never from the query", () => {
   const row = V.V4.status.find((r: { case: string }) => r.case.startsWith("the real answer by hash, asked about after its own version"));
   const settled = V.V4.status[0];
   const { position: _stated, ...bare } = row.ref;
-  const at = (n: string) => ({ number: BigInt(n), hash: `0x${createHash("sha256").update(`aptos ${n}`).digest("hex")}` as `0x${string}` });
+  const at = (n: string) => ({ number: BigInt(n), hash: V.V4.blocks[n] as `0x${string}` });
   const asked = (after: bigint) => ({ act: "payment" as const, finality: "committed" as const, after });
 
   it("a query whose after is the transaction's own version, beside a reference stating an earlier one: settled", async () => {

@@ -25,7 +25,7 @@ function nodeOf(final: bigint, asked: string[]): CcdReader {
   return {
     network: V.D5.reader.network,
     lastFinal: async () => final,
-    block: async (h) => (h >= 0n && h <= final ? { slotTime: h === final ? LATE : 0n } : null),
+    block: async (h) => (h >= 0n && h <= final ? { slotTime: h === final ? LATE : 0n, hash: V.D5.blocks[h.toString()] ?? "00".repeat(32) } : null),
     nextNonce: async (_account, at) => {
       asked.push(`number ${at}`);
       if (at !== "best" && at > final) return null;

@@ -68,11 +68,17 @@ const Q = { act: "payment", finality: "final" } as const;
 const UNPARSEABLE = { state: "unreadable", reason: "unparseable", foreign: [] };
 const readerOf = (l: LedgerJson): NearReader => ledgerReader(l, REF.payer, REF.publicKey);
 /** A `NearCursor` as the vector file writes it, its heights as decimal strings. */
-type CursorJson = { height: string; read?: number; consumed?: { height: string; transaction: { hash: string; signer: string } } };
+type CursorJson = {
+  height: string;
+  read?: number;
+  consumed?: { height: string; transaction: { hash: string; signer: string } };
+  issued?: { number: string; hash: string };
+};
 const cursorOf = (c: CursorJson): NearCursor => ({
   height: BigInt(c.height),
   ...(c.read === undefined ? {} : { read: c.read }),
   ...(c.consumed === undefined ? {} : { consumed: { height: BigInt(c.consumed.height), transaction: c.consumed.transaction } }),
+  ...(c.issued === undefined ? {} : { issued: { number: BigInt(c.issued.number), hash: c.issued.hash } }),
 });
 const queryOf = (q: ReadRow["query"], act: "payment" | "agreement"): NearQuery => ({
   act,
@@ -377,7 +383,7 @@ describe("x402-exact-near.json", () => {
   });
 
   it("read: each row through status, on both acts, and recover", async () => {
-    for (const row of rowsOf(ROWS, "x402-exact-near.json read.rows", { exact: 33 })) {
+    for (const row of rowsOf(ROWS, "x402-exact-near.json read.rows", { exact: 39 })) {
       const ref = refFor(row);
       for (const act of ["payment", "agreement"] as const) {
         const got = written(await exactNear.status(ref, readerOf(row.ledger), queryOf(row.query, act)));
@@ -456,7 +462,7 @@ describe("x402-exact-near.json", () => {
     expect(written(await exactNear.status(REF_AT, readerOf(ledger), Q))).toEqual({
       state: "pending",
       reason: "search-incomplete",
-      search: { height: "200000009", undecoded: ["B1"] },
+      search: { height: "200000009", undecoded: ["B1"], issued: ROW_POSITION },
       rangeLeft: true,
       undecoded: ["B1"],
       foreign: [],
@@ -483,7 +489,7 @@ describe("x402-exact-near.json", () => {
     const { T3: _, ...lagging } = row.ledger.txs;
     const first = await exactNear.status(refFor(row), readerOf({ ...row.ledger, txs: lagging }), queryOf(row.query, "payment"));
     // The key's nonce is below the signed one, its window open: instrument-live, at the change the search reached.
-    expect(written(first)).toEqual({ state: "pending", reason: "instrument-live", search: { height: "200000019" }, rangeLeft: true, foreign: [] });
+    expect(written(first)).toEqual({ state: "pending", reason: "instrument-live", search: { height: "200000019", issued: ROW_POSITION }, rangeLeft: true, foreign: [] });
     if (first.state !== "pending" || first.search === undefined) throw new Error("no search position");
     const next = await exactNear.status(refFor(row), readerOf(row.ledger), { ...queryOf(row.query, "payment"), search: first.search });
     expect(written(next)).toEqual(row.expect.payment);
@@ -542,7 +548,7 @@ describe("x402-exact-near.json", () => {
       // Inside the range, the search has range left; read to the latest head, the key's nonce lapsed below the signed
       // one, it is read whole and proves no absence (the profile, rule 9): absence-unproven, never instrument-unused,
       // with no range left.
-      const pending = (reason: string, rangeLeft: boolean) => (search: unknown) => ({ state: "pending", reason, search, rangeLeft, foreign: [] });
+      const pending = (reason: string, rangeLeft: boolean) => (search: unknown) => ({ state: "pending", reason, search: { ...(search as object), issued: ROW_POSITION }, rangeLeft, foreign: [] });
       const head = { height: "200000070" };
       expect.soft([blocks, asked]).toEqual([blocks, ["N1", "N2", "N3"]]);
       expect.soft([blocks, answered]).toEqual([

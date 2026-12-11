@@ -83,9 +83,11 @@ type FixtureNode = {
    * continuation it was asked for.
    */
   oddFrom?: { page: number; answer: "null" | "malformed" | "repeat" };
+  /** The hashes the node serves its blocks under, by number, in place of S5's; BLOCK_NOT_FOUND for any other. */
+  blocks?: Record<string, string>;
   nonceError?: { code: number; message: string };
 };
-type Query = { act: "payment" | "agreement"; finality: "ACCEPTED_ON_L1" | "ACCEPTED_ON_L2"; search?: Record<string, string | number | string[]>; others?: unknown[] };
+type Query = { act: "payment" | "agreement"; finality: "ACCEPTED_ON_L1" | "ACCEPTED_ON_L2"; search?: Record<string, string | number | string[] | Position>; others?: unknown[] };
 /** The position at issue a row's reference states, its number in decimal. */
 type Position = { number: string; hash: string };
 
@@ -124,6 +126,10 @@ function nodeReader(n: FixtureNode, network: string = n.network): StarknetReader
       if (n.stateFrom !== undefined && block < BigInt(n.stateFrom)) return null;
       return !n.used.some((u) => BigInt(u.account) === BigInt(account) && BigInt(u.nonce) === BigInt(nonce) && block >= BigInt(u.at));
     },
+    async blockHash(block) {
+      await fail();
+      return ((n.blocks ?? V.S5.blocks)[block.toString()] ?? null) as `0x${string}` | null;
+    },
     async events(q) {
       await fail();
       if (n.eventsFrom !== undefined && q.from < BigInt(n.eventsFrom)) return null;
@@ -153,7 +159,7 @@ const queryOf = (q: Query) => ({
   ...q,
   ...(q.search === undefined
     ? {}
-    : { search: Object.fromEntries(Object.entries(q.search).map(([k, v]) => [k, k === "from" || k === "to" ? BigInt(v as string) : v])) }),
+    : { search: Object.fromEntries(Object.entries(q.search).map(([k, v]) => [k, k === "from" || k === "to" ? BigInt(v as string) : k === "issued" ? { ...(v as Position), number: BigInt((v as Position).number) } : v])) }),
 });
 const REF = V.S5.ref;
 /** The reference a row reads: `ref` with the row's named transaction and its position at issue, its number a bigint. */
@@ -182,6 +188,7 @@ function readerFor(a: { receipt?: Rec | null | "reader-error"; trace?: StarknetI
     head: none,
     nonceValid: none,
     events: none,
+    blockHash: none,
   };
 }
 const LANDED = V.landed.ref;
@@ -406,7 +413,7 @@ describe("x402-exact-starknet.json", () => {
       const stranger = V.S5.rows.find((r: { case: string }) => r.case.startsWith("the act on the third page"));
       const filler = stranger.node.events[0];
       const node = { ...row.node, pageSize: STARKNET_MAX_EVENTS + 2, events: [...Array(STARKNET_MAX_EVENTS + 2).fill(filler), ...row.node.events] };
-      const held = { from: 800n, to: 1000n, skip: STARKNET_MAX_EVENTS };
+      const held = { from: 800n, to: 1000n, skip: STARKNET_MAX_EVENTS, issued: { number: 800n, hash: V.S5.blocks["800"] } };
       expect(await exactStarknet.status(refOf(row) as never, nodeReader(node), queryOf(row.query) as never)).toEqual({
         state: "pending",
         reason: "search-incomplete",
@@ -424,11 +431,11 @@ describe("x402-exact-starknet.json", () => {
     it("reads no event where the nonce is valid at both blocks, and none after a named transaction that consumed it", async () => {
       const live = counting(nodeReader(V.S5.rows[0].node));
       await exactStarknet.status(refOf(V.S5.rows[0]) as never, live.reader, queryOf(V.S5.rows[0].query) as never);
-      expect(live.calls).toEqual(["head", "head", "nonceValid", "nonceValid"]);
+      expect(live.calls).toEqual(["head", "head", "blockHash", "nonceValid", "nonceValid"]);
       const named = V.S5.rows.find((r: { case: string }) => r.case.startsWith("the same transaction named by the settler"));
       const read = counting(nodeReader(named.node));
       await exactStarknet.status(refOf(named) as never, read.reader, queryOf(named.query) as never);
-      expect(read.calls).toEqual(["receipt", "trace", "head", "head", "nonceValid", "nonceValid"]);
+      expect(read.calls).toEqual(["receipt", "trace", "head", "head", "blockHash", "nonceValid", "nonceValid"]);
     });
   });
 

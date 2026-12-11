@@ -110,8 +110,12 @@ export interface CcdReader {
   readonly network: CcdNetwork;
   /** `GetConsensusInfo`'s last finalized block height. */
   lastFinal(): Promise<bigint>;
-  /** `GetBlockInfo` at a finalized height: its `slot_time`, in milliseconds; null where the node does not hold it. */
-  block(height: bigint): Promise<{ slotTime: bigint } | null>;
+  /**
+   * `GetBlockInfo` at a finalized height (`absolute_height`): its `slot_time`, in milliseconds, and its `hash`, 64
+   * lowercase hex digits (concordium-grpc-api `v2/concordium/types.proto` at 30c79ca0, `BlockInfo`); null where the
+   * node does not hold it.
+   */
+  block(height: bigint): Promise<{ slotTime: bigint; hash: string } | null>;
   /**
    * `GetAccountInfo(account, block).sequence_number`, the account's next sequence number, at a finalized height or at
    * the latest head (`best`); null where the node answers that it has no such account at that block, or no such block,
@@ -143,9 +147,9 @@ export interface CcdRef {
   transaction?: string;
   /**
    * The position at issue the option the payment answers states in `extra.legalContextPosition`, as the seller issued
-   * it (read-status rule 4): `number`, a finalized block height, and `hash`, that block's hash as the option states it,
-   * 64 hex digits; `reference` gives it where the option states one. `status` reads from this position and from no
-   * other, and with none it reads with no position (read-status rule 18); it does not yet read the hash.
+   * it (read-status rule 4): `number`, a finalized block height, and `hash`, that block's hash, 64 hex digits, to which
+   * `status` holds the ledger; `reference` gives it where the option states one. `status` reads from this position and
+   * from no other, and with none it reads with no position (read-status rule 18).
    */
   readonly position?: AtIssue<bigint>;
 }
@@ -155,12 +159,15 @@ export interface CcdRef {
  * bisection that locates it, `from` and `to`, the finalized heights the bisection had narrowed that number's block to,
  * both included, from which the next call bisects on, so that a node that serves fewer reads a call than one number's
  * bisection needs still moves the search on; and `undecoded`, the hashes of the items the search could not decode,
- * which `decide` writes (the profile `read-status`, rule 19), so that each later call names them again.
+ * which `decide` writes (the profile `read-status`, rule 19), so that each later call names them again. `issued` is the
+ * position at issue the search reads from, once a call held it to the ledger by its block's hash, so that no later call
+ * holds it again; one that is not the reference's is another search's.
  */
 export interface CcdSearch extends CarriesUndecoded {
   next: bigint;
   from?: bigint;
   to?: bigint;
+  issued?: AtIssue<bigint>;
 }
 
 /** The marks of a block item in a block, ascending: `committed`, below the one mark, and `finalized`. */

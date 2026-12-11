@@ -27,7 +27,7 @@ function nodeOf(asked: Map<string, number>): CcdReader {
   return {
     network: V.D5.reader.network,
     lastFinal: async () => final,
-    block: async (h) => (h >= 0n && h <= final ? { slotTime: h === final ? BigInt(n.slot) : 0n } : null),
+    block: async (h) => (h >= 0n && h <= final ? { slotTime: h === final ? BigInt(n.slot) : 0n, hash: V.D5.blocks[h.toString()] ?? "00".repeat(32) } : null),
     nextNonce: async (_account, at) => {
       const used = n.items.filter((i) => at === "best" || BigInt(i.height) <= at).map((i) => BigInt(i.nonce));
       return used.length === 0 ? BigInt(n.first) : used.reduce((a, b) => (a > b ? a : b)) + 1n;

@@ -24,8 +24,13 @@ const NETWORK = "ccd:4221332d34e1694168c2a0c0b3fd0f27" as const;
 const MAINNET = "ccd:9dd9ca4d19e9393877d2c44b70f89acb" as const;
 const H = "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" as AtrHash;
 const MEMO = ccdMemo(H);
-/** The hash the reference's position states: any in Concordium's spelling, 64 hex digits, since no read holds it to the ledger yet. */
-const BLOCK_HASH = "b1".repeat(32);
+/**
+ * The hash the reference's position states, under which the node serves that block: Concordium testnet's block 50's
+ * (x402-exact-ccd.json's D5.blocks); and another, block 60's, which it serves it under where the case gives the position
+ * under another hash.
+ */
+const BLOCK_HASH = "4db3713e4157566383cc9c15e94d20c9cf57bcb25b0c2f3fb3830472d2c00482";
+const OTHER_HASH = "4119609e6fe1088e313b325fa0e2013944414f582d9f1a3a8bc7032127a64a7e";
 const OTHER_MEMO = new Uint8Array([0x67, ...new TextEncoder().encode("another")]);
 const sha = (label: string): Uint8Array<ArrayBuffer> => new Uint8Array(createHash("sha256").update(`read kit ${label}`).digest());
 const hashOf = (name: string): string => createHash("sha256").update(`read kit item ${name}`).digest("hex");
@@ -373,7 +378,10 @@ function arrange(c: ReadCase, act: Act): Arranged {
       }
       return final;
     },
-    block: async (height) => (height >= heldFrom && height <= final && height !== missing ? { slotTime: height === final ? (lapsed ? LATE : NOW) : 0n } : null),
+    block: async (height) =>
+      height >= heldFrom && height <= final && height !== missing
+        ? { slotTime: height === final ? (lapsed ? LATE : NOW) : 0n, hash: f.start === "mismatch" ? OTHER_HASH : BLOCK_HASH }
+        : null,
     nextNonce: async (account, at) => {
       // The node holds the sender's numbers alone: a read that asks another account's is answered with an error.
       if (account !== accountText(PAYER)) throw new Error(`the read asked the numbers of ${account}, not the sender's`);
@@ -453,6 +461,8 @@ export const forms: readonly DeclaredForm[] = [
   {
     form: {
       subject: "x402/exact/ccd",
+      // The read holds the position at issue to the ledger by its block's hash (the profile, rule 10).
+      ties: true,
       // A search read to its end answers at the number it reached; the read searches wherever an item at another number
       // could change the answer (the profile, rule 13), and the case's arrangement says where it makes none.
       reached: true,

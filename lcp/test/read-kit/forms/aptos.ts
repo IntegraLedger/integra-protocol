@@ -18,8 +18,8 @@ const V = JSON.parse(readFileSync(new URL("../../../vectors/x402-exact-aptos.jso
 const COMMITTED: AptosCommitted = V.fixed.committed;
 const { transaction: _hint, ...REF } = V.V4.status[0].ref as AptosRef;
 const ENTRY = "the profile x402-exact-aptos.md, rule 13: declared inapplicable to the read kit";
-/** The hash the reference's position states: any in Aptos's spelling, `0x` and 64 hex digits, since no read holds it to the ledger yet. */
-const HASH = `0x${"b1".repeat(32)}` as const;
+/** The hash the reference's position states, the one the node gives the block that holds it: the vector's version 7351070000's. */
+const HASH: `0x${string}` = V.V4.blocks["7351070000"];
 
 export const DECLARED: readonly Inapplicable[] = [
   ...answering("below-mark", `${ENTRY} (below-mark: one mark, a committed transaction is final)`),
@@ -58,6 +58,9 @@ async function run(c: ReadCase, act: Act): Promise<CaseAnswer> {
     network: REF.network,
     async ledger() {
       return { chainId: 1, timestampUsecs: expiry, ledgerVersion: head };
+    },
+    async blockHash() {
+      return HASH;
     },
     async byHash() {
       return null;

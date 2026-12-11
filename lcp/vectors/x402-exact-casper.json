@@ -197,7 +197,7 @@
   }
  },
  "C4": {
-  "about": "status over a constructed node (no answer of a live node is recorded yet): head, the newest executed block; lowest, its available_block_range.low; setFrom, the first height at which used_nonces[(from, nonce)] of the reference's asset is set (null: unset at every height); pages, the executed transactions of block setFrom, a page each; failFrom, where given, the page of that block, counted from 1, from which every read of its transactions rejects; fail, the reader rejects. nonceUsed answers null below lowest and above head. A row's position, where it gives one, is the position at issue its reference states, C4.ref (C5's reference, for C5) with it as its position, as reference gives it from the option's extra.legalContextPosition (read-status rule 4; the position rows): number, a block height, and hash, constructed, the SHA-256 of the ASCII text of the namespace, a space and the height, such as casper 4000 (GNU coreutils sha256sum), since no node was read; the read does not yet read the hash. A row that gives none is read with no position. Heights and amounts are decimal strings; a call's nonce is hex. Each transfer of what moved is named by its transaction and its place, the transaction's own call to the package by its entry point. Every pending answer states rangeLeft: true where the read holds the search inside the bisection or the block's pages, or the position is above the head, false where it read to its end. Each expected answer is derived from the profile's rules 12 to 22 and read-status.md, none taken from the package's output.",
+  "about": "status over a constructed node (no answer of a live node is recorded yet): head, the newest executed block; lowest, its available_block_range.low; setFrom, the first height at which used_nonces[(from, nonce)] of the reference's asset is set (null: unset at every height); pages, the executed transactions of block setFrom, a page each; failFrom, where given, the page of that block, counted from 1, from which every read of its transactions rejects; fail, the reader rejects. nonceUsed answers null below lowest and above head. A row's position, where it gives one, is the position at issue its reference states, C4.ref (C5's reference, for C5) with it as its position, as reference gives it from the option's extra.legalContextPosition (read-status rule 4; the position rows): number, a block height, and hash, that block's hash. A row that gives none is read with no position. blocks is the hashes the node answers for the blocks from lowest to head, by height: casper-test's own, as node.testnet.casper.network answered chain_get_block for heights 500, 4000, 4300 and 5100 on 2026-12-11; a node that gives its own blocks answers those in their place, and no such block for any other. A search position's issued is the position at issue a call held to the ledger by that hash (the profile's rule 12). Heights and amounts are decimal strings; a call's nonce is hex. Each transfer of what moved is named by its transaction and its place, the transaction's own call to the package by its entry point. Every pending answer states rangeLeft: true where the read holds the search inside the bisection or the block's pages, or the position is above the head, false where it read to its end. Each expected answer is derived from the profile's rules 12 to 22 and read-status.md, none taken from the package's output.",
   "ref": {
    "network": "casper:casper-test",
    "asset": "17be3c3dc67ddf193b8f64bfc2421826407470f88b3dab68184ebffebdd57f59",
@@ -214,6 +214,12 @@
     "nonce": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
    },
    "h": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+  },
+  "blocks": {
+   "500": "d64f3d5df73b6b725b2fd20b1a16aaa4f6ef00a5a35475c6ac17ced27b932bfe",
+   "4000": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7",
+   "4300": "d1bf53bd9d59c4d3093e7c7e52ad983b1731f0db7ecd7a58dc2275e94d9097dd",
+   "5100": "126e9ec2556bc960d826575d72b989f78c05adc70e74928d0eb61aa2091b0244"
   },
   "rows": [
    {
@@ -249,7 +255,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -307,7 +313,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -365,7 +371,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -423,7 +429,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -481,7 +487,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -539,7 +545,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -604,7 +610,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -674,7 +680,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -743,7 +749,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -801,7 +807,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -847,7 +853,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -861,7 +867,7 @@
     }
    },
    {
-    "case": "the item already set at the position given, 4300: the act found below it, at 4242, is settled, presented yes, the act deciding wherever it lies (read-status rule 16)",
+    "case": "the item already set at the position at issue, 4300: the act found below it, at 4242, is settled, presented yes, the act deciding wherever it lies (read-status rule 16)",
     "node": {
      "network": "casper:casper-test",
      "head": {
@@ -893,7 +899,7 @@
     },
     "position": {
      "number": "4300",
-     "hash": "fae2ccd40dad71c4c636956e5d34ff028b0731032c33514daf158157e20a44c5"
+     "hash": "d1bf53bd9d59c4d3093e7c7e52ad983b1731f0db7ecd7a58dc2275e94d9097dd"
     },
     "query": {
      "act": "payment",
@@ -919,7 +925,7 @@
     }
    },
    {
-    "case": "the payer's transfer under H to another account set the item at 4242, before the position given, 4300: it consumed the nonce before the position, and the read of the item proves no absence, so absence-unproven, named other-account, never failed, before-position (read-status rules 16 and 25; profile rule 18)",
+    "case": "the payer's transfer under H to another account set the item at 4242, before the position at issue, 4300: it consumed the nonce before the position, and the read of the item proves no absence, so absence-unproven, named other-account, never failed, before-position (read-status rules 16 and 25; profile rule 18)",
     "node": {
      "network": "casper:casper-test",
      "head": {
@@ -951,7 +957,7 @@
     },
     "position": {
      "number": "4300",
-     "hash": "fae2ccd40dad71c4c636956e5d34ff028b0731032c33514daf158157e20a44c5"
+     "hash": "d1bf53bd9d59c4d3093e7c7e52ad983b1731f0db7ecd7a58dc2275e94d9097dd"
     },
     "query": {
      "act": "payment",
@@ -981,7 +987,7 @@
     }
    },
    {
-    "case": "the payer's transfer under H to another account set the item at 4242, and the position given, 5100, is above the newest block the node has executed, 5000: a range the node has not reached, search-incomplete, with range left, never before-position (read-status rules 4 and 19; profile rule 12)",
+    "case": "the payer's transfer under H to another account set the item at 4242, and the position at issue, 5100, is above the newest block the node has executed, 5000: a range the node has not reached, search-incomplete, with range left, never before-position (read-status rules 4 and 19; profile rule 12)",
     "node": {
      "network": "casper:casper-test",
      "head": {
@@ -1013,7 +1019,7 @@
     },
     "position": {
      "number": "5100",
-     "hash": "4021b2ae599575bb809ab2d9b9ac20ec832537d22f3bfa6d3e3d1ea737bb9d4d"
+     "hash": "126e9ec2556bc960d826575d72b989f78c05adc70e74928d0eb61aa2091b0244"
     },
     "query": {
      "act": "payment",
@@ -1027,7 +1033,7 @@
     }
    },
    {
-    "case": "no position given: the search starts at the lowest height the node serves",
+    "case": "no position at issue: the search starts at the lowest height the node serves",
     "node": {
      "network": "casper:casper-test",
      "head": {
@@ -1113,7 +1119,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -1142,7 +1148,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -1204,7 +1210,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -1294,7 +1300,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -1384,7 +1390,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -1474,7 +1480,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -1553,7 +1559,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -1610,7 +1616,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -1803,7 +1809,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -1815,7 +1821,11 @@
      "search": {
       "unset": "4241",
       "block": "4242",
-      "next": 8
+      "next": 8,
+      "issued": {
+       "number": "4000",
+       "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
+      }
      },
      "rangeLeft": true,
      "foreign": []
@@ -1998,7 +2008,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -2205,7 +2215,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -2293,7 +2303,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -2305,14 +2315,18 @@
      "search": {
       "unset": "4241",
       "block": "4242",
-      "next": 2
+      "next": 2,
+      "issued": {
+       "number": "4000",
+       "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
+      }
      },
      "rangeLeft": true,
      "foreign": []
     }
    },
    {
-    "case": "a probe the node does not serve, the position given below the lowest height it serves: history-gap",
+    "case": "a probe the node does not serve, the position at issue below the lowest height it serves: history-gap",
     "node": {
      "network": "casper:casper-test",
      "head": {
@@ -2344,7 +2358,7 @@
     },
     "position": {
      "number": "500",
-     "hash": "4264f4ab960f429efacb56a4027fd2a61283b66e965ff0716c68a774cba5156a"
+     "hash": "d64f3d5df73b6b725b2fd20b1a16aaa4f6ef00a5a35475c6ac17ced27b932bfe"
     },
     "query": {
      "act": "payment",
@@ -2357,7 +2371,7 @@
     }
    },
    {
-    "case": "the item set at the lowest height the node serves, no position given: the read of the item shows the nonce consumed, and the block that set it lies below the history the node serves, search-incomplete, with no range left, never history-gap",
+    "case": "the item set at the lowest height the node serves, no position at issue: the read of the item shows the nonce consumed, and the block that set it lies below the history the node serves, search-incomplete, with no range left, never history-gap",
     "node": {
      "network": "casper:casper-test",
      "head": {
@@ -2431,7 +2445,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "agreement",
@@ -2475,7 +2489,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -2532,7 +2546,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -2599,7 +2613,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -2697,7 +2711,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -2709,7 +2723,11 @@
      "search": {
       "unset": "4241",
       "block": "4242",
-      "next": 1
+      "next": 1,
+      "issued": {
+       "number": "4000",
+       "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
+      }
      },
      "rangeLeft": true,
      "foreign": []
@@ -2770,7 +2788,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -2782,7 +2800,11 @@
      "search": {
       "unset": "4241",
       "block": "4242",
-      "next": 1
+      "next": 1,
+      "issued": {
+       "number": "4000",
+       "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
+      }
      },
      "rangeLeft": true,
      "foreign": []
@@ -2855,7 +2877,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -2868,7 +2890,11 @@
       "unset": "4241",
       "block": "4242",
       "next": 0,
-      "skip": 1
+      "skip": 1,
+      "issued": {
+       "number": "4000",
+       "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
+      }
      },
      "rangeLeft": true,
      "foreign": []
@@ -2929,7 +2955,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -2942,14 +2968,18 @@
       "unset": "4241",
       "block": "4242",
       "next": 1,
-      "skip": 1
+      "skip": 1,
+      "issued": {
+       "number": "4000",
+       "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
+      }
      },
      "rangeLeft": true,
      "foreign": []
     }
    },
    {
-    "case": "a probe the node fails after the bisection read the item unset at the position given and set at 4500: the heights read stand, search-incomplete at the two heights (profile rule 14)",
+    "case": "a probe the node fails after the bisection read the item unset at the position at issue and set at 4500: the heights read stand, search-incomplete at the two heights (profile rule 14)",
     "node": {
      "network": "casper:casper-test",
      "head": {
@@ -2984,7 +3014,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -2995,7 +3025,11 @@
      "reason": "search-incomplete",
      "search": {
       "unset": "4000",
-      "set": "4500"
+      "set": "4500",
+      "issued": {
+       "number": "4000",
+       "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
+      }
      },
      "rangeLeft": true,
      "foreign": []
@@ -3034,7 +3068,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -3099,7 +3133,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -3167,7 +3201,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -3199,7 +3233,7 @@
     }
    },
    {
-    "case": "resumed from a position naming the transaction that set the item, at or before the position given, the node failing the page the position names: the search ends at the position the call started from, and the transaction read again is the act, settled, which nothing left unread changes, wherever it lies (read-status rules 16 and 19; profile rule 15)",
+    "case": "resumed from a position naming the transaction that set the item, at or before the position at issue, the node failing the page the position names: the search ends at the position the call started from, and the transaction read again is the act, settled, which nothing left unread changes, wherever it lies (read-status rules 16 and 19; profile rule 15)",
     "node": {
      "network": "casper:casper-test",
      "head": {
@@ -3250,7 +3284,7 @@
     },
     "position": {
      "number": "4300",
-     "hash": "fae2ccd40dad71c4c636956e5d34ff028b0731032c33514daf158157e20a44c5"
+     "hash": "d1bf53bd9d59c4d3093e7c7e52ad983b1731f0db7ecd7a58dc2275e94d9097dd"
     },
     "query": {
      "act": "payment",
@@ -3332,7 +3366,7 @@
     },
     "position": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "query": {
      "act": "payment",
@@ -3342,6 +3376,327 @@
       "block": "4242",
       "next": 1,
       "found": "abababababababababababababababababababababababababababababababab"
+     }
+    },
+    "expectStatus": {
+     "state": "unreadable",
+     "reason": "unparseable",
+     "foreign": []
+    }
+   },
+   {
+    "case": "the same, the position at issue's block 4000 stated under another hash than the node serves it under (block 4300's): position-mismatch, never an absence (read-status rule 19)",
+    "node": {
+     "network": "casper:casper-test",
+     "head": {
+      "height": "5000",
+      "timestamp": "1790000060000"
+     },
+     "lowest": "1000",
+     "setFrom": null,
+     "pages": [
+      [
+       {
+        "transaction": "abababababababababababababababababababababababababababababababab",
+        "executed": true,
+        "blockHeight": "4242",
+        "error": null,
+        "packageHash": "17be3c3dc67ddf193b8f64bfc2421826407470f88b3dab68184ebffebdd57f59",
+        "entryPoint": "transfer_with_authorization",
+        "args": {
+         "from": "0076d080b4e769f0b29c77fc6472d6e425710840c2f46a4506e5544d2ce34f43a3",
+         "nonce": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+         "to": "007a9f9948cb7b258d18f3c5e85780372971b5b40096e724c9e596c284a01445fa",
+         "value": "7500000000",
+         "validAfter": "0",
+         "validBefore": "1790000060"
+        }
+       }
+      ]
+     ]
+    },
+    "position": {
+     "number": "4000",
+     "hash": "d1bf53bd9d59c4d3093e7c7e52ad983b1731f0db7ecd7a58dc2275e94d9097dd"
+    },
+    "query": {
+     "act": "payment",
+     "finality": "finalized"
+    },
+    "expectStatus": {
+     "state": "unreadable",
+     "reason": "position-mismatch",
+     "foreign": []
+    }
+   },
+   {
+    "case": "the item set at 4242 by the payer's transfer_with_authorization to payTo, the position at issue's block stated under another hash than the node serves it under: settled, an act found standing",
+    "node": {
+     "network": "casper:casper-test",
+     "head": {
+      "height": "5000",
+      "timestamp": "1790000030000"
+     },
+     "lowest": "1000",
+     "setFrom": "4242",
+     "pages": [
+      [
+       {
+        "transaction": "abababababababababababababababababababababababababababababababab",
+        "executed": true,
+        "blockHeight": "4242",
+        "error": null,
+        "packageHash": "17be3c3dc67ddf193b8f64bfc2421826407470f88b3dab68184ebffebdd57f59",
+        "entryPoint": "transfer_with_authorization",
+        "args": {
+         "from": "0076d080b4e769f0b29c77fc6472d6e425710840c2f46a4506e5544d2ce34f43a3",
+         "nonce": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+         "to": "007a9f9948cb7b258d18f3c5e85780372971b5b40096e724c9e596c284a01445fa",
+         "value": "7500000000",
+         "validAfter": "0",
+         "validBefore": "1790000060"
+        }
+       }
+      ]
+     ]
+    },
+    "position": {
+     "number": "4000",
+     "hash": "d1bf53bd9d59c4d3093e7c7e52ad983b1731f0db7ecd7a58dc2275e94d9097dd"
+    },
+    "query": {
+     "act": "payment",
+     "finality": "finalized"
+    },
+    "expectStatus": {
+     "state": "settled",
+     "transaction": "abababababababababababababababababababababababababababababababab",
+     "position": "4242",
+     "finality": "finalized",
+     "moved": [
+      {
+       "asset": "17be3c3dc67ddf193b8f64bfc2421826407470f88b3dab68184ebffebdd57f59",
+       "amount": "7500000000",
+       "to": "007a9f9948cb7b258d18f3c5e85780372971b5b40096e724c9e596c284a01445fa",
+       "transaction": "abababababababababababababababababababababababababababababababab",
+       "place": "transfer_with_authorization"
+      }
+     ],
+     "signer": "0076d080b4e769f0b29c77fc6472d6e425710840c2f46a4506e5544d2ce34f43a3",
+     "foreign": [],
+     "presented": "yes"
+    }
+   },
+   {
+    "case": "the item unset at the newest block, whose timestamp is validBefore, on a node that answers no such block for the position at issue's: history-gap",
+    "node": {
+     "network": "casper:casper-test",
+     "head": {
+      "height": "5000",
+      "timestamp": "1790000060000"
+     },
+     "lowest": "1000",
+     "setFrom": null,
+     "pages": [
+      [
+       {
+        "transaction": "abababababababababababababababababababababababababababababababab",
+        "executed": true,
+        "blockHeight": "4242",
+        "error": null,
+        "packageHash": "17be3c3dc67ddf193b8f64bfc2421826407470f88b3dab68184ebffebdd57f59",
+        "entryPoint": "transfer_with_authorization",
+        "args": {
+         "from": "0076d080b4e769f0b29c77fc6472d6e425710840c2f46a4506e5544d2ce34f43a3",
+         "nonce": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+         "to": "007a9f9948cb7b258d18f3c5e85780372971b5b40096e724c9e596c284a01445fa",
+         "value": "7500000000",
+         "validAfter": "0",
+         "validBefore": "1790000060"
+        }
+       }
+      ]
+     ],
+     "blocks": {}
+    },
+    "position": {
+     "number": "4000",
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
+    },
+    "query": {
+     "act": "payment",
+     "finality": "finalized"
+    },
+    "expectStatus": {
+     "state": "unreadable",
+     "reason": "history-gap",
+     "foreign": []
+    }
+   },
+   {
+    "case": "the item set at 4242 by the payer's transfer_with_authorization to payTo, on a node that answers no such block for the position at issue's: settled, an act found standing",
+    "node": {
+     "network": "casper:casper-test",
+     "head": {
+      "height": "5000",
+      "timestamp": "1790000030000"
+     },
+     "lowest": "1000",
+     "setFrom": "4242",
+     "pages": [
+      [
+       {
+        "transaction": "abababababababababababababababababababababababababababababababab",
+        "executed": true,
+        "blockHeight": "4242",
+        "error": null,
+        "packageHash": "17be3c3dc67ddf193b8f64bfc2421826407470f88b3dab68184ebffebdd57f59",
+        "entryPoint": "transfer_with_authorization",
+        "args": {
+         "from": "0076d080b4e769f0b29c77fc6472d6e425710840c2f46a4506e5544d2ce34f43a3",
+         "nonce": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+         "to": "007a9f9948cb7b258d18f3c5e85780372971b5b40096e724c9e596c284a01445fa",
+         "value": "7500000000",
+         "validAfter": "0",
+         "validBefore": "1790000060"
+        }
+       }
+      ]
+     ],
+     "blocks": {}
+    },
+    "position": {
+     "number": "4000",
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
+    },
+    "query": {
+     "act": "payment",
+     "finality": "finalized"
+    },
+    "expectStatus": {
+     "state": "settled",
+     "transaction": "abababababababababababababababababababababababababababababababab",
+     "position": "4242",
+     "finality": "finalized",
+     "moved": [
+      {
+       "asset": "17be3c3dc67ddf193b8f64bfc2421826407470f88b3dab68184ebffebdd57f59",
+       "amount": "7500000000",
+       "to": "007a9f9948cb7b258d18f3c5e85780372971b5b40096e724c9e596c284a01445fa",
+       "transaction": "abababababababababababababababababababababababababababababababab",
+       "place": "transfer_with_authorization"
+      }
+     ],
+     "signer": "0076d080b4e769f0b29c77fc6472d6e425710840c2f46a4506e5544d2ce34f43a3",
+     "foreign": [],
+     "presented": "yes"
+    }
+   },
+   {
+    "case": "the item unset, the caller resuming a search position that carries the position at issue an earlier call held, on a node that answers no such block for it: its hash is not read again, absence-unproven",
+    "node": {
+     "network": "casper:casper-test",
+     "head": {
+      "height": "5000",
+      "timestamp": "1790000060000"
+     },
+     "lowest": "1000",
+     "setFrom": null,
+     "pages": [
+      [
+       {
+        "transaction": "abababababababababababababababababababababababababababababababab",
+        "executed": true,
+        "blockHeight": "4242",
+        "error": null,
+        "packageHash": "17be3c3dc67ddf193b8f64bfc2421826407470f88b3dab68184ebffebdd57f59",
+        "entryPoint": "transfer_with_authorization",
+        "args": {
+         "from": "0076d080b4e769f0b29c77fc6472d6e425710840c2f46a4506e5544d2ce34f43a3",
+         "nonce": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+         "to": "007a9f9948cb7b258d18f3c5e85780372971b5b40096e724c9e596c284a01445fa",
+         "value": "7500000000",
+         "validAfter": "0",
+         "validBefore": "1790000060"
+        }
+       }
+      ]
+     ],
+     "blocks": {}
+    },
+    "position": {
+     "number": "4000",
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
+    },
+    "query": {
+     "act": "payment",
+     "finality": "finalized",
+     "search": {
+      "unset": "4500",
+      "issued": {
+       "number": "4000",
+       "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
+      }
+     }
+    },
+    "expectStatus": {
+     "state": "pending",
+     "reason": "absence-unproven",
+     "rangeLeft": false,
+     "foreign": [],
+     "search": {
+      "unset": "5000",
+      "issued": {
+       "number": "4000",
+       "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
+      }
+     }
+    }
+   },
+   {
+    "case": "a search position that carries another position at issue than the reference states: unparseable, with nothing read",
+    "node": {
+     "network": "casper:casper-test",
+     "head": {
+      "height": "5000",
+      "timestamp": "1790000060000"
+     },
+     "lowest": "1000",
+     "setFrom": null,
+     "pages": [
+      [
+       {
+        "transaction": "abababababababababababababababababababababababababababababababab",
+        "executed": true,
+        "blockHeight": "4242",
+        "error": null,
+        "packageHash": "17be3c3dc67ddf193b8f64bfc2421826407470f88b3dab68184ebffebdd57f59",
+        "entryPoint": "transfer_with_authorization",
+        "args": {
+         "from": "0076d080b4e769f0b29c77fc6472d6e425710840c2f46a4506e5544d2ce34f43a3",
+         "nonce": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+         "to": "007a9f9948cb7b258d18f3c5e85780372971b5b40096e724c9e596c284a01445fa",
+         "value": "7500000000",
+         "validAfter": "0",
+         "validBefore": "1790000060"
+        }
+       }
+      ]
+     ]
+    },
+    "position": {
+     "number": "4000",
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
+    },
+    "query": {
+     "act": "payment",
+     "finality": "finalized",
+     "search": {
+      "unset": "4500",
+      "issued": {
+       "number": "4000",
+       "hash": "d1bf53bd9d59c4d3093e7c7e52ad983b1731f0db7ecd7a58dc2275e94d9097dd"
+      }
      }
     },
     "expectStatus": {
@@ -4087,7 +4442,7 @@
    },
    "position": {
     "number": "4000",
-    "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
    },
    "query": {
     "act": "agreement",
@@ -4114,22 +4469,22 @@
   }
  },
  "position": {
-  "about": "The position at issue (read-status rule 4) as the seller's option states it, in extra.legalContextPosition: number, a block height as a decimal string, and hash, the block's hash in Casper's spelling, 64 hex digits in lower case, constructed as C4's are. Each row gives reference two values: fixed.O, stating the row's option member as its position, or none where the row gives none; and C2's payment whose accepted is fixed.O stating the row's accepted member, or none. reference reads the position from the option it is given alone (positionOf), after it holds the payment's accepted to that option: it gives the option's position as the reference's position, its number a block height, beside the members C3.expect holds; an accepted that states another position, drops the option's or adds one is not the option, x402/accepted-not-option; and a member out of the ledger's spelling is x402/issue-position-malformed.",
+  "about": "The position at issue (read-status rule 4) as the seller's option states it, in extra.legalContextPosition: number, a block height as a decimal string, and hash, the block's hash in Casper's spelling, 64 hex digits in lower case, casper-test's own, as C4's are. Each row gives reference two values: fixed.O, stating the row's option member as its position, or none where the row gives none; and C2's payment whose accepted is fixed.O stating the row's accepted member, or none. reference reads the position from the option it is given alone (positionOf), after it holds the payment's accepted to that option: it gives the option's position as the reference's position, its number a block height, beside the members C3.expect holds; an accepted that states another position, drops the option's or adds one is not the option, x402/accepted-not-option; and a member out of the ledger's spelling is x402/issue-position-malformed.",
   "rows": [
    {
     "case": "the option states a position and the payment's accepted is that option: reference gives it as the reference's position",
     "option": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "accepted": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "expect": {
      "position": {
       "number": "4000",
-      "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+      "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
      }
     }
    },
@@ -4137,11 +4492,11 @@
     "case": "the payment's accepted states another position than the option's: x402/accepted-not-option, the position read from the option alone",
     "option": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "accepted": {
      "number": "4300",
-     "hash": "fae2ccd40dad71c4c636956e5d34ff028b0731032c33514daf158157e20a44c5"
+     "hash": "d1bf53bd9d59c4d3093e7c7e52ad983b1731f0db7ecd7a58dc2275e94d9097dd"
     },
     "expect": {
      "refused": true,
@@ -4152,7 +4507,7 @@
     "case": "the payment's accepted drops the position the option states: x402/accepted-not-option",
     "option": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "expect": {
      "refused": true,
@@ -4163,7 +4518,7 @@
     "case": "the payment's accepted states a position where the option states none: x402/accepted-not-option, a position the buyer adds never read",
     "accepted": {
      "number": "4000",
-     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     "hash": "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7"
     },
     "expect": {
      "refused": true,

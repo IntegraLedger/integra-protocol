@@ -89,7 +89,7 @@
   }
  },
  "issuePosition": {
-  "about": "The position at issue (the profile, rule 10; read-status rule 4): the option states it in extra.legalContextPosition, a block height in decimal and that block's hash in base58, and reference takes it from the option it is given, the seller's, never from the payment's accepted. Each row presents V2's signed delegate action under accepted and gives reference the option; expect is V2's expectReference with the position, its number written in decimal, or the code it refuses with. Each hash here is constructed, the base58 of SHA-256 over the ASCII bytes 'near block ' and the height, and no read checks it at this release; the malformed one is that digest of block 200000000 written as 64 hex digits.",
+  "about": "The position at issue (the profile, rule 10; read-status rule 4): the option states it in extra.legalContextPosition, a block height in decimal and that block's hash in base58, and reference takes it from the option it is given, the seller's, never from the payment's accepted. Each row presents V2's signed delegate action under accepted and gives reference the option; expect is V2's expectReference with the position, its number written in decimal, or the code it refuses with. Each hash is NEAR testnet's own for that block (read's blocks); the malformed one is 32 bytes written as 64 hex digits.",
   "rows": [
    {
     "case": "the option states the position: the reference carries it, a block height and its hash",
@@ -103,7 +103,7 @@
      "extra": {
       "legalContextPosition": {
        "number": "200000000",
-       "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+       "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
       }
      }
     },
@@ -117,7 +117,7 @@
      "extra": {
       "legalContextPosition": {
        "number": "200000000",
-       "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+       "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
       }
      }
     },
@@ -135,7 +135,7 @@
      "h": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
      "position": {
       "number": "200000000",
-      "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+      "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
      }
     }
    },
@@ -183,7 +183,7 @@
      "extra": {
       "legalContextPosition": {
        "number": "200000000",
-       "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+       "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
       }
      }
     },
@@ -197,7 +197,7 @@
      "extra": {
       "legalContextPosition": {
        "number": "200000020",
-       "hash": "GxA8uossorYvKQfCxMARAQeRdkL97qMp8yyAiuRT5Bd6"
+       "hash": "EqWmBisDSea6B5Q31Cm6iM8bEdnPSZh5hsywUN4ztNq5"
       }
      }
     },
@@ -215,7 +215,7 @@
      "extra": {
       "legalContextPosition": {
        "number": "200000000",
-       "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+       "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
       }
      }
     },
@@ -249,7 +249,7 @@
      "extra": {
       "legalContextPosition": {
        "number": "200000000",
-       "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+       "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
       }
      }
     },
@@ -258,7 +258,11 @@
   ]
  },
  "read": {
-  "about": "Constructed ledgers, marked constructed: each is a reader's answers in the shapes of NEAR's RPC (EXPERIMENTAL_tx_status, its signed transaction, the delegate action among its actions and each receipt's outcome; block; query view_access_key; changes all_access_key_changes; https://docs.near.org/api-reference/, read 2026-11-16 and 2026-12-10), not a recorded answer of a real endpoint. A relayed delegate's transaction is the relayer's, relayer.testnet, holding one Delegate action; each transfer's place is the id of the receipt that ran it and the call's index among the act's actions. Heights, nonces, gas and deposits are decimal strings; the reference is V2's expectReference, with the row's transaction as its hint where the row names one and the row's position as the position at issue it states, a block height and a constructed hash (issuePosition), which no read checks at this release, and a query's others by reference take V2's. Function-call arguments are written with Python json and base64. Each row is read on both acts with its query; the expected answers were derived by hand from lcp/profiles/read-status.md and lcp/profiles/x402-exact-near-memo.md, positions being block heights and search positions NearCursor objects: the height read through, the count of the next block's changes read where the search stopped inside it, and the change that consumed the value, its height and transaction, where the position carries it. A ledger's earliest is the lowest height whose block the node holds, as status's sync_info.earliest_block_height states it (nearcore core/primitives/src/views.rs, StatusSyncInfo, an Option<BlockHeight>), null where the node names none and 0 where not given, and the node answers a range from below it as history it does not hold. A ledger's searchFails makes the read of every key's changes reject with a transport failure, as a rate limit fails it, or answer out of the reader's form; its txFails makes the transaction status of each transaction it names do so.",
+  "about": "Constructed ledgers, marked constructed: each is a reader's answers in the shapes of NEAR's RPC (EXPERIMENTAL_tx_status, its signed transaction, the delegate action among its actions and each receipt's outcome; block; query view_access_key; changes all_access_key_changes; https://docs.near.org/api-reference/, read 2026-11-16 and 2026-12-10), not a recorded answer of a real endpoint. A relayed delegate's transaction is the relayer's, relayer.testnet, holding one Delegate action; each transfer's place is the id of the receipt that ran it and the call's index among the act's actions. Heights, nonces, gas and deposits are decimal strings; the reference is V2's expectReference, with the row's transaction as its hint where the row names one and the row's position as the position at issue it states, a block height and a hash, and a query's others by reference take V2's. Function-call arguments are written with Python json and base64. Each row is read on both acts with its query; the expected answers were derived by hand from lcp/profiles/read-status.md and lcp/profiles/x402-exact-near-memo.md, positions being block heights and search positions NearCursor objects: the height read through, the count of the next block's changes read where the search stopped inside it, and the change that consumed the value, its height and transaction, where the position carries it. A ledger's earliest is the lowest height whose block the node holds, as status's sync_info.earliest_block_height states it (nearcore core/primitives/src/views.rs, StatusSyncInfo, an Option<BlockHeight>), null where the node names none and 0 where not given, and the node answers a range from below it as history it does not hold. blocks is the hashes the node answers for the blocks a row's position names, by height: NEAR testnet's own, as archival-rpc.testnet.near.org answered block for heights 200000000 and 200000020 on 2026-12-11; a ledger that gives its own blocks answers those in their place, reader-error a read that fails, and UNKNOWN_BLOCK for any other. A search position's issued is the position at issue a call held to the ledger by that hash (the profile's rule 8). A ledger's searchFails makes the read of every key's changes reject with a transport failure, as a rate limit fails it, or answer out of the reader's form; its txFails makes the transaction status of each transaction it names do so.",
+  "blocks": {
+   "200000000": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ",
+   "200000020": "EqWmBisDSea6B5Q31Cm6iM8bEdnPSZh5hsywUN4ztNq5"
+  },
   "rows": [
    {
     "case": "the presented delegate, run by the relayer's transaction, FINAL: settled, presented yes",
@@ -333,7 +337,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -452,7 +456,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -483,6 +487,10 @@
          "hash": "T1",
          "signer": "relayer.testnet"
         }
+       },
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
        }
       },
       "rangeLeft": false,
@@ -513,6 +521,10 @@
          "hash": "T1",
          "signer": "relayer.testnet"
         }
+       },
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
        }
       },
       "rangeLeft": false,
@@ -593,7 +605,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "optimistic"
@@ -711,7 +723,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "optimistic"
@@ -733,6 +745,10 @@
          "hash": "T1",
          "signer": "relayer.testnet"
         }
+       },
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
        }
       },
       "rangeLeft": false,
@@ -754,6 +770,10 @@
          "hash": "T1",
          "signer": "relayer.testnet"
         }
+       },
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
        }
       },
       "rangeLeft": false,
@@ -792,7 +812,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -802,7 +822,11 @@
       "state": "pending",
       "reason": "search-incomplete",
       "search": {
-       "height": "200000050"
+       "height": "200000050",
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+       }
       },
       "rangeLeft": false,
       "foreign": []
@@ -811,7 +835,11 @@
       "state": "pending",
       "reason": "search-incomplete",
       "search": {
-       "height": "200000050"
+       "height": "200000050",
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+       }
       },
       "rangeLeft": false,
       "foreign": []
@@ -926,7 +954,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -1046,7 +1074,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -1165,7 +1193,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -1182,6 +1210,10 @@
          "hash": "T4",
          "signer": "relayer.testnet"
         }
+       },
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
        }
       },
       "rangeLeft": false,
@@ -1287,7 +1319,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -1297,7 +1329,11 @@
       "state": "pending",
       "reason": "instrument-live",
       "search": {
-       "height": "200000050"
+       "height": "200000050",
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+       }
       },
       "rangeLeft": false,
       "foreign": [
@@ -1323,7 +1359,11 @@
       "state": "pending",
       "reason": "instrument-live",
       "search": {
-       "height": "200000050"
+       "height": "200000050",
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+       }
       },
       "rangeLeft": false,
       "foreign": [
@@ -1421,7 +1461,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -1445,7 +1485,11 @@
       "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
       "authority": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
       "search": {
-       "height": "200000050"
+       "height": "200000050",
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+       }
       },
       "rangeLeft": false,
       "foreign": []
@@ -1468,7 +1512,11 @@
       "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
       "authority": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
       "search": {
-       "height": "200000050"
+       "height": "200000050",
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+       }
       },
       "rangeLeft": false,
       "foreign": []
@@ -1531,7 +1579,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -1541,7 +1589,11 @@
       "state": "pending",
       "reason": "instrument-live",
       "search": {
-       "height": "200000050"
+       "height": "200000050",
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+       }
       },
       "rangeLeft": false,
       "foreign": []
@@ -1550,7 +1602,11 @@
       "state": "pending",
       "reason": "instrument-live",
       "search": {
-       "height": "200000050"
+       "height": "200000050",
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+       }
       },
       "rangeLeft": false,
       "foreign": []
@@ -1631,7 +1687,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -1648,6 +1704,10 @@
          "hash": "T1",
          "signer": "relayer.testnet"
         }
+       },
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
        }
       },
       "rangeLeft": false,
@@ -1664,6 +1724,10 @@
          "hash": "T1",
          "signer": "relayer.testnet"
         }
+       },
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
        }
       },
       "rangeLeft": false,
@@ -1691,7 +1755,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -1701,7 +1765,11 @@
       "state": "pending",
       "reason": "absence-unproven",
       "search": {
-       "height": "200000100"
+       "height": "200000100",
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+       }
       },
       "rangeLeft": false,
       "foreign": []
@@ -1710,7 +1778,11 @@
       "state": "pending",
       "reason": "absence-unproven",
       "search": {
-       "height": "200000100"
+       "height": "200000100",
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+       }
       },
       "rangeLeft": false,
       "foreign": []
@@ -1737,7 +1809,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -1747,7 +1819,11 @@
       "state": "pending",
       "reason": "search-incomplete",
       "search": {
-       "height": "200000050"
+       "height": "200000050",
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+       }
       },
       "rangeLeft": false,
       "foreign": []
@@ -1756,7 +1832,11 @@
       "state": "pending",
       "reason": "search-incomplete",
       "search": {
-       "height": "200000050"
+       "height": "200000050",
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+       }
       },
       "rangeLeft": false,
       "foreign": []
@@ -1784,7 +1864,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -1829,7 +1909,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -1839,7 +1919,11 @@
       "state": "pending",
       "reason": "search-incomplete",
       "search": {
-       "height": "200000029"
+       "height": "200000029",
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+       }
       },
       "rangeLeft": true,
       "foreign": []
@@ -1848,7 +1932,11 @@
       "state": "pending",
       "reason": "search-incomplete",
       "search": {
-       "height": "200000029"
+       "height": "200000029",
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+       }
       },
       "rangeLeft": true,
       "foreign": []
@@ -1882,7 +1970,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final",
@@ -1930,7 +2018,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final",
@@ -1943,7 +2031,11 @@
       "state": "pending",
       "reason": "absence-unproven",
       "search": {
-       "height": "200000100"
+       "height": "200000100",
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+       }
       },
       "rangeLeft": false,
       "foreign": []
@@ -1952,7 +2044,11 @@
       "state": "pending",
       "reason": "absence-unproven",
       "search": {
-       "height": "200000100"
+       "height": "200000100",
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+       }
       },
       "rangeLeft": false,
       "foreign": []
@@ -2047,7 +2143,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -2064,6 +2160,10 @@
          "hash": "T8",
          "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
         }
+       },
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
        }
       },
       "rangeLeft": false,
@@ -2080,6 +2180,10 @@
          "hash": "T8",
          "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"
         }
+       },
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
        }
       },
       "rangeLeft": false,
@@ -2161,7 +2265,7 @@
     },
     "position": {
      "number": "200000020",
-     "hash": "GxA8uossorYvKQfCxMARAQeRdkL97qMp8yyAiuRT5Bd6"
+     "hash": "EqWmBisDSea6B5Q31Cm6iM8bEdnPSZh5hsywUN4ztNq5"
     },
     "query": {
      "finality": "final"
@@ -2281,7 +2385,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final",
@@ -2315,6 +2419,10 @@
          "hash": "T1",
          "signer": "relayer.testnet"
         }
+       },
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
        }
       },
       "rangeLeft": false,
@@ -2348,6 +2456,10 @@
          "hash": "T1",
          "signer": "relayer.testnet"
         }
+       },
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
        }
       },
       "rangeLeft": false,
@@ -2445,7 +2557,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -2456,6 +2568,10 @@
       "reason": "search-incomplete",
       "search": {
        "height": "200000050",
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+       },
        "undecoded": [
         "T1"
        ]
@@ -2471,6 +2587,10 @@
       "reason": "search-incomplete",
       "search": {
        "height": "200000050",
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+       },
        "undecoded": [
         "T1"
        ]
@@ -2569,7 +2689,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -2689,7 +2809,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -2773,7 +2893,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -2783,7 +2903,11 @@
       "state": "pending",
       "reason": "search-incomplete",
       "search": {
-       "height": "200000019"
+       "height": "200000019",
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+       }
       },
       "rangeLeft": true,
       "foreign": []
@@ -2792,7 +2916,11 @@
       "state": "pending",
       "reason": "search-incomplete",
       "search": {
-       "height": "200000019"
+       "height": "200000019",
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+       }
       },
       "rangeLeft": true,
       "foreign": []
@@ -2865,7 +2993,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -2875,7 +3003,11 @@
       "state": "pending",
       "reason": "search-incomplete",
       "search": {
-       "height": "200000019"
+       "height": "200000019",
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+       }
       },
       "rangeLeft": true,
       "foreign": []
@@ -2884,7 +3016,11 @@
       "state": "pending",
       "reason": "search-incomplete",
       "search": {
-       "height": "200000019"
+       "height": "200000019",
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+       }
       },
       "rangeLeft": true,
       "foreign": []
@@ -2925,7 +3061,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -3016,7 +3152,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final"
@@ -3159,7 +3295,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final",
@@ -3173,7 +3309,11 @@
       "reason": "search-incomplete",
       "search": {
        "height": "200000019",
-       "read": 1
+       "read": 1,
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+       }
       },
       "rangeLeft": true,
       "foreign": []
@@ -3183,7 +3323,11 @@
       "reason": "search-incomplete",
       "search": {
        "height": "200000019",
-       "read": 1
+       "read": 1,
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+       }
       },
       "rangeLeft": true,
       "foreign": []
@@ -3307,7 +3451,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final",
@@ -3430,7 +3574,7 @@
     },
     "position": {
      "number": "200000000",
-     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
     },
     "query": {
      "finality": "final",
@@ -3688,6 +3832,429 @@
       "state": "pending",
       "reason": "search-incomplete",
       "rangeLeft": false,
+      "foreign": []
+     }
+    }
+   },
+   {
+    "case": "the same, the position at issue's block 200000000 stated under another hash than the node serves it under (block 200000020's): position-mismatch, never an absence (read-status rule 19)",
+    "ledger": {
+     "final": "200000100",
+     "latest": "200000110",
+     "key": {
+      "final": {
+       "nonce": "100",
+       "blockHeight": "200000100"
+      },
+      "optimistic": {
+       "nonce": "100",
+       "blockHeight": "200000110"
+      }
+     },
+     "changes": [],
+     "txs": {}
+    },
+    "position": {
+     "number": "200000000",
+     "hash": "EqWmBisDSea6B5Q31Cm6iM8bEdnPSZh5hsywUN4ztNq5"
+    },
+    "query": {
+     "finality": "final"
+    },
+    "expect": {
+     "payment": {
+      "state": "unreadable",
+      "reason": "position-mismatch",
+      "foreign": []
+     },
+     "agreement": {
+      "state": "unreadable",
+      "reason": "position-mismatch",
+      "foreign": []
+     }
+    }
+   },
+   {
+    "case": "the presented delegate, run by the relayer's transaction, FINAL, the position at issue's block stated under another hash than the node serves it under: settled, an act found standing",
+    "ledger": {
+     "final": "200000050",
+     "latest": "200000055",
+     "key": {
+      "final": {
+       "nonce": "101",
+       "blockHeight": "200000050"
+      },
+      "optimistic": {
+       "nonce": "101",
+       "blockHeight": "200000055"
+      }
+     },
+     "changes": [
+      {
+       "account": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+       "height": "200000010",
+       "publicKey": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
+       "nonce": "101",
+       "transaction": {
+        "hash": "T1",
+        "signer": "relayer.testnet"
+       }
+      }
+     ],
+     "txs": {
+      "T1": {
+       "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
+       "delegate": {
+        "senderId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "publicKey": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
+        "nonce": "101",
+        "maxBlockHeight": "200000060",
+        "receiverId": "usdc.testnet",
+        "actions": [
+         {
+          "methodName": "ft_transfer",
+          "argsBase64": "eyJyZWNlaXZlcl9pZCI6Im1lcmNoYW50LnRlc3RuZXQiLCJhbW91bnQiOiIxMDAwMDAwIiwibWVtbyI6ImxjcDpzaGEyNTY6MHhiYTc4MTZiZjhmMDFjZmVhNDE0MTQwZGU1ZGFlMjIyM2IwMDM2MWEzOTYxNzdhOWNiNDEwZmY2MWYyMDAxNWFkIn0=",
+          "gas": "30000000000000",
+          "deposit": "1"
+         }
+        ]
+       },
+       "receipts": [
+        {
+         "id": "T1-delegate",
+         "executor": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+         "outcome": "success",
+         "height": "200000010"
+        },
+        {
+         "id": "T1-token",
+         "executor": "usdc.testnet",
+         "outcome": "success",
+         "height": "200000011"
+        }
+       ]
+      }
+     }
+    },
+    "position": {
+     "number": "200000000",
+     "hash": "EqWmBisDSea6B5Q31Cm6iM8bEdnPSZh5hsywUN4ztNq5"
+    },
+    "query": {
+     "finality": "final"
+    },
+    "expect": {
+     "payment": {
+      "state": "settled",
+      "transaction": "T1",
+      "position": "200000010",
+      "finality": "final",
+      "moved": [
+       {
+        "asset": "usdc.testnet",
+        "amount": "1000000",
+        "to": "merchant.testnet",
+        "transaction": "T1",
+        "place": "T1-token:0"
+       }
+      ],
+      "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "authority": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
+      "foreign": [],
+      "presented": "yes"
+     },
+     "agreement": {
+      "state": "settled",
+      "transaction": "T1",
+      "position": "200000010",
+      "finality": "final",
+      "moved": [
+       {
+        "asset": "usdc.testnet",
+        "amount": "1000000",
+        "to": "merchant.testnet",
+        "transaction": "T1",
+        "place": "T1-token:0"
+       }
+      ],
+      "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "authority": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
+      "foreign": [],
+      "presented": "yes"
+     }
+    }
+   },
+   {
+    "case": "the nonce below the signed one at a final block past max_block_height, on a node that answers UNKNOWN_BLOCK for the position at issue's block: history-gap",
+    "ledger": {
+     "final": "200000100",
+     "latest": "200000110",
+     "key": {
+      "final": {
+       "nonce": "100",
+       "blockHeight": "200000100"
+      },
+      "optimistic": {
+       "nonce": "100",
+       "blockHeight": "200000110"
+      }
+     },
+     "changes": [],
+     "txs": {},
+     "blocks": {}
+    },
+    "position": {
+     "number": "200000000",
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+    },
+    "query": {
+     "finality": "final"
+    },
+    "expect": {
+     "payment": {
+      "state": "unreadable",
+      "reason": "history-gap",
+      "foreign": []
+     },
+     "agreement": {
+      "state": "unreadable",
+      "reason": "history-gap",
+      "foreign": []
+     }
+    }
+   },
+   {
+    "case": "the presented delegate, run by the relayer's transaction, FINAL, on a node that answers UNKNOWN_BLOCK for the position at issue's block: settled, an act found standing",
+    "ledger": {
+     "final": "200000050",
+     "latest": "200000055",
+     "key": {
+      "final": {
+       "nonce": "101",
+       "blockHeight": "200000050"
+      },
+      "optimistic": {
+       "nonce": "101",
+       "blockHeight": "200000055"
+      }
+     },
+     "changes": [
+      {
+       "account": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+       "height": "200000010",
+       "publicKey": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
+       "nonce": "101",
+       "transaction": {
+        "hash": "T1",
+        "signer": "relayer.testnet"
+       }
+      }
+     ],
+     "txs": {
+      "T1": {
+       "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
+       "delegate": {
+        "senderId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "publicKey": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
+        "nonce": "101",
+        "maxBlockHeight": "200000060",
+        "receiverId": "usdc.testnet",
+        "actions": [
+         {
+          "methodName": "ft_transfer",
+          "argsBase64": "eyJyZWNlaXZlcl9pZCI6Im1lcmNoYW50LnRlc3RuZXQiLCJhbW91bnQiOiIxMDAwMDAwIiwibWVtbyI6ImxjcDpzaGEyNTY6MHhiYTc4MTZiZjhmMDFjZmVhNDE0MTQwZGU1ZGFlMjIyM2IwMDM2MWEzOTYxNzdhOWNiNDEwZmY2MWYyMDAxNWFkIn0=",
+          "gas": "30000000000000",
+          "deposit": "1"
+         }
+        ]
+       },
+       "receipts": [
+        {
+         "id": "T1-delegate",
+         "executor": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+         "outcome": "success",
+         "height": "200000010"
+        },
+        {
+         "id": "T1-token",
+         "executor": "usdc.testnet",
+         "outcome": "success",
+         "height": "200000011"
+        }
+       ]
+      }
+     },
+     "blocks": {}
+    },
+    "position": {
+     "number": "200000000",
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+    },
+    "query": {
+     "finality": "final"
+    },
+    "expect": {
+     "payment": {
+      "state": "settled",
+      "transaction": "T1",
+      "position": "200000010",
+      "finality": "final",
+      "moved": [
+       {
+        "asset": "usdc.testnet",
+        "amount": "1000000",
+        "to": "merchant.testnet",
+        "transaction": "T1",
+        "place": "T1-token:0"
+       }
+      ],
+      "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "authority": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
+      "foreign": [],
+      "presented": "yes"
+     },
+     "agreement": {
+      "state": "settled",
+      "transaction": "T1",
+      "position": "200000010",
+      "finality": "final",
+      "moved": [
+       {
+        "asset": "usdc.testnet",
+        "amount": "1000000",
+        "to": "merchant.testnet",
+        "transaction": "T1",
+        "place": "T1-token:0"
+       }
+      ],
+      "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "authority": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
+      "foreign": [],
+      "presented": "yes"
+     }
+    }
+   },
+   {
+    "case": "the same nonce, the search resumed from a position that carries the position at issue an earlier call held, on a node that has since dropped its block: the block's hash is not read again, absence-unproven",
+    "ledger": {
+     "final": "200000100",
+     "latest": "200000110",
+     "key": {
+      "final": {
+       "nonce": "100",
+       "blockHeight": "200000100"
+      },
+      "optimistic": {
+       "nonce": "100",
+       "blockHeight": "200000110"
+      }
+     },
+     "changes": [],
+     "txs": {},
+     "blocks": {}
+    },
+    "position": {
+     "number": "200000000",
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+    },
+    "query": {
+     "finality": "final",
+     "search": {
+      "height": "200000040",
+      "issued": {
+       "number": "200000000",
+       "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+      }
+     }
+    },
+    "expect": {
+     "payment": {
+      "state": "pending",
+      "reason": "absence-unproven",
+      "search": {
+       "height": "200000100",
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+       }
+      },
+      "rangeLeft": false,
+      "foreign": []
+     },
+     "agreement": {
+      "state": "pending",
+      "reason": "absence-unproven",
+      "search": {
+       "height": "200000100",
+       "issued": {
+        "number": "200000000",
+        "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+       }
+      },
+      "rangeLeft": false,
+      "foreign": []
+     }
+    }
+   },
+   {
+    "case": "a search position that carries another position at issue than the reference states: unparseable, with nothing read",
+    "ledger": {
+     "final": "200000100",
+     "latest": "200000110",
+     "key": {
+      "final": {
+       "nonce": "100",
+       "blockHeight": "200000100"
+      },
+      "optimistic": {
+       "nonce": "100",
+       "blockHeight": "200000110"
+      }
+     },
+     "changes": [],
+     "txs": {}
+    },
+    "position": {
+     "number": "200000000",
+     "hash": "FEyG874YsMF5piFkFpLUfEe24wCco9YbU9Sd6bApK8dJ"
+    },
+    "query": {
+     "finality": "final",
+     "search": {
+      "height": "200000040",
+      "issued": {
+       "number": "200000000",
+       "hash": "EqWmBisDSea6B5Q31Cm6iM8bEdnPSZh5hsywUN4ztNq5"
+      }
+     }
+    },
+    "expect": {
+     "payment": {
+      "state": "unreadable",
+      "reason": "unparseable",
+      "foreign": []
+     },
+     "agreement": {
+      "state": "unreadable",
+      "reason": "unparseable",
       "foreign": []
      }
     }

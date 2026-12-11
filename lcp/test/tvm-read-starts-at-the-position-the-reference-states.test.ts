@@ -8,13 +8,11 @@
 // run, at the signed sequence number at masterchain block 30, that paid the payee under H.
 import { describe, expect, it } from "vitest";
 import { exactTvm, type AtIssue, type TvmRef } from "../src/tvm.js";
-import { ledgerReader, TVM_REF } from "./tvm-ledger.js";
+import { ledgerReader, ROOT_HASH, TVM_REF } from "./tvm-ledger.js";
 
 const VU = TVM_REF.validUntil;
 /** A query as a caller that still writes `after` into it passes it at run time. */
 const withAfter = (after: bigint) => ({ act: "payment", finality: "finalized", after }) as never;
-/** The hash a position at issue states: a masterchain block's `root_hash` as TON Center v3 writes it, constructed. */
-const ROOT_HASH = "ERERERERERERERERERERERERERERERERERERERERERE=";
 
 /** The ledger, with each list page the read asks recorded by the transaction it starts from. */
 function ledger(): { reader: ReturnType<typeof ledgerReader>; listed: string[] } {

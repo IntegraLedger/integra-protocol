@@ -19,6 +19,7 @@ import {
 } from "./ccd.js";
 import { CCD } from "./data/ccd.js";
 import { decide, fromReference, type Facts, type Ledger, type Moved, type OtherAct, type StatusQuery, type Undecoded, type UnreadableReason } from "./read.js";
+import { heldToLedger, issuedIs } from "./issue-hash.js";
 import { isAtIssue } from "./position.js";
 
 /**
@@ -72,7 +73,12 @@ const unreadable = (reason: UnreadableReason): CcdStatus => ({ state: "unreadabl
  * whose block the node does not hold is below that history, and a number located at the earliest block the node holds,
  * whose items do not list it, passed below it, which is no fault: at the signed number its item is not found, and
  * elsewhere the search reads on past it. A reference whose `position` is not a block height below 2^64 with a hash of
- * 64 hex digits is `unparseable`, with nothing read. Where the number was consumed by the last finalized height, the
+ * 64 hex digits is `unparseable`, with nothing read, and so is a search position that carries another. Any position at or
+ * below the last finalized height is held to the ledger by its block's hash (`CcdReader.block`), once a search, whose
+ * position carries it held: a block the node holds under another hash proves nothing from the position, and the answer
+ * is `unreadable`, `position-mismatch`, unless the act is found (read-status rule 19); one it does not hold is
+ * `unreadable`, `history-gap`, and a read of it that fails `unreadable` by its reason, unless the act is found. Where
+ * the number was consumed by the last finalized height, the
  * bisection of finalized heights finds the block at which it passed, and that block's items the one at the number. The
  * search for H reads the sender's items at every other number from the position at issue, or from the number the search
  * position carries, to the latest head, at most `CCD_SEARCH_NUMBERS` a call, wherever an item at another number could
@@ -103,7 +109,7 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
   if (after === null || !isObject(query)) return unreadable("unparseable");
   const q = fromReference(query, after);
   const cursor = q.search;
-  if (cursor !== undefined && !isSearch(cursor)) return unreadable("unparseable");
+  if (cursor !== undefined && !(isSearch(cursor) && issuedIs(cursor, ref))) return unreadable("unparseable");
   if (!isObject(reader) || reader.network !== ref.network) return unreadable("chain-mismatch");
   const sender = accountBytes(ref.sender) as Uint8Array;
   const payee = accountBytes(ref.payee) as Uint8Array;
@@ -123,6 +129,9 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
   const isGiven = (hash: string, account: Uint8Array | null, n: bigint | undefined): boolean =>
     givenHashes.has(hash.toLowerCase()) || givenRefs.some((g) => g.nonce === n && sameAccount(g.account, account));
 
+  // Set where the position at issue is under another hash than the node's block at its number: a fault no call passes,
+  // whatever read fails beside it (read-status rule 19).
+  let mismatch = false;
   try {
     const final = await reader.lastFinal();
     if (typeof final !== "bigint" || final < 0n) throw new Stop("unparseable");
@@ -147,11 +156,21 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
       if (n === null) throw new Stop("history-gap");
       return n;
     };
-    const blockAt = async (height: bigint): Promise<{ slotTime: bigint } | null> => {
-      const b = await reader.block(height);
-      if (b !== null && !(isObject(b) && typeof b.slotTime === "bigint")) throw new Stop("unparseable");
-      return b;
+    const blockAt = async (height: bigint): Promise<{ slotTime: bigint; hash: unknown } | null> => {
+      const b: unknown = await reader.block(height);
+      if (b === null) return null;
+      if (!isObject(b) || typeof b["slotTime"] !== "bigint") throw new Stop("unparseable");
+      return { slotTime: b["slotTime"], hash: b["hash"] };
     };
+    // Any other position at issue is held to the ledger by its block's hash before anything rests on it
+    // (`heldToLedger`). Where it is not held the read goes on, since an act it finds stands, and states no absence.
+    const hashAt = async (height: bigint): Promise<unknown> => {
+      const b = await blockAt(height);
+      return b === null ? null : b.hash;
+    };
+    const { issued, ...position } = await heldToLedger(ref.position, ref.network, cursor, hashAt, rejected);
+    mismatch = position.start === "mismatch";
+    const tied = issued === undefined ? {} : { issued };
     const finalBlock = await blockAt(final);
     if (finalBlock === null) throw new Stop("history-gap");
     const nFinal = await nextAt(final);
@@ -374,7 +393,7 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
       search = {
         whole,
         ...(waits ? { rangeLeft: false } : {}),
-        at: within === undefined ? { next: n } : { next: n, from: within.lo + 1n, to: within.hi },
+        at: { next: n, ...(within === undefined ? {} : { from: within.lo + 1n, to: within.hi }), ...tied },
       };
     }
 
@@ -384,13 +403,13 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
       search,
       history: true,
       through: final,
-      ...(after === undefined ? { start: "none" as const } : {}),
       ...(undecoded.length === 0 ? {} : { undecoded }),
       ...(ended === undefined ? {} : { ended }),
+      ...position,
     };
     return decide(facts, q, LEDGER) as CcdStatus;
   } catch (e) {
-    return unreadable(rejected(e));
+    return unreadable(mismatch ? "position-mismatch" : rejected(e));
   }
 }
 

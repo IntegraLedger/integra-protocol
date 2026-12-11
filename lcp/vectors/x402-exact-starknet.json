@@ -87,7 +87,7 @@
   }
  },
  "S5": {
-  "about": "status over a constructed node (no answer of a live node is recorded yet). final and latest are the newest blocks at ACCEPTED_ON_L1 and ACCEPTED_ON_L2, each with its number and its own timestamp in Unix seconds; used lists the nonces the account reads used, each from block at on (is_valid_outside_execution_nonce answers false at a block at or after it, true before); stateFrom, where given, is the lowest block whose state the node serves (null below it); events are what starknet_getEvents serves, filtered by address, the first key and the block range, pageSize to a page, the continuation the decimal offset of the next page, and null for a range that starts below eventsFrom; transactions are the receipts and traces by hash, a REVERTED transaction's trace being what a node gives for one, its revert_reason alone and no call (REVERTIBLE_FUNCTION_INVOCATION, @starknet-io/types-js dist/types/api/components.d.ts); fail, every call rejects; failFrom, where given, the page of a range's events, counted from 1, from which every starknet_getEvents call rejects; failReceipts, where given, the transactions whose every receipt and trace read rejects; nonceError, where given, the JSON-RPC error with which every is_valid_outside_execution_nonce call rejects. A row's transaction is the one the caller adds as named by the settler. ref is S4's expectReference with H added as h, and with the row's position, where it gives one, as the position at issue the reference states: a block number and a constructed block_hash (issuePosition), which no read checks at this release. Block numbers, amounts and positions are decimal strings. Every expected answer is derived from the profile's rules 11 to 22 and read-status.md, none taken from the package's output.",
+  "about": "status over a constructed node (no answer of a live node is recorded yet). final and latest are the newest blocks at ACCEPTED_ON_L1 and ACCEPTED_ON_L2, each with its number and its own timestamp in Unix seconds; used lists the nonces the account reads used, each from block at on (is_valid_outside_execution_nonce answers false at a block at or after it, true before); stateFrom, where given, is the lowest block whose state the node serves (null below it); events are what starknet_getEvents serves, filtered by address, the first key and the block range, pageSize to a page, the continuation the decimal offset of the next page, and null for a range that starts below eventsFrom; transactions are the receipts and traces by hash, a REVERTED transaction's trace being what a node gives for one, its revert_reason alone and no call (REVERTIBLE_FUNCTION_INVOCATION, @starknet-io/types-js dist/types/api/components.d.ts); fail, every call rejects; failFrom, where given, the page of a range's events, counted from 1, from which every starknet_getEvents call rejects; failReceipts, where given, the transactions whose every receipt and trace read rejects; nonceError, where given, the JSON-RPC error with which every is_valid_outside_execution_nonce call rejects. A row's transaction is the one the caller adds as named by the settler. ref is S4's expectReference with H added as h, and with the row's position, where it gives one, as the position at issue the reference states: a block number and a block_hash. blocks is the hashes the node answers for the blocks a row's position names, by number: Starknet Sepolia's own, as starknet-sepolia-rpc.publicnode.com answered starknet_getBlockWithTxHashes for blocks 800 and 900 on 2026-12-11; a node that gives its own blocks answers those in their place, and BLOCK_NOT_FOUND for any other. A search position's issued is the position at issue a call held to the ledger by that hash (the profile's rule 14). Block numbers, amounts and positions are decimal strings. Every expected answer is derived from the profile's rules 11 to 22 and read-status.md, none taken from the package's output.",
   "ref": {
    "network": "starknet:SN_SEPOLIA",
    "from": "0x3f16efeb2ae57f7d8befb03af08a3a370562dde15149c3506ac2038ffa9be24",
@@ -114,6 +114,10 @@
    },
    "h": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
   },
+  "blocks": {
+   "800": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a",
+   "900": "0x651b5991b2de7865af61db1d6051fb473bb1870b63be89c7febc0edb90eb1a"
+  },
   "rows": [
    {
     "case": "the nonce valid at the final block and at the newest, the final block's timestamp before Execute Before: instrument-live",
@@ -134,7 +138,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -166,7 +170,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -199,7 +203,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -231,7 +235,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -244,7 +248,11 @@
      "state": "pending",
      "reason": "instrument-live",
      "search": {
-      "from": "1011"
+      "from": "1011",
+      "issued": {
+       "number": "800",
+       "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
+      }
      },
      "rangeLeft": false,
      "foreign": []
@@ -356,7 +364,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -472,7 +480,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -592,7 +600,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -714,7 +722,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -831,7 +839,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -935,7 +943,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -1067,7 +1075,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -1200,7 +1208,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -2236,7 +2244,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -2341,7 +2349,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -2467,7 +2475,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -2599,7 +2607,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -2655,7 +2663,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -2749,7 +2757,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -2848,7 +2856,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -2961,7 +2969,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -3070,7 +3078,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -3301,7 +3309,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -3313,7 +3321,11 @@
      "search": {
       "from": "800",
       "to": "1000",
-      "continuation": "8"
+      "continuation": "8",
+      "issued": {
+       "number": "800",
+       "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
+      }
      },
      "rangeLeft": true,
      "foreign": []
@@ -3537,7 +3549,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -3636,7 +3648,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -3648,7 +3660,11 @@
      "search": {
       "from": "800",
       "to": "1000",
-      "continuation": "2"
+      "continuation": "2",
+      "issued": {
+       "number": "800",
+       "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
+      }
      },
      "rangeLeft": true,
      "foreign": []
@@ -3777,7 +3793,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -3790,7 +3806,11 @@
       "from": "800",
       "to": "1000",
       "continuation": "1",
-      "skip": 0
+      "skip": 0,
+      "issued": {
+       "number": "800",
+       "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
+      }
      },
      "rangeLeft": true,
      "foreign": []
@@ -3916,7 +3936,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -4001,7 +4021,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -4014,7 +4034,11 @@
       "from": "800",
       "to": "1000",
       "continuation": "1",
-      "skip": 0
+      "skip": 0,
+      "issued": {
+       "number": "800",
+       "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
+      }
      },
      "rangeLeft": true,
      "foreign": []
@@ -4140,7 +4164,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -4273,7 +4297,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -4324,7 +4348,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -4379,7 +4403,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -4483,7 +4507,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -4692,7 +4716,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -4918,7 +4942,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -5052,7 +5076,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -5167,7 +5191,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -5198,7 +5222,7 @@
     "transaction": "0x7f502c4e"
    },
    {
-    "case": "the payer's execution at the position given: settled, the act found deciding wherever it lies (read-status rule 16)",
+    "case": "the payer's execution at the position at issue: settled, the act found deciding wherever it lies (read-status rule 16)",
     "node": {
      "network": "starknet:SN_SEPOLIA",
      "final": {
@@ -5288,7 +5312,7 @@
     },
     "position": {
      "number": "900",
-     "hash": "0x1bd6feae7ad9a08eb391f918bce4b8a51b009d710c033f309a6fd05b5e0bdbd"
+     "hash": "0x651b5991b2de7865af61db1d6051fb473bb1870b63be89c7febc0edb90eb1a"
     },
     "query": {
      "act": "payment",
@@ -5334,7 +5358,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -5372,7 +5396,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -5525,7 +5549,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "agreement",
@@ -5557,7 +5581,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -5592,7 +5616,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -5628,7 +5652,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -5665,7 +5689,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -5701,7 +5725,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -5794,7 +5818,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -6276,7 +6300,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -6389,7 +6413,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -6540,7 +6564,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -6552,7 +6576,11 @@
      "search": {
       "from": "800",
       "to": "1000",
-      "continuation": "1"
+      "continuation": "1",
+      "issued": {
+       "number": "800",
+       "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
+      }
      },
      "rangeLeft": true,
      "foreign": []
@@ -6696,7 +6724,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -6708,7 +6736,11 @@
      "search": {
       "from": "800",
       "to": "1000",
-      "continuation": "1"
+      "continuation": "1",
+      "issued": {
+       "number": "800",
+       "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
+      }
      },
      "rangeLeft": true,
      "foreign": []
@@ -6852,7 +6884,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -6865,7 +6897,11 @@
       "from": "800",
       "to": "1000",
       "continuation": "1",
-      "skip": 1
+      "skip": 1,
+      "issued": {
+       "number": "800",
+       "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
+      }
      },
      "rangeLeft": true,
      "foreign": []
@@ -7005,7 +7041,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -7017,7 +7053,11 @@
      "search": {
       "from": "800",
       "to": "1000",
-      "skip": 1
+      "skip": 1,
+      "issued": {
+       "number": "800",
+       "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
+      }
      },
      "rangeLeft": true,
      "foreign": []
@@ -7132,7 +7172,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -7267,7 +7307,7 @@
     },
     "position": {
      "number": "800",
-     "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
     },
     "query": {
      "act": "payment",
@@ -7284,6 +7324,531 @@
      "reason": "transport",
      "foreign": []
     }
+   },
+   {
+    "case": "the nonce valid at both and lapsed, the position at issue's block 800 stated under another hash than the node serves it under (block 900's): position-mismatch, never instrument-unused (read-status rule 19)",
+    "node": {
+     "network": "starknet:SN_SEPOLIA",
+     "final": {
+      "number": "1000",
+      "timestamp": "1790000300"
+     },
+     "latest": {
+      "number": "1010",
+      "timestamp": "1790000130"
+     },
+     "used": [],
+     "pageSize": 100,
+     "events": [],
+     "transactions": {}
+    },
+    "position": {
+     "number": "800",
+     "hash": "0x651b5991b2de7865af61db1d6051fb473bb1870b63be89c7febc0edb90eb1a"
+    },
+    "query": {
+     "act": "payment",
+     "finality": "ACCEPTED_ON_L1"
+    },
+    "expect": {
+     "state": "unreadable",
+     "reason": "position-mismatch",
+     "foreign": []
+    }
+   },
+   {
+    "case": "the same, the nonce consumed by the payer's execution paying another account: position-mismatch, never instrument-consumed",
+    "node": {
+     "network": "starknet:SN_SEPOLIA",
+     "final": {
+      "number": "1000",
+      "timestamp": "1790000100"
+     },
+     "latest": {
+      "number": "1010",
+      "timestamp": "1790000130"
+     },
+     "used": [
+      {
+       "account": "0x3f16efeb2ae57f7d8befb03af08a3a370562dde15149c3506ac2038ffa9be24",
+       "nonce": "0x27816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+       "at": "900"
+      }
+     ],
+     "pageSize": 100,
+     "events": [
+      {
+       "fromAddress": "0x512feac6339ff7889822cb5aa2a86c848e9d392bb0e3e237c008674feed8343",
+       "keys": [
+        "0x99cd8bde557814842a3121e8ddfd433a539b8c9f14bf31ebf108d12e6196e9",
+        "0x3f16efeb2ae57f7d8befb03af08a3a370562dde15149c3506ac2038ffa9be24",
+        "0x777"
+       ],
+       "data": [
+        "0x2710",
+        "0x0"
+       ],
+       "transaction": "0x4c2f9a1b",
+       "blockNumber": "900"
+      }
+     ],
+     "transactions": {
+      "0x4c2f9a1b": {
+       "receipt": {
+        "finality": "ACCEPTED_ON_L1",
+        "execution": "SUCCEEDED",
+        "blockNumber": "900",
+        "events": [
+         {
+          "fromAddress": "0x512feac6339ff7889822cb5aa2a86c848e9d392bb0e3e237c008674feed8343",
+          "keys": [
+           "0x99cd8bde557814842a3121e8ddfd433a539b8c9f14bf31ebf108d12e6196e9",
+           "0x3f16efeb2ae57f7d8befb03af08a3a370562dde15149c3506ac2038ffa9be24",
+           "0x777"
+          ],
+          "data": [
+           "0x2710",
+           "0x0"
+          ]
+         }
+        ]
+       },
+       "trace": {
+        "contract": "0x5f2e02acd59f37f1e19da7ea1db6bf31d49e6e5ba66a7f1c2f0e2ba1be36f81",
+        "selector": "0x15d40a3d6ca2ac30f4031e42be28da9b056fef9bb7357ac5e85627ee876e5ad",
+        "calldata": [
+         "0x1"
+        ],
+        "reverted": false,
+        "calls": [
+         {
+          "contract": "0x3f16efeb2ae57f7d8befb03af08a3a370562dde15149c3506ac2038ffa9be24",
+          "selector": "0x34cc13b274446654ca3233ed2c1620d4c5d1d32fd20b47146a3371064bdc57d",
+          "calldata": [
+           "0x5f2e02acd59f37f1e19da7ea1db6bf31d49e6e5ba66a7f1c2f0e2ba1be36f81",
+           "0x27816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+           "0x1",
+           "0x6ab13cac",
+           "0x1",
+           "0x512feac6339ff7889822cb5aa2a86c848e9d392bb0e3e237c008674feed8343",
+           "0x83afd3f4caedc6eebf44246fe54e38c95e3179a5ec9ea81740eca5b482d12e",
+           "0x3",
+           "0x777",
+           "0x2710",
+           "0x0",
+           "0x2",
+           "0x1234",
+           "0x5678"
+          ],
+          "reverted": false,
+          "calls": [
+           {
+            "contract": "0x512feac6339ff7889822cb5aa2a86c848e9d392bb0e3e237c008674feed8343",
+            "selector": "0x83afd3f4caedc6eebf44246fe54e38c95e3179a5ec9ea81740eca5b482d12e",
+            "calldata": [
+             "0x777",
+             "0x2710",
+             "0x0"
+            ],
+            "reverted": false,
+            "calls": []
+           }
+          ]
+         }
+        ]
+       }
+      }
+     }
+    },
+    "position": {
+     "number": "800",
+     "hash": "0x651b5991b2de7865af61db1d6051fb473bb1870b63be89c7febc0edb90eb1a"
+    },
+    "query": {
+     "act": "payment",
+     "finality": "ACCEPTED_ON_L1"
+    },
+    "expect": {
+     "state": "unreadable",
+     "reason": "position-mismatch",
+     "foreign": []
+    }
+   },
+   {
+    "case": "the same, the nonce consumed by the payer's execution paying payTo, found by the event search: settled, an act found standing",
+    "node": {
+     "network": "starknet:SN_SEPOLIA",
+     "final": {
+      "number": "1000",
+      "timestamp": "1790000100"
+     },
+     "latest": {
+      "number": "1010",
+      "timestamp": "1790000130"
+     },
+     "used": [
+      {
+       "account": "0x3f16efeb2ae57f7d8befb03af08a3a370562dde15149c3506ac2038ffa9be24",
+       "nonce": "0x27816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+       "at": "900"
+      }
+     ],
+     "pageSize": 100,
+     "events": [
+      {
+       "fromAddress": "0x512feac6339ff7889822cb5aa2a86c848e9d392bb0e3e237c008674feed8343",
+       "keys": [
+        "0x99cd8bde557814842a3121e8ddfd433a539b8c9f14bf31ebf108d12e6196e9",
+        "0x3f16efeb2ae57f7d8befb03af08a3a370562dde15149c3506ac2038ffa9be24",
+        "0x2dd1b492765c064eac4039e3841aa5f382773b598097a40073bd8b48170ab57"
+       ],
+       "data": [
+        "0x2710",
+        "0x0"
+       ],
+       "transaction": "0x4c2f9a1b",
+       "blockNumber": "900"
+      }
+     ],
+     "transactions": {
+      "0x4c2f9a1b": {
+       "receipt": {
+        "finality": "ACCEPTED_ON_L1",
+        "execution": "SUCCEEDED",
+        "blockNumber": "900",
+        "events": [
+         {
+          "fromAddress": "0x512feac6339ff7889822cb5aa2a86c848e9d392bb0e3e237c008674feed8343",
+          "keys": [
+           "0x99cd8bde557814842a3121e8ddfd433a539b8c9f14bf31ebf108d12e6196e9",
+           "0x3f16efeb2ae57f7d8befb03af08a3a370562dde15149c3506ac2038ffa9be24",
+           "0x2dd1b492765c064eac4039e3841aa5f382773b598097a40073bd8b48170ab57"
+          ],
+          "data": [
+           "0x2710",
+           "0x0"
+          ]
+         }
+        ]
+       },
+       "trace": {
+        "contract": "0x5f2e02acd59f37f1e19da7ea1db6bf31d49e6e5ba66a7f1c2f0e2ba1be36f81",
+        "selector": "0x15d40a3d6ca2ac30f4031e42be28da9b056fef9bb7357ac5e85627ee876e5ad",
+        "calldata": [
+         "0x1"
+        ],
+        "reverted": false,
+        "calls": [
+         {
+          "contract": "0x3f16efeb2ae57f7d8befb03af08a3a370562dde15149c3506ac2038ffa9be24",
+          "selector": "0x34cc13b274446654ca3233ed2c1620d4c5d1d32fd20b47146a3371064bdc57d",
+          "calldata": [
+           "0x5f2e02acd59f37f1e19da7ea1db6bf31d49e6e5ba66a7f1c2f0e2ba1be36f81",
+           "0x27816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+           "0x1",
+           "0x6ab13cac",
+           "0x1",
+           "0x512feac6339ff7889822cb5aa2a86c848e9d392bb0e3e237c008674feed8343",
+           "0x83afd3f4caedc6eebf44246fe54e38c95e3179a5ec9ea81740eca5b482d12e",
+           "0x3",
+           "0x2dd1b492765c064eac4039e3841aa5f382773b598097a40073bd8b48170ab57",
+           "0x2710",
+           "0x0",
+           "0x2",
+           "0x1234",
+           "0x5678"
+          ],
+          "reverted": false,
+          "calls": [
+           {
+            "contract": "0x512feac6339ff7889822cb5aa2a86c848e9d392bb0e3e237c008674feed8343",
+            "selector": "0x83afd3f4caedc6eebf44246fe54e38c95e3179a5ec9ea81740eca5b482d12e",
+            "calldata": [
+             "0x2dd1b492765c064eac4039e3841aa5f382773b598097a40073bd8b48170ab57",
+             "0x2710",
+             "0x0"
+            ],
+            "reverted": false,
+            "calls": []
+           }
+          ]
+         }
+        ]
+       }
+      }
+     }
+    },
+    "position": {
+     "number": "800",
+     "hash": "0x651b5991b2de7865af61db1d6051fb473bb1870b63be89c7febc0edb90eb1a"
+    },
+    "query": {
+     "act": "payment",
+     "finality": "ACCEPTED_ON_L1"
+    },
+    "expect": {
+     "state": "settled",
+     "transaction": "0x4c2f9a1b",
+     "position": "900",
+     "finality": "ACCEPTED_ON_L1",
+     "moved": [
+      {
+       "asset": "0x512feac6339ff7889822cb5aa2a86c848e9d392bb0e3e237c008674feed8343",
+       "amount": "10000",
+       "to": "0x2dd1b492765c064eac4039e3841aa5f382773b598097a40073bd8b48170ab57",
+       "transaction": "0x4c2f9a1b",
+       "place": 0
+      }
+     ],
+     "signer": "0x3f16efeb2ae57f7d8befb03af08a3a370562dde15149c3506ac2038ffa9be24",
+     "presented": "yes",
+     "foreign": []
+    }
+   },
+   {
+    "case": "the nonce valid at both and lapsed, on a node that answers BLOCK_NOT_FOUND for block 800: history-gap",
+    "node": {
+     "network": "starknet:SN_SEPOLIA",
+     "final": {
+      "number": "1000",
+      "timestamp": "1790000300"
+     },
+     "latest": {
+      "number": "1010",
+      "timestamp": "1790000130"
+     },
+     "used": [],
+     "pageSize": 100,
+     "events": [],
+     "transactions": {},
+     "blocks": {}
+    },
+    "position": {
+     "number": "800",
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
+    },
+    "query": {
+     "act": "payment",
+     "finality": "ACCEPTED_ON_L1"
+    },
+    "expect": {
+     "state": "unreadable",
+     "reason": "history-gap",
+     "foreign": []
+    }
+   },
+   {
+    "case": "the same, resumed from a search position that carries the position at issue an earlier call held: the block's hash is not read again, instrument-unused",
+    "node": {
+     "network": "starknet:SN_SEPOLIA",
+     "final": {
+      "number": "1000",
+      "timestamp": "1790000300"
+     },
+     "latest": {
+      "number": "1010",
+      "timestamp": "1790000130"
+     },
+     "used": [],
+     "pageSize": 100,
+     "events": [],
+     "transactions": {},
+     "blocks": {}
+    },
+    "position": {
+     "number": "800",
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
+    },
+    "query": {
+     "act": "payment",
+     "finality": "ACCEPTED_ON_L1",
+     "search": {
+      "from": "950",
+      "issued": {
+       "number": "800",
+       "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
+      }
+     }
+    },
+    "expect": {
+     "state": "failed",
+     "reason": "instrument-unused",
+     "finality": "ACCEPTED_ON_L1",
+     "through": "1010",
+     "foreign": []
+    }
+   },
+   {
+    "case": "a search position that carries another position at issue than the reference states: unparseable, with nothing read",
+    "node": {
+     "network": "starknet:SN_SEPOLIA",
+     "final": {
+      "number": "1000",
+      "timestamp": "1790000300"
+     },
+     "latest": {
+      "number": "1010",
+      "timestamp": "1790000130"
+     },
+     "used": [],
+     "pageSize": 100,
+     "events": [],
+     "transactions": {}
+    },
+    "position": {
+     "number": "800",
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
+    },
+    "query": {
+     "act": "payment",
+     "finality": "ACCEPTED_ON_L1",
+     "search": {
+      "from": "950",
+      "issued": {
+       "number": "800",
+       "hash": "0x651b5991b2de7865af61db1d6051fb473bb1870b63be89c7febc0edb90eb1a"
+      }
+     }
+    },
+    "expect": {
+     "state": "unreadable",
+     "reason": "unparseable",
+     "foreign": []
+    }
+   },
+   {
+    "case": "the payer's execution paying another account at block 900, named by the settler, read through a node whose newest block is 890: instrument-consumed, through that execution's own block, which consumed the nonce",
+    "node": {
+     "network": "starknet:SN_SEPOLIA",
+     "final": {
+      "number": "890",
+      "timestamp": "1790000100"
+     },
+     "latest": {
+      "number": "890",
+      "timestamp": "1790000130"
+     },
+     "used": [
+      {
+       "account": "0x3f16efeb2ae57f7d8befb03af08a3a370562dde15149c3506ac2038ffa9be24",
+       "nonce": "0x27816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+       "at": "900"
+      }
+     ],
+     "pageSize": 100,
+     "events": [
+      {
+       "fromAddress": "0x512feac6339ff7889822cb5aa2a86c848e9d392bb0e3e237c008674feed8343",
+       "keys": [
+        "0x99cd8bde557814842a3121e8ddfd433a539b8c9f14bf31ebf108d12e6196e9",
+        "0x3f16efeb2ae57f7d8befb03af08a3a370562dde15149c3506ac2038ffa9be24",
+        "0x777"
+       ],
+       "data": [
+        "0x2710",
+        "0x0"
+       ],
+       "transaction": "0x4c2f9a1b",
+       "blockNumber": "900"
+      }
+     ],
+     "transactions": {
+      "0x4c2f9a1b": {
+       "receipt": {
+        "finality": "ACCEPTED_ON_L1",
+        "execution": "SUCCEEDED",
+        "blockNumber": "900",
+        "events": [
+         {
+          "fromAddress": "0x512feac6339ff7889822cb5aa2a86c848e9d392bb0e3e237c008674feed8343",
+          "keys": [
+           "0x99cd8bde557814842a3121e8ddfd433a539b8c9f14bf31ebf108d12e6196e9",
+           "0x3f16efeb2ae57f7d8befb03af08a3a370562dde15149c3506ac2038ffa9be24",
+           "0x777"
+          ],
+          "data": [
+           "0x2710",
+           "0x0"
+          ]
+         }
+        ]
+       },
+       "trace": {
+        "contract": "0x5f2e02acd59f37f1e19da7ea1db6bf31d49e6e5ba66a7f1c2f0e2ba1be36f81",
+        "selector": "0x15d40a3d6ca2ac30f4031e42be28da9b056fef9bb7357ac5e85627ee876e5ad",
+        "calldata": [
+         "0x1"
+        ],
+        "reverted": false,
+        "calls": [
+         {
+          "contract": "0x3f16efeb2ae57f7d8befb03af08a3a370562dde15149c3506ac2038ffa9be24",
+          "selector": "0x34cc13b274446654ca3233ed2c1620d4c5d1d32fd20b47146a3371064bdc57d",
+          "calldata": [
+           "0x5f2e02acd59f37f1e19da7ea1db6bf31d49e6e5ba66a7f1c2f0e2ba1be36f81",
+           "0x27816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+           "0x1",
+           "0x6ab13cac",
+           "0x1",
+           "0x512feac6339ff7889822cb5aa2a86c848e9d392bb0e3e237c008674feed8343",
+           "0x83afd3f4caedc6eebf44246fe54e38c95e3179a5ec9ea81740eca5b482d12e",
+           "0x3",
+           "0x777",
+           "0x2710",
+           "0x0",
+           "0x2",
+           "0x1234",
+           "0x5678"
+          ],
+          "reverted": false,
+          "calls": [
+           {
+            "contract": "0x512feac6339ff7889822cb5aa2a86c848e9d392bb0e3e237c008674feed8343",
+            "selector": "0x83afd3f4caedc6eebf44246fe54e38c95e3179a5ec9ea81740eca5b482d12e",
+            "calldata": [
+             "0x777",
+             "0x2710",
+             "0x0"
+            ],
+            "reverted": false,
+            "calls": []
+           }
+          ]
+         }
+        ]
+       }
+      }
+     }
+    },
+    "position": {
+     "number": "800",
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
+    },
+    "query": {
+     "act": "payment",
+     "finality": "ACCEPTED_ON_L1"
+    },
+    "expect": {
+     "state": "failed",
+     "reason": "instrument-consumed",
+     "transaction": "0x4c2f9a1b",
+     "position": "900",
+     "finality": "ACCEPTED_ON_L1",
+     "through": "900",
+     "moved": [
+      {
+       "asset": "0x512feac6339ff7889822cb5aa2a86c848e9d392bb0e3e237c008674feed8343",
+       "amount": "10000",
+       "to": "0x777",
+       "transaction": "0x4c2f9a1b",
+       "place": 0
+      }
+     ],
+     "signer": "0x3f16efeb2ae57f7d8befb03af08a3a370562dde15149c3506ac2038ffa9be24",
+     "carries": "other-account",
+     "foreign": []
+    },
+    "transaction": "0x4c2f9a1b"
    }
   ]
  },
@@ -10069,7 +10634,7 @@
    },
    "position": {
     "number": "800",
-    "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+    "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
    },
    "query": {
     "act": "agreement",
@@ -10135,7 +10700,7 @@
   }
  },
  "issuePosition": {
-  "about": "The position at issue (the profile, rule 11; read-status rule 4): the option states it in extra.legalContextPosition, a block number in decimal and that block's block_hash, a felt as 0x and hex with no leading zero, and reference takes it from the option it is given, the seller's, never from the payment's accepted. Each row presents the file's payment (buyer B6) with accepted replaced and gives reference the option; expectReference is S4's expectReference with the position, its number written in decimal, or the refusal. Each block_hash here is constructed, the low 251 bits of SHA-256 over the ASCII bytes 'starknet block ' and the number, and no read checks it at this release; the malformed one is block 800's written with a leading zero.",
+  "about": "The position at issue (the profile, rule 11; read-status rule 4): the option states it in extra.legalContextPosition, a block number in decimal and that block's block_hash, a felt as 0x and hex with no leading zero, and reference takes it from the option it is given, the seller's, never from the payment's accepted. Each row presents the file's payment (buyer B6) with accepted replaced and gives reference the option; expectReference is S4's expectReference with the position, its number written in decimal, or the refusal. Each block_hash is Starknet Sepolia's own for that block (S5's blocks); the malformed one is block 800's written with a leading zero.",
   "rows": [
    {
     "case": "the option states the position: the reference carries it, a block and its block_hash",
@@ -10150,7 +10715,7 @@
       "feePayer": "0x05f2e02acd59f37f1e19da7ea1db6bf31d49e6e5ba66a7f1c2f0e2ba1be36f81",
       "legalContextPosition": {
        "number": "800",
-       "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+       "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
       }
      }
     },
@@ -10165,7 +10730,7 @@
       "feePayer": "0x05f2e02acd59f37f1e19da7ea1db6bf31d49e6e5ba66a7f1c2f0e2ba1be36f81",
       "legalContextPosition": {
        "number": "800",
-       "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+       "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
       }
      }
     },
@@ -10195,7 +10760,7 @@
      },
      "position": {
       "number": "800",
-      "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+      "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
      }
     }
    },
@@ -10212,7 +10777,7 @@
       "feePayer": "0x05f2e02acd59f37f1e19da7ea1db6bf31d49e6e5ba66a7f1c2f0e2ba1be36f81",
       "legalContextPosition": {
        "number": "800",
-       "hash": "0x07ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+       "hash": "0x04d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
       }
      }
     },
@@ -10227,7 +10792,7 @@
       "feePayer": "0x05f2e02acd59f37f1e19da7ea1db6bf31d49e6e5ba66a7f1c2f0e2ba1be36f81",
       "legalContextPosition": {
        "number": "800",
-       "hash": "0x07ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+       "hash": "0x04d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
       }
      }
     },
@@ -10249,7 +10814,7 @@
       "feePayer": "0x05f2e02acd59f37f1e19da7ea1db6bf31d49e6e5ba66a7f1c2f0e2ba1be36f81",
       "legalContextPosition": {
        "number": "800",
-       "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+       "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
       }
      }
     },
@@ -10264,7 +10829,7 @@
       "feePayer": "0x05f2e02acd59f37f1e19da7ea1db6bf31d49e6e5ba66a7f1c2f0e2ba1be36f81",
       "legalContextPosition": {
        "number": "900",
-       "hash": "0x1bd6feae7ad9a08eb391f918bce4b8a51b009d710c033f309a6fd05b5e0bdbd"
+       "hash": "0x651b5991b2de7865af61db1d6051fb473bb1870b63be89c7febc0edb90eb1a"
       }
      }
     },
@@ -10286,7 +10851,7 @@
       "feePayer": "0x05f2e02acd59f37f1e19da7ea1db6bf31d49e6e5ba66a7f1c2f0e2ba1be36f81",
       "legalContextPosition": {
        "number": "800",
-       "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+       "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
       }
      }
     },
@@ -10330,7 +10895,7 @@
       "feePayer": "0x05f2e02acd59f37f1e19da7ea1db6bf31d49e6e5ba66a7f1c2f0e2ba1be36f81",
       "legalContextPosition": {
        "number": "800",
-       "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+       "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
       }
      }
     },
@@ -10427,7 +10992,7 @@
   "transaction": "0x4c2f9a1b",
   "position": {
    "number": "800",
-   "hash": "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182"
+   "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
   },
   "query": {
    "act": "payment",

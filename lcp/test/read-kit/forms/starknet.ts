@@ -28,8 +28,13 @@ const SEL_EXEC = "0x34cc13b274446654ca3233ed2c1620d4c5d1d32fd20b47146a3371064bdc
 const SEL_ACCOUNT = "0x15d40a3d6ca2ac30f4031e42be28da9b056fef9bb7357ac5e85627ee876e5ad";
 const EV = "0x99cd8bde557814842a3121e8ddfd433a539b8c9f14bf31ebf108d12e6196e9";
 const BEFORE = 1_790_000_300n;
-/** The block_hash of the position at issue a case's reference states: any felt, no read checking it at this release. */
-const AT_HASH = "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182";
+/**
+ * The block_hash of the position at issue a case's reference states, under which the node serves that block: Starknet
+ * Sepolia's block 800's (x402-exact-starknet.json's S5.blocks); and another, block 900's, which it serves it under where
+ * the case gives the position under another hash.
+ */
+const AT_HASH = "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a";
+const OTHER_HASH = "0x651b5991b2de7865af61db1d6051fb473bb1870b63be89c7febc0edb90eb1a";
 const BASE = 1000n;
 const FINAL = BASE + 50n;
 const LATEST = BASE + 60n;
@@ -90,6 +95,8 @@ interface Setup {
    * answer states as `through`, or one below the position given, which the node has not reached.
    */
   readonly head?: number;
+  /** The node serves the block at the position given under another hash than the reference states. */
+  readonly mismatch?: boolean;
   /** Why the arrangement is not the case's facts as written. */
   readonly why?: string;
 }
@@ -174,20 +181,6 @@ const SETUPS: Record<string, Setup | ((act: Act) => Setup)> = {
     txs: [own("t1", 3, "payee", "1", { named: true })],
     why: "the search starts at the position given, so the act before it is the one the settler named",
   },
-  // Only the payer's own execution consumes its nonce, and rule 16 decides before-position by where the transaction that
-  // consumed the value lies, whoever signed it: on a payment the nearest is the payer's execution to another account,
-  // which the search meets at the position given; on an agreement, held to no account, every such execution is the act,
-  // and the nearest is one the caller gave by its transaction, which is never the act.
-  "a transaction at the position given counts as before it": (act) => ({
-    consumed: 5,
-    txs: [own("t1", 5, "elsewhere", "1", act === "agreement" ? { given: true } : {})],
-    why: "only the payer's own execution consumes its nonce; the nearest is the payer's execution to another account, given on the act agreement",
-  }),
-  "a transaction that consumed the value at or before the position given answers before-position": (act) => ({
-    consumed: 4,
-    txs: [own("t1", 4, "elsewhere", "1", act === "agreement" ? { given: true } : { named: true })],
-    why: "only the payer's own execution consumes its nonce; the nearest is the payer's execution to another account, named, or given on the act agreement",
-  }),
   "an act after the position given is settled": { consumed: 6, txs: [own("t1", 6)] },
   "a transaction that consumed the value, read below the final mark, answers below-mark and names it": {
     consumed: "latest",
@@ -206,6 +199,9 @@ const SETUPS: Record<string, Setup | ((act: Act) => Setup)> = {
   "the validity passed with the value unconsumed and the search for H read whole: instrument-unused": { lapsed: true, head: 9 },
   // The newest block at both marks at the case's position 4, below the position given, 5.
   "a position given above the final head the reader serves: search-incomplete, with range left, never failed": { lapsed: true, head: 4 },
+  // The node serves the block at the position given under another hash than the reference states.
+  "a position given whose block the reader serves under another hash, no act found: position-mismatch, never failed": { lapsed: true, mismatch: true },
+  "a position given whose block the reader serves under another hash, an act carrying H found: settled": { consumed: 6, txs: [own("t1", 6)], mismatch: true },
   // The nonce read answered ENTRYPOINT_NOT_FOUND at both blocks, which reads no nonce, so the search, read whole, proves
   // no absence (profile rule 14).
   "the validity passed with the value unconsumed and the search for H read whole through a listing that proves no absence: absence-unproven, never instrument-unused": {
@@ -358,6 +354,10 @@ function nodeOf(s: Setup, nonce: bigint, other: bigint, start: bigint): { reader
         if (s.noEntryPoint === true && BigInt(acct) === BigInt(PAYER)) throw Object.assign(new Error("Requested entry point does not exist in the contract"), { code: 21 });
         return !(BigInt(acct) === BigInt(PAYER) && BigInt(n) === nonce && usedAt !== undefined && at >= usedAt);
       },
+      async blockHash() {
+        await fail();
+        return s.mismatch === true ? OTHER_HASH : AT_HASH;
+      },
       async events(q) {
         await fail();
         const all = events.filter((e) => e.blockNumber !== null && e.blockNumber >= q.from && e.blockNumber <= q.to);
@@ -379,6 +379,9 @@ function cursorsOf(s: Setup, c: ReadCase, start: bigint): [StarknetCursor, unkno
   const carried = items.length === 0 ? {} : { undecoded: items };
   return s.overflow === true ? [[{ from: start, to, continuation: "8", ...carried }, c.facts.search.at]] : [];
 }
+
+/** A search position without the position at issue it carries, which the case's number for it does not turn on. */
+const apart = ({ issued: _issued, ...at }: StarknetCursor): Omit<StarknetCursor, "issued"> => at;
 
 const json = (v: unknown): string => JSON.stringify(v, (_, x) => (typeof x === "bigint" ? `${x}` : x));
 
@@ -402,7 +405,10 @@ function toCase(a: StarknetStatus, c: ReadCase, s: Setup, start: bigint): CaseAn
   if ("through" in a && a.through !== undefined) out["through"] = at(a.through);
   if ("finality" in a && a.finality !== undefined) out["finality"] = mark(a.finality);
   if ("moved" in a && a.moved !== undefined) out["moved"] = moved(a.moved);
-  if ("search" in a) out["search"] = cursorsOf(s, c, start).find(([k]) => json(k) === json(a.search))?.[1] ?? a.search;
+  if ("search" in a && a.search !== undefined) {
+    const at = apart(a.search);
+    out["search"] = cursorsOf(s, c, start).find(([k]) => json(k) === json(at))?.[1] ?? a.search;
+  }
   if ("undecoded" in a && a.undecoded !== undefined) out["undecoded"] = a.undecoded.map(tx);
   out["foreign"] = a.foreign.map((f) => ({
     ...f,
@@ -435,6 +441,9 @@ const HOLDS = STATED(
 const PLACED = STATED("by the case's words, since every event the search reads names its block (rule 15)");
 const ONE_SEARCH = STATED(
   "by the case's words, since the nonce is H's low bits, or the agreement's own value's, keyed by the account alone, so its read at the final mark and at the latest head is the search for H, read whole, which no item changes, a nonce read unconsumed is read with no other search and so meets no item, and every act of the payer that carries H runs under that nonce, which one act consumes, the `Transfer` search that looks for the transaction that consumed a nonce read consumed being no search for H, which can be left with range to read and then answers `pending`, `search-incomplete` at its position (rules 14 to 17)",
+);
+const ONLY_PAYER = STATED(
+  "by the case's words, since only the payer's own execution consumes its nonce (rule 16), so a transaction another account signed never consumes it",
 );
 const CONSUMER_WHOLE = STATED(
   "by the case's words, since the transaction that consumed the nonce, once found, makes the search whole and proves absence (rule 16)",
@@ -475,6 +484,8 @@ const inapplicable: Inapplicable[] = once([
   ...opening("instrument-live is answered before an item the search could not decode", ONE_SEARCH),
   ...opening("a second act of the payer that meets every test", ONE_SEARCH),
   ...opening("an act of the payer carrying H to the payee under another single-use value", ONE_SEARCH),
+  ...opening("a transaction at the position given counts as before it", ONLY_PAYER),
+  ...opening("a transaction that consumed the value at or before the position given answers before-position", ONLY_PAYER),
   ...opening("a transaction that consumed the value at or before the position given, the search for H", CONSUMER_WHOLE),
   ...opening("an act carrying H that names no account and consumed nothing", ONE_NONCE, ["payment"]),
   ...opening("at coverage full, instrument-consumed waits for the search for H", ONE_NONCE, ["payment"]),
@@ -484,6 +495,8 @@ export const forms: readonly DeclaredForm[] = [
   {
     form: {
       subject: "x402/exact/starknet",
+      // The read holds the position at issue to the ledger by its block's hash (the profile, rule 14).
+      ties: true,
       arrange: (c: ReadCase, act: Act) => {
         const declared = inapplicable.find((d) => d.case === c.case && (d.acts === undefined || d.acts.includes(act)));
         if (declared !== undefined) return { inapplicable: declared.stated };

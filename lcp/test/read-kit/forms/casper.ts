@@ -19,8 +19,13 @@ const PAYEE = `00${"bb".repeat(32)}`;
 const OTHER = `01${"cc".repeat(32)}`;
 const ELSEWHERE = `00${"ee".repeat(32)}`;
 const H: AtrHash = `0x${"5a".repeat(32)}`;
-/** The hash the reference's position states: any in Casper's spelling, 64 hex digits, since no read holds it to the ledger yet. */
-const BLOCK_HASH = "b1".repeat(32);
+/**
+ * The hash the reference's position states, under which the node serves that block: casper-test's block 4000's
+ * (x402-exact-casper.json's C4.blocks); and another, block 4300's, which it serves it under where the case gives the
+ * position under another hash.
+ */
+const BLOCK_HASH = "43cef62633c91f9c02424595aad2a4c9747621eee5f9d4adfaa6777e1fdaafc7";
+const OTHER_HASH = "d1bf53bd9d59c4d3093e7c7e52ad983b1731f0db7ecd7a58dc2275e94d9097dd";
 const VALID_BEFORE = 2_000_000_000n;
 const BASE = 1000n;
 const HEAD = BASE + 50n;
@@ -74,6 +79,8 @@ interface Setup {
   readonly stateGap?: boolean;
   /** The newest block the node has executed, as a case position, where the case gives the head its read reached. */
   readonly head?: number;
+  /** The node serves the block at the position given under another hash than the reference states. */
+  readonly mismatch?: boolean;
   readonly fault?: "transport" | "too-large" | "unparseable" | "chain-mismatch";
 }
 
@@ -125,6 +132,9 @@ const SETUPS: Record<string, Setup> = {
   "a position given above the final head the reader serves: search-incomplete, with range left, never failed": {
     setFrom: null, lapsed: true, head: 4,
   },
+  // A node that serves the block at the position given under another hash than the reference states.
+  "a position given whose block the reader serves under another hash, no act found: position-mismatch, never failed": { setFrom: null, lapsed: true, mismatch: true },
+  "a position given whose block the reader serves under another hash, an act carrying H found: settled": { setFrom: 6, calls: [own("t1", "payee")], mismatch: true },
   "at coverage full, instrument-consumed waits for the search for H to be read whole": { setFrom: 10, calls: [own("t1", "elsewhere")], overflow: true },
   "a failed result that left the value unconsumed, its validity not passed: instrument-live": { setFrom: null },
   // The item read unset past `validBefore`, read to its end: the read of one package's nonces proves no absence.
@@ -230,6 +240,10 @@ function nodeOf(s: Setup, nonce: AtrHash, other: AtrHash): CasperReader {
       const item = asset === PKG && from === PAYER && Buffer.from(n).toString("hex") === nonce.slice(2);
       return item && block !== undefined && at >= block;
     },
+    async blockHash() {
+      await fail();
+      return s.mismatch === true ? OTHER_HASH : BLOCK_HASH;
+    },
     async blockCalls(at, start) {
       await fail();
       if (at !== callsBlock) return { calls: [], next: null };
@@ -263,6 +277,9 @@ function cursorsOf(s: Setup, c: ReadCase): [CasperCursor, unknown][] {
   return named;
 }
 
+/** A search position without the position at issue it carries, which the case's number for it does not turn on. */
+const apart = ({ issued: _issued, ...at }: CasperCursor): Omit<CasperCursor, "issued"> => at;
+
 const json = (v: unknown): string => JSON.stringify(v, (_, x) => (typeof x === "bigint" ? `${x}` : x));
 
 /** The answer in the case's terms: its transaction names, positions, mark, accounts, asset and search position. */
@@ -285,7 +302,10 @@ function toCase(a: CasperStatus, c: ReadCase, s: Setup): CaseAnswer {
   if ("finality" in a && a.finality !== undefined) out["finality"] = "final";
   if ("through" in a && a.through !== undefined) out["through"] = at(a.through);
   if ("moved" in a && a.moved !== undefined) out["moved"] = moved(a.moved);
-  if ("search" in a) out["search"] = cursorsOf(s, c).find(([k]) => json(k) === json(a.search))?.[1] ?? a.search;
+  if ("search" in a && a.search !== undefined) {
+    const at = apart(a.search);
+    out["search"] = cursorsOf(s, c).find(([k]) => json(k) === json(at))?.[1] ?? a.search;
+  }
   if ("undecoded" in a && a.undecoded !== undefined) out["undecoded"] = a.undecoded.map(tx);
   out["foreign"] = a.foreign.map((f) => ({
     ...f,
@@ -378,6 +398,8 @@ export const forms: readonly DeclaredForm[] = [
   {
     form: {
       subject: "x402/exact/casper",
+      // The read holds the position at issue to the ledger by its block's hash (the profile, rule 12).
+      ties: true,
       arrange: (c: ReadCase, act: Act) => {
         const declared = inapplicable.find((d) => d.case === c.case && (d.acts === undefined || d.acts.includes(act)));
         if (declared !== undefined) return { inapplicable: declared.stated };

@@ -9,7 +9,7 @@ import { counting } from "./fixtures/counting-reader.js";
 import { rowsOf } from "./rows.js";
 import { pairingOf } from "../src/index.js";
 import { exactTvm, lcpComment, MAX_TVM_LISTED, tvmCarrier, tvmRequest, type TonTx, type TvmNetwork, type TvmReader, type TvmRef, type TvmSearch } from "../src/tvm.js";
-import { ledgerReader, MASTERS, STRANGER, W5R1, type LedgerSpec, type LedgerTx } from "./tvm-ledger.js";
+import { ledgerReader, MASTERS, ROOT_HASH, STRANGER, W5R1, type LedgerSpec, type LedgerTx } from "./tvm-ledger.js";
 import { stockExact, stockOption } from "./stock-tvm.js";
 import type { AtrHash } from "../src/core.js";
 import type { PaymentRequired, PaymentRequirements } from "../src/x402.js";
@@ -81,6 +81,7 @@ function readerFor(a: { inBodyHex?: string; byHash?: "reader-error" }): TvmReade
     indexed: none,
     walletState: none,
     transactions: none,
+    masterchainRootHash: none,
     jettonMaster: none,
     jettonWallet: none,
   };
@@ -688,7 +689,7 @@ describe("x402-exact-tvm.json", () => {
       p === null ? o : { ...o, extra: { ...o.extra, legalContextPosition: p } };
     const p = await signed();
     const rows: { case: string; option: Stated; accepted: Stated; expect: Stated | string }[] = V.issued.rows;
-    for (const row of rowsOf(rows, "x402-exact-tvm.json issued", { exact: 7 })) {
+    for (const row of rowsOf(rows, "x402-exact-tvm.json issued", { exact: 8 })) {
       const want =
         typeof row.expect === "string"
           ? { refused: true, code: row.expect }
@@ -1986,7 +1987,7 @@ describe("x402/exact/tvm status on a constructed ledger", () => {
     // rule 19).
     expect(await exactTvm.status(REF, reader, { ...Q, search: { top: link } })).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
     // A position at issue whose seqno is not a bigint is not the form `reference` writes.
-    expect(await exactTvm.status({ ...REF, position: { number: 5, hash: "ERERERERERERERERERERERERERERERERERERERERERE=" } } as never, reader, Q)).toEqual(UNPARSEABLE);
+    expect(await exactTvm.status({ ...REF, position: { number: 5, hash: ROOT_HASH } } as never, reader, Q)).toEqual(UNPARSEABLE);
   });
 
 });
