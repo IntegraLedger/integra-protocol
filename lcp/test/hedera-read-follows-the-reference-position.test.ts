@@ -141,6 +141,17 @@ describe("x402/exact/hedera/transfer-executor: the read follows the reference's 
     expect(given).toEqual(none);
     expect(given.asked).toEqual(["id"]);
   });
+
+  // The read makes no search position, its act being the transaction named: a query that gives one gives what no read of
+  // the pairing made.
+  it("a query that gives a search position: unparseable, with nothing read, with a position at issue or none", async () => {
+    for (const r of [{ ...(await ref()), ...at(100n) }, await ref()]) {
+      const m = mirror();
+      const search = { at: ts(5), walk: { next: 101 } };
+      expect(await executorStatus(r, m, { act: "payment", finality: "consensus", search } as never)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+      expect(m.asked).toEqual([]);
+    }
+  });
 });
 
 describe("mpp/session/hedera/stock: the read follows the reference's position", () => {

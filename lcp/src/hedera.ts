@@ -2496,8 +2496,9 @@ async function referenceExecutor(presented: unknown, option: PaymentRequirements
  * newest that the mirror does not list is `unreadable`, `history-gap`. A `failed` answer states as `through` the named
  * entry's consensus timestamp, or the agreement's where that is later. A ref whose `transaction` is not a Mirror Node transaction id, whose
  * `asset` is not `shard.realm.num` (it is read for nothing else), whose `idDigest` is not `0x` and 64 hex digits, or
- * whose position is not a block number and a hash, is `unparseable`, with nothing read; a record whose rows are not well
- * formed is `unparseable`, and more than 64 entries `too-large`.
+ * whose position is not a block number and a hash, is `unparseable`, with nothing read, and so is a query that gives a
+ * search position, which the read never makes; a record whose rows are not well formed is `unparseable`, and more than
+ * 64 entries `too-large`.
  */
 export async function executorStatus(
   ref: ExecutorRef & { transaction: string },
@@ -2518,6 +2519,8 @@ export async function executorStatus(
   ) {
     return unreadable("unparseable");
   }
+  // The read makes no search position: a query that gives one gives what no read of this pairing made.
+  if (isObject(query) && query.search !== undefined) return unreadable("unparseable");
   if (!isObject(reader) || reader.network !== ref.network) return unreadable("chain-mismatch");
   const ledger = hederaLedger(HEDERA[EXECUTOR].coverage);
   const entries = await entriesOf(ref.network, ref.transaction, reader);
