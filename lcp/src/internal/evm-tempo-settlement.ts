@@ -279,8 +279,8 @@ function settlementOf(option: PaymentRequirements): Hex {
  * the payment answers, its payee, Tempo's deposit address, and the position at issue it states. A refusal of the payment
  * comes first, then the option's payee's, then a presented `accepted` that is not `option` by RFC 8785 form
  * (`x402/accepted-not-option`), one whose `extra.tempoSettlement` or position the buyer changed among them, then a
- * malformed position (`x402/issue-position-malformed`). Tempo's facilitator compares the two in none of its answers, so
- * the seller's side holds the payment to its own option by this refusal.
+ * malformed position (`x402/issue-position-malformed`). Tempo's facilitator does not compare the two, so the seller's
+ * side holds the payment to its own option by this refusal.
  */
 async function reference(presented: unknown, option: PaymentRequirements): Promise<TempoSettlementRef | Refusal> {
   const h = await bound(presented);
@@ -379,7 +379,8 @@ const pattern: LcpPattern = deepFreeze({
 /**
  * `x402/exact/eip155/tempo-settlement`. The payee broadcasts (`broadcaster` answers `"payee"`): the seller's
  * facilitator, Tempo's, submits the `transferWithAuthorization` the payer signed, and names its transaction; `status`
- * reads it. `recover` gives the nonce the transaction used, the value it carries in H's place, which a holder of the
+ * reads it, and, where its query gives the payout the settle response names, states beside the answer what Tempo shows
+ * of that payout. `recover` gives the nonce the transaction used, the value it carries in H's place, which a holder of the
  * ATR compares with `tempoSettlementNonce` of its own H and the option's network and `extra.tempoSettlement`, since a
  * digest is not read back to H.
  */
