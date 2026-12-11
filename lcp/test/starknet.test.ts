@@ -85,9 +85,11 @@ type FixtureNode = {
   oddFrom?: { page: number; answer: "null" | "malformed" | "repeat" };
   /** The hashes the node serves its blocks under, by number, in place of S5's; BLOCK_NOT_FOUND for any other. */
   blocks?: Record<string, string>;
+  /** The class hash the node gives for the payer's account by block, null where it serves no state of it, in place of S5's. */
+  classes?: Record<string, string | null>;
   nonceError?: { code: number; message: string };
 };
-type Query = { act: "payment" | "agreement"; finality: "ACCEPTED_ON_L1" | "ACCEPTED_ON_L2"; search?: Record<string, string | number | string[] | Position>; others?: unknown[] };
+type Query = { act: "payment" | "agreement"; finality: "ACCEPTED_ON_L1" | "ACCEPTED_ON_L2"; search?: Record<string, string | number | boolean | string[] | { transaction: string; block: string }[]>; others?: unknown[] };
 /** The position at issue a row's reference states, its number in decimal. */
 type Position = { number: string; hash: string };
 
@@ -130,6 +132,12 @@ function nodeReader(n: FixtureNode, network: string = n.network): StarknetReader
       await fail();
       return ((n.blocks ?? V.S5.blocks)[block.toString()] ?? null) as `0x${string}` | null;
     },
+    async classHash(_account, block) {
+      await fail();
+      if (n.nonceError?.code === 20) throw Object.assign(new Error(n.nonceError.message), { code: 20 });
+      const given = n.classes?.[block.toString()];
+      return (given === undefined ? V.S5.class : given) as `0x${string}` | null;
+    },
     async events(q) {
       await fail();
       if (n.eventsFrom !== undefined && q.from < BigInt(n.eventsFrom)) return null;
@@ -159,7 +167,7 @@ const queryOf = (q: Query) => ({
   ...q,
   ...(q.search === undefined
     ? {}
-    : { search: Object.fromEntries(Object.entries(q.search).map(([k, v]) => [k, k === "from" || k === "to" ? BigInt(v as string) : k === "issued" ? { ...(v as Position), number: BigInt((v as Position).number) } : v])) }),
+    : { search: Object.fromEntries(Object.entries(q.search).map(([k, v]) => [k, k === "from" || k === "to" ? BigInt(v as string) : k === "acts" ? (v as { block: string }[]).map((a) => ({ ...a, block: BigInt(a.block) })) : v])) }),
 });
 const REF = V.S5.ref;
 /** The reference a row reads: `ref` with the row's named transaction and its position at issue, its number a bigint. */
@@ -189,6 +197,7 @@ function readerFor(a: { receipt?: Rec | null | "reader-error"; trace?: StarknetI
     nonceValid: none,
     events: none,
     blockHash: none,
+    classHash: none,
   };
 }
 const LANDED = V.landed.ref;
@@ -394,12 +403,16 @@ describe("x402-exact-starknet.json", () => {
       const queries = [
         { act: "refund", finality: "ACCEPTED_ON_L1" },
         { act: "payment", finality: "PRE_CONFIRMED" },
-        { act: "payment", finality: "ACCEPTED_ON_L1", search: { from: "800" } },
-        { act: "payment", finality: "ACCEPTED_ON_L1", search: { from: 800n, continuation: "8" } },
-        { act: "payment", finality: "ACCEPTED_ON_L1", search: { from: 800n, to: 1000n, continuation: "" } },
-        { act: "payment", finality: "ACCEPTED_ON_L1", search: { from: 800n, to: 1000n, skip: -1 } },
+        { act: "payment", finality: "ACCEPTED_ON_L1", search: { payment: V.S5.payment, from: "800" } },
+        { act: "payment", finality: "ACCEPTED_ON_L1", search: { payment: V.S5.payment, from: 800n, continuation: "8" } },
+        { act: "payment", finality: "ACCEPTED_ON_L1", search: { payment: V.S5.payment, from: 800n, to: 1000n, continuation: "" } },
+        { act: "payment", finality: "ACCEPTED_ON_L1", search: { payment: V.S5.payment, from: 800n, to: 1000n, skip: -1 } },
+        { act: "payment", finality: "ACCEPTED_ON_L1", search: { payment: V.S5.payment, from: 800n, below: true } },
+        { act: "payment", finality: "ACCEPTED_ON_L1", search: { payment: V.S5.payment, from: 800n, held: false } },
+        { act: "payment", finality: "ACCEPTED_ON_L1", search: { payment: V.S5.payment, from: 800n, acts: [{ transaction: "4c2f", block: 900n }] } },
+        { act: "payment", finality: "ACCEPTED_ON_L1", search: { payment: V.S5.payment, from: 800n, acts: [{ transaction: "0x4c2f", block: "900" }] } },
       ];
-      for (const q of rowsOf(queries, "the malformed queries", { exact: 6 })) {
+      for (const q of rowsOf(queries, "the malformed queries", { exact: 10 })) {
         const { reader, calls } = counting(nodeReader(row.node));
         expect(await exactStarknet.status(refOf(row) as never, reader, q as never)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
         expect(calls).toEqual([]);
@@ -413,7 +426,7 @@ describe("x402-exact-starknet.json", () => {
       const stranger = V.S5.rows.find((r: { case: string }) => r.case.startsWith("the act on the third page"));
       const filler = stranger.node.events[0];
       const node = { ...row.node, pageSize: STARKNET_MAX_EVENTS + 2, events: [...Array(STARKNET_MAX_EVENTS + 2).fill(filler), ...row.node.events] };
-      const held = { from: 800n, to: 1000n, skip: STARKNET_MAX_EVENTS, issued: { number: 800n, hash: V.S5.blocks["800"] } };
+      const held = { payment: V.S5.payment, from: 800n, to: 1000n, skip: STARKNET_MAX_EVENTS, held: true };
       expect(await exactStarknet.status(refOf(row) as never, nodeReader(node), queryOf(row.query) as never)).toEqual({
         state: "pending",
         reason: "search-incomplete",
@@ -431,7 +444,7 @@ describe("x402-exact-starknet.json", () => {
     it("reads no event where the nonce is valid at both blocks, and none after a named transaction that consumed it", async () => {
       const live = counting(nodeReader(V.S5.rows[0].node));
       await exactStarknet.status(refOf(V.S5.rows[0]) as never, live.reader, queryOf(V.S5.rows[0].query) as never);
-      expect(live.calls).toEqual(["head", "head", "blockHash", "nonceValid", "nonceValid"]);
+      expect(live.calls).toEqual(["head", "head", "blockHash", "nonceValid", "nonceValid", "classHash", "classHash"]);
       const named = V.S5.rows.find((r: { case: string }) => r.case.startsWith("the same transaction named by the settler"));
       const read = counting(nodeReader(named.node));
       await exactStarknet.status(refOf(named) as never, read.reader, queryOf(named.query) as never);

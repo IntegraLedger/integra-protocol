@@ -401,7 +401,7 @@ export async function aptosStatus(
     }
     // Any other is held to the ledger (`heldToLedger`); where the reference states none, the read has no position
     // (read-status rule 18).
-    held = await heldToLedger(ref.position, ref.network, undefined, (v) => reader.blockHash(v), rejected);
+    held = await heldToLedger(ref.position, ref.network, false, (v) => reader.blockHash(v), rejected);
     const start = held.start === undefined ? {} : { start: held.start };
     let found: AptosCommitted | undefined;
     if (transaction !== undefined) {

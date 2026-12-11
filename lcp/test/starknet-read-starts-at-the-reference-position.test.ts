@@ -35,6 +35,9 @@ function node(): StarknetReader & { from: bigint[] } {
     async nonceValid() {
       return false;
     },
+    async classHash() {
+      return "0xc1a55";
+    },
     async blockHash(block) {
       return V.S5.blocks[block.toString()] ?? null;
     },

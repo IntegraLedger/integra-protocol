@@ -2867,6 +2867,39 @@
     }
    },
    {
+    "case": "the same, the node failing the read of the sender's account: position-mismatch, a fault no call passes (read-status rule 19)",
+    "ref": {
+     "network": "aptos:1",
+     "sender": "0x1b609a6c28d853520749bad0e651cf98606e5d0c8151f1f0fe275d3cc4f9965a",
+     "sequenceNumber": "218",
+     "expiresAt": "1790300895",
+     "idDigest": "0x190f62077d11b2f734f93a45c86adedc566083b43ea3f6f5694c713a7e481f02",
+     "transaction": "0xde08191eb38d62f83ff1b5c11128260066fc4941053f020620b8ba01ef48ceb5",
+     "payee": "0xe8ca094fec460329aaccc2a644dc73c5e39f1a2ad6e97f82b6cbdc1a5949b9ea",
+     "position": {
+      "number": "7351070000",
+      "hash": "0xac43b25f58373c8eea66c386ab9dc2e3837fc541c1df4c3d93809bf35695f498"
+     }
+    },
+    "ledgerUsecs": "1790300895000000",
+    "ledgerVersion": "7351074000",
+    "byHash": null,
+    "bySequence": {
+     "notFound": true,
+     "timestampUsecs": "1790300895000000",
+     "oldestVersion": "7000000000"
+    },
+    "expect": {
+     "state": "unreadable",
+     "reason": "position-mismatch",
+     "foreign": []
+    },
+    "query": {
+     "act": "payment",
+     "finality": "committed"
+    }
+   },
+   {
     "case": "the real answer by hash, the position stated under another hash than the node gives the block that holds it: position-mismatch, such a position placing no act at coverage none (read-status rules 16 and 19)",
     "ref": {
      "network": "aptos:1",

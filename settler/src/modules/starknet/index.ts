@@ -337,7 +337,7 @@ export function starknetModule(c: StarknetNetworkConfig, core: Core): Module {
   async function chainChecks(i: Inspected, deadline: number): Promise<Simulated | No> {
     const failedRead = (call: string, e: unknown): No => no(unexpectedVerify(log, { event: "node-call-failed", ...about(i), call }, e));
     try {
-      await node.classHashAt(i.from, deadline);
+      await node.classHashAt(i.from, "latest", deadline);
     } catch (e) {
       if (e instanceof RpcFault && e.code === RPC.CONTRACT_NOT_FOUND) return no("account_not_deployed");
       return failedRead("starknet_getClassHashAt", e);

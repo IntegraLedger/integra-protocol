@@ -18,22 +18,25 @@ export const STARKNET = /* @__PURE__ */ freeze({
       note: "a node that serves `starknet_traceTransaction`; the archival fallback for the event search",
       search:
         "`is_valid_outside_execution_nonce` of the signed nonce on the payer's account, read as state at the newest " +
-        "`ACCEPTED_ON_L1` block and at the newest block: valid at both, those two reads are the search for H, read whole " +
-        "and proving absence, save where the account answers `ENTRYPOINT_NOT_FOUND`, which reads no nonce. Consumed, " +
+        "`ACCEPTED_ON_L1` block and at the newest block: valid at both, those two reads are the search for H, read " +
+        "whole. They prove absence where the option states a position and `starknet_getClassHashAt` gives the account " +
+        "one class at its block and at the final one, since an account keeps its used nonces where its class puts " +
+        "them, save where the account answers `ENTRYPOINT_NOT_FOUND`, which reads no nonce. Consumed, " +
         "`starknet_getEvents` on the asset for a `Transfer` from the payer, in either layout, from the position the " +
         "option states, as issued, or block 0 where it states none, to the block at which the nonce was read consumed, a " +
         "candidate taken only where its trace carries the outside execution under the nonce: the one transaction that " +
-        "consumed it, found and read by its receipt and trace, proves absence; nothing found is `search-incomplete`. " +
+        "consumed it, found and read by its receipt and trace, proves absence on the same terms; nothing found is " +
+        "`search-incomplete`. A transaction found below the final mark is read again by every later call. " +
         "Where the option states no position, a node that does not hold the events from block 0 leaves the listing " +
         "unread: nothing found is `search-incomplete`, with no range left. A position the option states above the newest " +
         "`ACCEPTED_ON_L1` block reads no nonce and makes no event search: the transaction the reference names and each " +
         "the caller gives are still read, an act found standing, and otherwise the answer is `pending`, " +
         "`search-incomplete`, with range left.",
-      history: "the event search alone; the lapse reads state, so no history floor enters it",
+      history: "the event search, and the account's class at the position's block; the lapse reads state at the heads",
       contracts: ["the payer's account (`is_valid_outside_execution_nonce`)", "the asset (its `Transfer` events)"],
       lapse:
         "`Execute Before`: the nonce still valid at an `ACCEPTED_ON_L1` block whose timestamp is at or past it, and at the " +
-        "latest block",
+        "latest block, the account's class shown unchanged",
     },
     destination:
       "each `Transfer`'s recipient from the payer, and the `to` of a transfer call of zero for which its token emitted no " +

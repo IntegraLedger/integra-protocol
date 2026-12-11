@@ -1,5 +1,5 @@
 {
- "about": "A block's hash as each chain's endpoint answers it, recorded on 2026-12-11 by read-only calls to the endpoint each entry names. request is the body posted, or the path read; held, the answer for a block the endpoint holds, with the hash it gives; absent, its answer for one it does not hold.",
+ "about": "A block's hash as each chain's endpoint answers it, recorded on 2026-12-11 by read-only calls to the endpoint each entry names. request is the body posted, or the path read; held, the answer for a block the endpoint holds, with the hash it gives; absent, its answer for one it does not hold. starknet's class is the class an account runs at a block, the account here the STRK token's contract, and notDeployed the answer for an account not deployed there.",
  "starknet": {
   "endpoint": "https://starknet-sepolia-rpc.publicnode.com",
   "request": {
@@ -58,6 +58,41 @@
     "message": "Block not found"
    },
    "id": 1
+  },
+  "class": {
+   "account": "0x4718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
+   "number": "18422698",
+   "request": {
+    "method": "starknet_getClassHashAt",
+    "params": {
+     "block_id": {
+      "block_number": 18422698
+     },
+     "contract_address": "0x4718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d"
+    }
+   },
+   "hash": "0x2e77ee61d4df3d988ee1f42ea5442e913862cc82c2584d212ecda76666498fc",
+   "held": {
+    "jsonrpc": "2.0",
+    "result": "0x2e77ee61d4df3d988ee1f42ea5442e913862cc82c2584d212ecda76666498fc",
+    "id": 1
+   },
+   "absent": {
+    "jsonrpc": "2.0",
+    "error": {
+     "code": 24,
+     "message": "Block not found"
+    },
+    "id": 1
+   },
+   "notDeployed": {
+    "jsonrpc": "2.0",
+    "error": {
+     "code": 20,
+     "message": "Contract not found"
+    },
+    "id": 1
+   }
   }
  },
  "aptos": {

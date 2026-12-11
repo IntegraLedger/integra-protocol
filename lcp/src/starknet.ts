@@ -27,7 +27,7 @@ import {
   type X402Read,
   type X402Forms,
 } from "./internal/x402.js";
-import { heldToLedger, issuedIs } from "./internal/issue-hash.js";
+import { heldToLedger } from "./internal/issue-hash.js";
 import { bigintAtIssue, isAtIssue, type AtIssue } from "./internal/position.js";
 import { bytesOfHexDigits, decimalBelow } from "./rail-bytes.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
@@ -118,6 +118,8 @@ export const STARKNET_MAX_CONTINUATION = 1024;
  * types them). Its nonce reads unconsumed there.
  */
 const NO_OUTSIDE_EXECUTION: readonly unknown[] = [20, 21];
+/** `CONTRACT_NOT_FOUND`: the account is not deployed at that block, and runs no class there. */
+const NOT_DEPLOYED = 20;
 /**
  * `ENTRYPOINT_NOT_FOUND`: the account's class at that block has no SNIP-9 entry point, so the read did not read the
  * nonce there; an account that ran the payment and then replaced its class reads so, and such a read proves no absence.
@@ -220,9 +222,15 @@ export interface StarknetReader {
   events(query: StarknetEventQuery): Promise<StarknetEventPage | null>;
   /**
    * The `block_hash` of the block numbered `block`, by `starknet_getBlockWithTxHashes` with the block id
-   * `{block_number}` (starknet-specs v0.8.1, `BLOCK_HEADER`); null where the node answers `BLOCK_NOT_FOUND` (24).
+   * `{block_number}` (starknet-specs v0.9.0, `BLOCK_HEADER`); null where the node answers `BLOCK_NOT_FOUND` (24).
    */
   blockHash(block: bigint): Promise<Felt | null>;
+  /**
+   * The hash of the class `account` runs at the block numbered `block`, by `starknet_getClassHashAt` with the block id
+   * `{block_number}`; null where the node does not serve that block's state. An account not deployed there rejects as
+   * `nonceValid` does, with an error whose `code` is 20 (`CONTRACT_NOT_FOUND`).
+   */
+  classHash(account: Felt, block: bigint): Promise<Felt | null>;
 }
 
 /** One call of an outside execution: the contract, the selector and the calldata, each a felt. */
@@ -269,16 +277,24 @@ export interface StarknetRef {
  * The search's position: the blocks it reads (`from` to `to`, both included; `to` absent where the nonce has not been
  * read consumed), the continuation of the page to read, and the events of that page already read; and `undecoded`, the
  * items the search could not decode, by their transactions, which `decide` writes (read-status rule 19): the search
- * reads on past each, and the next call names it again without reading it again. `issued` is the position at issue the
- * search reads from, once a call held it to the ledger by its block's hash, so that no later call reads that block's
- * hash again; one that is not the reference's is another search's.
+ * reads on past each, and the next call names it again without reading it again. `payment` is the digest of the
+ * reference the search is for, its position at issue among what it covers (profile rule 12): a position of another is
+ * `unparseable`. `from` never passes the newest `ACCEPTED_ON_L1` block. `below` is true where `to` was above that block
+ * when the listing began, so that a reorganisation can change what its pages hold: such a listing, read to its end with
+ * nothing found, begins again at `from`. `held` is true once a call held the position at issue to the ledger by its
+ * block's hash, so that no later call reads that block's hash again. `acts` is each transaction a call found to consume
+ * the nonce below the final mark, with its block: every later call reads each again before anything decides, until one
+ * shows it gone (profile rule 13).
  */
 export interface StarknetCursor extends CarriesUndecoded {
+  readonly payment: Hex;
   readonly from: bigint;
   readonly to?: bigint;
   readonly continuation?: string;
   readonly skip?: number;
-  readonly issued?: AtIssue<bigint, Felt>;
+  readonly below?: true;
+  readonly held?: true;
+  readonly acts?: readonly { readonly transaction: Felt; readonly block: bigint }[];
 }
 
 /**
@@ -505,6 +521,8 @@ interface Keys {
   readonly other: bigint;
   /** `Execute Before`, `settleBy`. */
   readonly before: bigint;
+  /** The digest a search position of this reference carries (`StarknetCursor.payment`). */
+  readonly payment: Hex;
   readonly presented: Execution;
   readonly transaction?: bigint;
 }
@@ -545,9 +563,19 @@ async function keysOf(ref: unknown, act: Act): Promise<Keys | undefined> {
     nonce,
     other: nonce === own ? agreed : own,
     before: BigInt(settleBy as number),
+    payment: await digestOf(network, [from, asset, payee, nonce], h, settleBy as number, ref["position"]),
     presented,
     ...(named === undefined ? {} : { transaction: named }),
   };
+}
+
+/**
+ * The digest of a reference a search position carries, so that one read for another payment, or under another position
+ * at issue, is told from its own (profile rule 12).
+ */
+function digestOf(network: string, felts: readonly bigint[], h: AtrHash, settleBy: number, position: unknown): Promise<Hex> {
+  const at = isAtIssue(position, "starknet") ? [position.number.toString(), position.hash] : [];
+  return hash(new TextEncoder().encode(JSON.stringify([network, ...felts.map(feltOf), h, settleBy.toString(), ...at])));
 }
 
 /** The outside execution as presented, as numbers, or undefined where a member is not a felt. */
@@ -571,15 +599,21 @@ function presentedKeys(p: unknown): Execution | undefined {
 }
 
 /**
- * A search position (`StarknetCursor`): its blocks, and the page and events of it read, where `to` is given; and the
- * items it carries, a list of non-empty strings, where given.
+ * A search position (`StarknetCursor`): its blocks, and the page and events of it read, where `to` is given; and what it
+ * carries, where given: the items, a list of non-empty strings, and the transactions found below the final mark, each a
+ * felt and its block.
  */
 function isCursor(c: unknown): c is StarknetCursor {
   if (!isObject(c)) return false;
-  const { from, to, continuation, skip, undecoded } = c;
+  const { payment, from, to, continuation, skip, below, held, undecoded, acts } = c;
+  if (typeof payment !== "string" || (held !== undefined && held !== true)) return false;
   if (undecoded !== undefined && !(Array.isArray(undecoded) && undecoded.every((t) => typeof t === "string" && t !== ""))) return false;
+  const isAct = (a: unknown): boolean =>
+    isObject(a) && feltValue(a["transaction"]) !== undefined && typeof a["block"] === "bigint" && a["block"] >= 0n;
+  if (acts !== undefined && !(Array.isArray(acts) && acts.every(isAct))) return false;
   if (typeof from !== "bigint" || from < 0n) return false;
-  if (to === undefined) return continuation === undefined && skip === undefined;
+  if (to === undefined) return continuation === undefined && skip === undefined && below === undefined;
+  if (below !== undefined && below !== true) return false;
   if (typeof to !== "bigint" || to < 0n) return false;
   if (continuation !== undefined) {
     if (typeof continuation !== "string" || continuation.length === 0 || continuation.length > STARKNET_MAX_CONTINUATION) return false;
@@ -730,9 +764,10 @@ interface Classified {
  * of the receipt from its signer, by its event's index, and each `transfer` call of zero under it for which its token
  * emitted no `Transfer`, by its call path), the account that names against the payee; and `presented`, the landed
  * outside execution against the one presented, `yes` only where the reference's `from` signed it. A receipt that is
- * `PRE_CONFIRMED`, names no block, or is `REVERTED` decides nothing: its nonce use is rolled back. What the node
- * answers: `unknown` where it knows no such transaction, `no-trace` where it gives no trace, and `unparseable` where its
- * receipt or trace is out of the reader's form. What the transaction holds, which the read cannot decode: `malformed`
+ * `REVERTED` decides nothing: its nonce use is rolled back. What the node answers: `unknown` where it knows no such
+ * transaction, `unaccepted` where its receipt is `PRE_CONFIRMED` or names no block, below every mark, `no-trace` where
+ * it gives no trace, and `unparseable` where its receipt or trace is out of the reader's form. What the transaction
+ * holds, which the read cannot decode: `malformed`
  * where an invocation's contract or selector is not a felt, or where the act that consumed the nonce on a payment names
  * no payee's account beside a `Transfer`-keyed event of neither layout, and `beyond` where its trace is nested deeper
  * than `STARKNET_MAX_TRACE_DEPTH` levels.
@@ -742,11 +777,12 @@ async function classify(
   query: StatusQuery<unknown, bigint, StarknetMark, StarknetCursor>,
   reader: StarknetReader,
   tx: bigint,
-): Promise<Classified | "unknown" | "no-trace" | "unparseable" | "malformed" | "beyond"> {
+): Promise<Classified | "unknown" | "unaccepted" | "no-trace" | "unparseable" | "malformed" | "beyond"> {
   const receipt = await reader.receipt(feltOf(tx));
   if (receipt === null) return "unknown";
   if (!isReceipt(receipt)) return "unparseable";
-  if (receipt.finality === "PRE_CONFIRMED" || receipt.blockNumber === null || receipt.execution !== "SUCCEEDED") return { seen: [] };
+  if (receipt.finality === "PRE_CONFIRMED" || receipt.blockNumber === null) return "unaccepted";
+  if (receipt.execution !== "SUCCEEDED") return { seen: [] };
   const trace = await reader.trace(feltOf(tx));
   if (trace === null) return "no-trace";
   const executions = executionsOf(trace);
@@ -814,36 +850,40 @@ async function classify(
 interface StarknetRead {
   readonly facts: Facts<bigint, StarknetMark, StarknetCursor>;
   /**
-   * Set where the read found the transaction that consumed the nonce, which makes the search whole, the nonce admitting
-   * no other (profile rule 16): no item the search could not decode stands, those the search position given carries
-   * among them.
+   * Set where the nonce alone makes the search whole: the read found the transaction that consumed it, which admits no
+   * other (profile rule 16), or proved it unconsumed (rule 14). No item the search could not decode then stands, those
+   * the search position given carries among them.
    */
-  readonly consumer?: true;
+  readonly byNonce?: true;
 }
 
 /**
- * The read (profile rules 13 to 18): the named transaction first, and each other act the caller gave by its
- * transaction, which holds no search, one the read cannot decode being named `given`; then the nonce, as state, at the
- * newest `ACCEPTED_ON_L1` block and at the newest block, an account the node answers `CONTRACT_NOT_FOUND` or
- * `ENTRYPOINT_NOT_FOUND` for running no outside execution at that block, so its nonce valid there. Valid at both, those
- * two reads are the search for H, read whole and proving absence (rules 25 and 26 of the profile `read-status`), save
- * where a read was answered `ENTRYPOINT_NOT_FOUND`, which reads no nonce, lapsed where the final block's own timestamp
- * is at or past `Execute Before`, and, where only the newest block's is, lapsed as read below the final mark; a search
- * position the caller gave comes back past the newest block. Consumed, and its transaction not yet found: the asset's
- * `Transfer` events from the position at issue the reference states, `issued`, or from the search position, to the
- * block at which the nonce was read consumed, a page at a time and at most `STARKNET_MAX_EVENTS` events of a page a
- * call, each `Transfer` from the payer naming a candidate whose receipt and trace are read; an event of neither layout,
- * or a candidate the read cannot decode, named as an item the search could not decode, the search reading on past it. A
- * read inside the search that ends it (a page the node fails, answers out of the reader's form or does not hold, an
- * event out of its form, a page whose continuation is the one asked, or a candidate's receipt or trace the node fails,
- * answers out of the reader's form or does not hold) keeps what was read, holding the search at that read, where the
- * search's position moved before it; where it had not, the read reports the reason. The transaction that consumed the
- * nonce, once found, makes the search whole and proves absence, the nonce admitting no other. The read states the
- * newest block it read as the head it reached, and `start` `none` where the reference states no position, whose listing
- * from block 0, where the node answers that it does not hold its first page, is not read and holds no range left; a
- * position at issue above the newest `ACCEPTED_ON_L1` block reads no nonce and makes no search, `start` `above-head`.
- * Any other is held to the ledger by its block's hash before the nonce is read (`heldToLedger`); where it is not held,
- * the read goes on, since an act it finds stands, and states no absence.
+ * The read (profile rules 13 to 18): the named transaction first, each other act the caller gave by its transaction,
+ * which holds no search, one the read cannot decode being named `given`, and each transaction the search position
+ * carries as found below the final mark; then the nonce, as state, at the newest `ACCEPTED_ON_L1` block and at the
+ * newest block, an account the node answers `CONTRACT_NOT_FOUND` or `ENTRYPOINT_NOT_FOUND` for running no outside
+ * execution at that block, so its nonce valid there. Valid at both, those two reads are the search for H, read whole,
+ * lapsed where the final block's own timestamp is at or past `Execute Before`, and, where only the newest block's is,
+ * lapsed as read below the final mark; a search position the caller gave comes back past the final block. They prove
+ * absence (rules 25 and 26 of the profile `read-status`) only where the payer's account ran the same class at the
+ * position at issue and at the final block, and neither was answered `ENTRYPOINT_NOT_FOUND`, which reads no nonce; and
+ * while the position carries a transaction found and not shown gone, they state none. Consumed, and its transaction not
+ * yet found: the asset's `Transfer` events from the position at issue the reference states, `issued`, or from the
+ * search position, to the block at which the nonce was read consumed, a page at a time and at most
+ * `STARKNET_MAX_EVENTS` events of a page a call, each `Transfer` from the payer naming a candidate whose receipt and
+ * trace are read; an event of neither layout, or a candidate the read cannot decode, named as an item the search could
+ * not decode, the search reading on past it. A read inside the search that ends it (a page the node fails, answers out
+ * of the reader's form or does not hold, an event out of its form, a page whose continuation is the one asked, or a
+ * candidate's receipt or trace the node fails, answers out of the reader's form or does not hold) keeps what was read,
+ * holding the search at that read, where the search's position moved before it; where it had not, the read reports the
+ * reason. The transaction that consumed the nonce, once found, makes the search whole, and proves absence where the
+ * nonce is consumed at the final block and the account's class is the same there as at the position at issue, the nonce
+ * admitting no other. The read states the newest `ACCEPTED_ON_L1` block as the head it reached, which no reorganisation
+ * undoes, and `start` `none` where the reference states no position, whose listing from block 0, where the node answers
+ * that it does not hold its first page, is not read and holds no range left; a position at issue above the newest
+ * `ACCEPTED_ON_L1` block reads no nonce and makes no search, `start` `above-head`. Any other is held to the ledger by
+ * its block's hash before the nonce is read (`heldToLedger`); where it is not held, the read goes on, since an act it
+ * finds stands, and states no absence.
  */
 async function readStarknet(
   k: Keys,
@@ -865,20 +905,27 @@ async function readStarknet(
       if (s.consumed) found = true;
     }
   };
-  if (k.transaction !== undefined) {
-    visited.add(k.transaction);
-    const c = await classify(k, query, reader, k.transaction);
+  /** The transactions the node gave as ones it has yet to accept in a block. */
+  const unaccepted = new Set<bigint>();
+  // A transaction read by its name, before any search: one that fails the read ends it, and one the node does not
+  // know, or has yet to accept, decides nothing here.
+  const readNamed = async (tx: bigint): Promise<void> => {
+    visited.add(tx);
+    const c = await classify(k, query, reader, tx);
     if (c === "malformed" || c === "unparseable") throw new Stop("unparseable");
     if (c === "beyond") throw new Stop("too-large");
     if (c === "no-trace") throw new Stop("history-gap");
-    if (c !== "unknown") take(c);
-  }
+    if (c === "unaccepted") unaccepted.add(tx);
+    else if (c !== "unknown") take(c);
+  };
+  if (k.transaction !== undefined) await readNamed(k.transaction);
   // Each other act given by its transaction is read as a named one is; it holds no search, and one the read cannot
   // decode is named `given` (read-status rule 19). One the node does not know is left to the search, if it meets it.
   for (const tx of givenTransactions(query)) {
     if (visited.has(tx) || held.has(tx)) continue;
     const c = await classify(k, query, reader, tx);
-    if (c === "unknown") continue;
+    if (c === "unaccepted") unaccepted.add(tx);
+    if (c === "unknown" || c === "unaccepted") continue;
     if (typeof c === "string") {
       held.add(tx);
       givenUndecoded.push({ transaction: feltOf(tx) });
@@ -887,36 +934,39 @@ async function readStarknet(
       take(c);
     }
   }
+  // Each transaction an earlier call found to consume the nonce below the final mark is read again before anything else
+  // decides: a node behind the one that served it, or a reorganisation, leaves it out of every other read of this call
+  // (profile rule 13). One this read does not find again stands until it is shown gone, below.
+  for (const act of query.search?.acts ?? []) {
+    const tx = feltValue(act.transaction)!;
+    if (!visited.has(tx) && !held.has(tx)) await readNamed(tx);
+  }
   const final = await headAt(reader, FINAL);
   const latest = await headAt(reader, "ACCEPTED_ON_L2");
-  // The newest block read is the head the read reached, which a `failed` answer states as `through`, or the block of the
-  // transaction that consumed the nonce, where a node behind the one that served it states a lower head: the nonce
-  // admits no other. The reads of the nonce are the search for H, made at the head of this call, so each call's end is
-  // its own head, and no search position carries one (read-status rule 25).
-  const reached = (): bigint => {
-    const at = seen.find((s) => s.consumed)?.position;
-    return at !== undefined && at > latest.number ? at : latest.number;
-  };
+  // The head the read reached, which a `failed` answer states as `through`, is the newest `ACCEPTED_ON_L1` block: a
+  // reorganisation can undo any block above it. The reads of the nonce are the search for H, made at the head of this
+  // call, so each call's end is its own head, and no search position carries one (read-status rule 25).
+  const through = final.number;
   // A position at issue above the newest `ACCEPTED_ON_L1` block is a range the node has not reached: neither the nonce
   // nor the events are read, the answer keeps the search position given, and the transactions read before stand
   // (read-status rules 18 and 19).
   if (issued !== undefined && final.number < issued) {
     const items = [...givenUndecoded];
-    const search = { whole: false, ...(query.search === undefined ? {} : { at: query.search }) };
-    return { facts: { seen, search, ...(items.length === 0 ? {} : { undecoded: items }), history: true, through: latest.number, start: "above-head" } };
+    const at = carryingActs(query.search, { payment: k.payment, from: issued }, seen);
+    const search = { whole: false, ...(at === undefined ? {} : { at }) };
+    return { facts: { seen, search, ...(items.length === 0 ? {} : { undecoded: items }), history: true, through, start: "above-head" } };
   }
   // The position at issue, held to the ledger by its block's hash before anything rests on it, save where the search
   // position given carries it held (read-status rules 4 and 19). With no position at issue the read reports none
-  // (read-status rule 18), its proof resting on the nonce's reads of state and on the consumer it reads by its receipt
-  // and trace, which need no start (profile rules 14 and 16).
+  // (read-status rule 18), and nothing it reads proves absence (profile rule 14).
   const hashAt = async (block: bigint): Promise<unknown> => {
     const h: unknown = await reader.blockHash(block);
     const felt = feltValue(h);
     return felt === undefined ? h : feltOf(felt);
   };
-  const { issued: tied, ...position } = await heldToLedger(atIssue, k.network, query.search, hashAt, rejected);
+  const { held: tied, ...position } = await heldToLedger(atIssue, k.network, query.search?.held === true, hashAt, rejected);
   if (position.start === "mismatch") mismatched();
-  const carried = tied === undefined ? {} : { issued: tied };
+  const carried = { payment: k.payment, ...(tied === true ? { held: tied } : {}) };
   /** Whether a read of the nonce was answered `ENTRYPOINT_NOT_FOUND`, which reads no nonce and so proves no absence. */
   let unreadNonce = false;
   // An account not deployed, or with no SNIP-9 entry point, at that block runs no outside execution there, so the nonce
@@ -938,41 +988,101 @@ async function readStarknet(
   // Valid at both, and the newest block's own timestamp at or past `Execute Before` while the final block's is before
   // it: the validity passed as read below the final mark, which the final mark has not yet shown.
   const lapsedBelow = validFinal && validLatest && final.timestamp < k.before && latest.timestamp >= k.before;
-  const value = lapsedBelow
-    ? { consumed: false, lapsed: true, mark: "ACCEPTED_ON_L2" as const, head: { consumed: false } }
-    : { consumed: !validFinal, lapsed: final.timestamp >= k.before, mark: FINAL, head: { consumed: !validLatest } };
-  const read = (search: { whole: boolean; at?: StarknetCursor; proven?: true; rangeLeft?: false }, ended?: UnreadableReason): StarknetRead => {
+  // Whether the payer's account ran one class at the position at issue, held to the ledger, and at the final block: an
+  // account keeps its used nonces where its class puts them, so a nonce read under another class proves nothing, and
+  // with no position nothing shows which class to hold it to (profile rule 14). An account not deployed at a block runs
+  // none there; a read that fails shows nothing.
+  const classAt = async (block: bigint): Promise<bigint | "none" | undefined> => {
+    try {
+      return feltValue(await reader.classHash(feltOf(k.from), block));
+    } catch (e) {
+      return isObject(e) && e["code"] === NOT_DEPLOYED ? "none" : undefined;
+    }
+  };
+  const oneClass = async (): Promise<boolean> => {
+    if (tied !== true || issued === undefined) return false;
+    const before = await classAt(issued);
+    return before !== undefined && before === (await classAt(final.number));
+  };
+  const read = (
+    search: { whole: boolean; at?: StarknetCursor; proven?: boolean; rangeLeft?: false },
+    more: { ended?: UnreadableReason; unproven?: boolean; held?: boolean } = {},
+  ): StarknetRead => {
     const items = [...givenUndecoded, ...undecoded];
+    const value = lapsedBelow
+      ? { consumed: false, lapsed: true, mark: "ACCEPTED_ON_L2" as const, head: { consumed: more.held === true } }
+      : {
+          consumed: !validFinal,
+          lapsed: final.timestamp >= k.before,
+          mark: FINAL,
+          // A transaction found to consume the nonce below the final mark, and not shown gone, consumes it at a head.
+          head: { consumed: !validLatest || more.held === true },
+          // A nonce whose reads prove nothing is read unconsumed by nothing that shows it so (read-status rule 22).
+          ...(more.unproven === true ? { fromSearch: true as const } : {}),
+        };
     return {
-      facts: { seen, value, search, ...(items.length === 0 ? {} : { undecoded: items }), ...(ended === undefined ? {} : { ended }), history: true, through: reached(), ...position },
+      facts: { seen, value, search, ...(items.length === 0 ? {} : { undecoded: items }), ...(more.ended === undefined ? {} : { ended: more.ended }), history: true, through, ...position },
     };
   };
+  const cursor = query.search;
+  const start: StarknetCursor = { from: cursor?.from ?? issued ?? 0n, ...carried };
   // Valid at both: the two reads of the nonce, H's own carrier, read as state at a block the node holds or refuses, are
-  // the search, read whole and proving absence (read-status rules 25 and 26), save where a read was answered
-  // `ENTRYPOINT_NOT_FOUND`, which read no nonce (profile rule 14).
+  // the search, read whole, and prove absence (read-status rules 25 and 26) where the account's class is one and the
+  // same, and neither read was answered `ENTRYPOINT_NOT_FOUND`, which read no nonce (profile rule 14). One that a
+  // transaction found to have consumed it belies proves nothing.
   if (validFinal && validLatest) {
-    return read({ whole: true, ...(query.search === undefined ? {} : { at: { from: latest.number + 1n, ...carried } }), ...(unreadNonce ? {} : { proven: true }) });
+    const same = !found && (await oneClass());
+    const proven = same && !unreadNonce;
+    // A transaction the position carries that this read did not find again is shown gone only by a nonce proven
+    // unconsumed at a final block at or past the one it was found in, and not while the node has yet to accept it.
+    const standing = (cursor?.acts ?? []).filter(
+      (a) => !(proven && a.block <= final.number && !unaccepted.has(feltValue(a.transaction)!)),
+    );
+    // A nonce proven unconsumed at the final block leaves no act at or below it, so a search starts after it; a listing
+    // over final blocks, which a node further on began, is kept.
+    const listing = cursor?.to !== undefined && cursor.below !== true;
+    const past = proven && start.from <= final.number ? { ...start, from: final.number + 1n } : start;
+    const next = cursor === undefined ? undefined : { ...(listing ? { ...cursor, ...carried } : past), acts: standing };
+    const at = carryingActs(next, start, seen);
+    const answer = read({ whole: true, ...(at === undefined ? {} : { at }), proven }, { unproven: !same, held: standing.length > 0 });
+    return proven ? { ...answer, byNonce: true } : answer;
   }
   // The transaction that consumed the nonce, found and read by its receipt and trace, is the one that did: every act of
-  // the payer that carries H runs under the nonce, so the search is whole and proves that no other landed (profile
-  // rule 16).
-  if (found) return { ...read({ whole: true, proven: true }), consumer: true };
-  const cursor = query.search;
-  const from = cursor?.from ?? issued ?? 0n;
-  const to = cursor?.to ?? (validFinal ? latest.number : final.number);
-  const begun = { continuation: cursor?.continuation, skip: cursor?.skip ?? 0 };
+  // the payer that carries H runs under the nonce, so the search is whole. It proves that no other landed where the
+  // nonce reads consumed at the final block, at or past that transaction's own, and the account's class is the same
+  // there as at the position at issue (profile rule 16); the classes are read only where it is not the act.
+  const consumer = async (): Promise<StarknetRead> => {
+    const given = givenTransactions(query).map(feltOf);
+    const isAct = (s: Seen<bigint, StarknetMark>): boolean =>
+      (query.act === "agreement" || s.account === "payee") && s.given !== true && !given.includes(s.transaction as Felt);
+    const isFinal = (s: Seen<bigint, StarknetMark>): boolean => s.mark === FINAL && s.position !== undefined && s.position <= final.number;
+    const consuming = seen.filter((s) => s.consumed);
+    const proven = !validFinal && consuming.every((s) => isFinal(s) && !isAct(s)) && (await oneClass());
+    const at = carryingActs(undefined, { ...start, ...(cursor?.acts === undefined ? {} : { acts: cursor.acts }) }, seen);
+    return { ...read({ whole: true, ...(at === undefined ? {} : { at }), proven }), byNonce: true };
+  };
+  if (found) return consumer();
+  // A listing that ran past the final block, its pages not yet final, is begun again once the nonce reads consumed at
+  // the final block (profile rule 15).
+  const resumed = cursor?.to !== undefined && !(cursor.below === true && !validFinal) ? cursor : undefined;
+  const { from } = start;
+  const to = resumed?.to ?? (validFinal ? latest.number : final.number);
+  const below = resumed === undefined ? validFinal : resumed.below === true;
+  const begun = { continuation: resumed?.continuation, skip: resumed?.skip ?? 0 };
   // The page to read, by its continuation, and the events of it read: the search's position, which moves with each
   // event read and each page.
   let continuation = begun.continuation;
   let skip = begun.skip;
   let candidates = 0;
+  const acts = cursor?.acts === undefined ? {} : { acts: cursor.acts };
   /** The position at the page and the events of it read; an event's own names it even at the page's first event. */
   const placeAt = (event?: number): StarknetCursor => ({
-    from,
+    ...start,
     to,
     ...(continuation === undefined ? {} : { continuation }),
     ...(event !== undefined ? { skip: event } : skip === 0 ? {} : { skip }),
-    ...carried,
+    ...(below ? { below } : {}),
+    ...acts,
   });
   // An item the search could not decode: named, and the search reads on past it (read-status rule 19).
   const hold = (tx: bigint): void => {
@@ -982,7 +1092,7 @@ async function readStarknet(
   // A read that ends the search keeps what was read, held at that read; at the position the call started from, nothing
   // was read that the next call would not read again, and the read reports its reason (`Facts.ended`).
   const ended = (reason: UnreadableReason, at: StarknetCursor): StarknetRead =>
-    read({ whole: false, at }, continuation === begun.continuation && skip === begun.skip ? reason : undefined);
+    read({ whole: false, at }, continuation === begun.continuation && skip === begun.skip ? { ended: reason } : {});
   for (let pages = 0; ; pages++) {
     if (pages === STARKNET_MAX_EVENT_PAGES) return read({ whole: false, at: placeAt() });
     let page: unknown;
@@ -1027,23 +1137,40 @@ async function readStarknet(
         return ended(rejected(err), at);
       }
       // A candidate is one the search cannot decode only by what it holds: a read of it that the node answers as one it
-      // does not hold, or out of the reader's form, ends the search at its event, which the next call reads again, as a
-      // rejection does (read-status rule 19), since an item the search could not decode is never read again.
-      if (c === "unknown" || c === "no-trace") return ended("history-gap", at);
+      // does not hold, or holds in no accepted block, as one behind the node that listed it, or out of the reader's
+      // form, ends the search at its event, which the next call reads again, as a rejection does (read-status rule 19),
+      // since an item the search could not decode is never read again.
+      if (c === "unknown" || c === "unaccepted" || c === "no-trace") return ended("history-gap", at);
       if (c === "unparseable") return ended("unparseable", at);
       if (typeof c === "string") hold(tx);
       else take(c);
     }
     if (found) {
       undecoded.length = 0;
-      return { ...read({ whole: true, proven: true }), consumer: true };
+      return consumer();
     }
     if (skip < events.length) return read({ whole: false, at: placeAt() });
-    if (page.continuation === null) return read({ whole: true });
+    // Read to its end: a listing past the final block begins again from `from`, since a reorganisation can have moved
+    // the transaction to a block it had passed.
+    if (page.continuation === null) return read({ whole: true, ...(below ? { at: { ...start, ...acts } } : {}) });
     if (page.continuation === continuation) return ended("unparseable", placeAt());
     continuation = page.continuation;
     skip = 0;
   }
+}
+
+/**
+ * A search position that carries each transaction found to consume the nonce below the final mark (`StarknetCursor`'s
+ * `acts`): those it carries, and those this call found, each at the block this call read it in, and one this call read
+ * at the final mark no longer. The position is `at`, or where there is none and this call found one, `start`.
+ */
+function carryingActs(at: StarknetCursor | undefined, start: StarknetCursor, seen: readonly Seen<bigint, StarknetMark>[]): StarknetCursor | undefined {
+  const read = seen.filter((s) => s.consumed);
+  const found = read.flatMap((s) => (s.mark === FINAL || s.position === undefined ? [] : [{ transaction: s.transaction as Felt, block: s.position }]));
+  if (at === undefined && found.length === 0) return undefined;
+  const { acts: carried = [], ...rest } = at ?? start;
+  const acts = [...carried.filter((a) => !read.some((s) => s.transaction === feltOf(feltValue(a.transaction)!))), ...found];
+  return acts.length === 0 ? rest : { ...rest, acts };
 }
 
 /**
@@ -1092,7 +1219,7 @@ async function headAt(reader: StarknetReader, mark: StarknetMark): Promise<Stark
  * issue the reference states (`ref.position`), which `reference` takes from the option the payment answers, as the
  * seller issued it, and from nowhere else: the query gives none, and an `after` a caller writes into it is not read
  * (read-status rule 4); a reference whose position is not a block number below 2^64 as a bigint and a `block_hash` felt
- * is `unparseable`, and so is a search position that carries another. The position is held to the ledger by its block's
+ * is `unparseable`, and so is a search position of another reference. The position is held to the ledger by its block's
  * hash (`StarknetReader.blockHash`) before the nonce is read, once a search, whose position carries it held: a block
  * the node holds under another hash proves nothing from the position, and the answer is `unreadable`,
  * `position-mismatch`, unless the act is found (read-status rule 19); one it does not hold is `unreadable`,
@@ -1101,14 +1228,17 @@ async function headAt(reader: StarknetReader, mark: StarknetMark): Promise<Stark
  * consumed the nonce and is not the act answers `failed`, `before-position`, only once the search proves absence
  * (read-status rule 16). A position at issue above the newest `ACCEPTED_ON_L1` block is a range the node has not
  * reached: the nonce is not read and no search is made, and the answer is `pending`, `search-incomplete`, with range
- * left, at the search position given where one was, a transaction read before standing. Where the reference states no
- * position the nonce is read as with one, and the event search reads from block 0; an absence no read of state proves
- * is `pending`, `absence-unproven` (read-status rule 18); and a node that answers that it does not hold the events from
- * block 0 leaves that listing unread, which with no position is no fault: a nonce read consumed whose transaction is
- * not found is then `pending`, `search-incomplete`, with no range left, never `history-gap`. Every `failed` answer
- * states as `through` the newest block read, at the mark `ACCEPTED_ON_L2`, or the block of the transaction that
- * consumed the nonce where that is later. Felts compare as numbers, and transactions are named in their shortest
- * lowercase spelling. On `settled` the answer states `presented`.
+ * left, at the search position given where one was, a transaction read before standing. The nonce read proves absence
+ * only where the account ran one class at the position's block and at the final one (`StarknetReader.classHash`): where
+ * the two differ, or either is not read, an answer that would be `failed` or `instrument-live` is `pending`,
+ * `absence-unproven`. Where the reference states no position, which shows no class to hold it to, it proves none; the
+ * event search then reads from block 0, and a node that answers that it does not hold the events from block 0 leaves
+ * that listing unread, which with no position is no fault: a nonce read consumed whose transaction is not found is then
+ * `pending`, `search-incomplete`, with no range left, never `history-gap`. A transaction found to consume the nonce
+ * below the final mark is carried by the search position (`StarknetCursor.acts`) and read again by every later call,
+ * none of which answers `failed` until it is shown gone. Every `failed` answer states as `through` the newest
+ * `ACCEPTED_ON_L1` block read. Felts compare as numbers, and transactions are named in their shortest lowercase
+ * spelling. On `settled` the answer states `presented`.
  */
 export async function starknetStatus(
   ref: StarknetRefRead,
@@ -1120,11 +1250,9 @@ export async function starknetStatus(
   const issued = startOf(isObject(ref) ? ref["position"] : undefined);
   if (issued === null) return UNPARSEABLE;
   const given = fromReference(query, issued);
-  if (!isQuery(given, MARKS) || (given.search !== undefined && !(isCursor(given.search) && issuedIs(given.search, ref)))) {
-    return UNPARSEABLE;
-  }
+  if (!isQuery(given, MARKS) || (given.search !== undefined && !isCursor(given.search))) return UNPARSEABLE;
   const k = await keysOf(ref, given.act);
-  if (k === undefined) return UNPARSEABLE;
+  if (k === undefined || (given.search !== undefined && given.search.payment !== k.payment)) return UNPARSEABLE;
   if (!isObject(reader) || reader.network !== k.network) return { state: "unreadable", reason: "chain-mismatch", foreign: [] };
   const others = given.others?.map((o) => {
     const tx = "transaction" in o ? feltValue(o.transaction) : undefined;
@@ -1140,13 +1268,13 @@ export async function starknetStatus(
   } catch (e) {
     // A read before the search that fails ends the call at the position it began from, which it hands back as given:
     // what was read before it, a transaction looked up, stands where it decides the answer (read-status rule 19).
-    const search = { whole: false, ...(q.search === undefined ? {} : { at: q.search }) };
+    const at = carryingActs(q.search, { payment: k.payment, from: issued ?? 0n }, seen);
+    const search = { whole: false, ...(at === undefined ? {} : { at }) };
     // A position under another hash than the node's block is a fault no call passes, whatever read fails beside it.
     return decide({ seen, search, ended: rejected(e), history: true, ...(mismatch ? { start: "mismatch" as const } : {}) }, q, LEDGER);
   }
-  // The consumer found makes the search whole: the items the search position given carries no longer stand (profile
-  // rule 16).
-  const asked = read.consumer === true && q.search !== undefined ? { ...q, search: { ...q.search, undecoded: [] } } : q;
+  // The nonce alone makes the search whole: the items the search position given carries no longer stand.
+  const asked = read.byNonce === true && q.search !== undefined ? { ...q, search: { ...q.search, undecoded: [] } } : q;
   return decide(read.facts, asked, LEDGER);
 }
 

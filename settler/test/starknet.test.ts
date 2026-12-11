@@ -85,6 +85,8 @@ type FixtureNode = {
   nonceError?: { code: number; message: string };
   /** The hashes the node serves its blocks under, by number, where they are not the vectors' (S5's blocks); no block for any other. */
   blocks?: Record<string, string>;
+  /** The class hash the node gives for an account by block, null where it serves no state of it; the one class for any other. */
+  classes?: Record<string, string | null>;
 };
 
 interface Chain {
@@ -213,7 +215,10 @@ function answer(method: string, params: Record<string, unknown>): unknown {
     }
     case "starknet_getClassHashAt": {
       if (!chain.deployed.some((a) => big(a) === big(params["contract_address"] as string))) throw new Fault(20, "Contract not found");
-      return "0x1234";
+      const at = params["block_id"];
+      const given = typeof at === "object" ? n.classes?.[String((at as { block_number: number }).block_number)] : undefined;
+      if (given === null) throw new Fault(24, "Block not found");
+      return given ?? "0x1234";
     }
     case "starknet_getNonce":
       return `0x${chain.executorNonce.toString(16)}`;
@@ -513,11 +518,11 @@ describe("lcp's vectors through the module (the contract's members)", () => {
 });
 
 describe("lcp's read vectors through the module's reader", () => {
-  const queryOf = (q: { search?: Record<string, string | number | Position> }) => ({
+  const queryOf = (q: { search?: Record<string, string | number | { block: string }[]> }) => ({
     ...q,
     ...(q.search === undefined
       ? {}
-      : { search: Object.fromEntries(Object.entries(q.search).map(([k, v]) => [k, k === "from" || k === "to" ? BigInt(v as string) : k === "issued" ? positioned(v as Position).position : v])) }),
+      : { search: Object.fromEntries(Object.entries(q.search).map(([k, v]) => [k, k === "from" || k === "to" ? BigInt(v as string) : k === "acts" ? (v as { block: string }[]).map((a) => ({ ...a, block: BigInt(a.block) })) : v])) }),
   });
   // The read starts from the position at issue the reference states (lcp's read-status rule 4): the row's, its number a
   // bigint, never an after in the query.

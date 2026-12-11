@@ -57,6 +57,18 @@ describe("the hash of the block at a number, read through the settler's readers"
     });
   }
 
+  // x402-exact-starknet.md, rule 14: the class the payer's account runs at a block.
+  it("starknet: the class an account runs at a block, null where the node serves no state of that block, and the code of an account not deployed there", async () => {
+    const f = F.starknet.class;
+    const read = (url: string) => starknetNode("starknet:SN_SEPOLIA", url).reader(soon()).classHash(f.account, BigInt(f.number));
+    const held = await answering(f.held);
+    expect(await read(held.url)).toBe(f.hash);
+    expect(held.asked[0]!.body).toMatchObject(f.request);
+    expect(await read((await answering(f.absent)).url)).toBeNull();
+    await expect(read((await answering(f.notDeployed)).url)).rejects.toMatchObject({ code: 20 });
+    await expect(read((await answering(fault)).url)).rejects.toThrow();
+  });
+
   it("aptos: null where the endpoint has pruned the block, 410", async () => {
     const { url } = await answering(F.aptos.pruned.body, F.aptos.pruned.status);
     expect(await READS["aptos"]!(url, BigInt(F.aptos.number))).toBeNull();

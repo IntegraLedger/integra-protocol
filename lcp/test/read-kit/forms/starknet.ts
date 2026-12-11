@@ -354,6 +354,10 @@ function nodeOf(s: Setup, nonce: bigint, other: bigint, start: bigint): { reader
         if (s.noEntryPoint === true && BigInt(acct) === BigInt(PAYER)) throw Object.assign(new Error("Requested entry point does not exist in the contract"), { code: 21 });
         return !(BigInt(acct) === BigInt(PAYER) && BigInt(n) === nonce && usedAt !== undefined && at >= usedAt);
       },
+      async classHash() {
+        await fail();
+        return "0xc1a55";
+      },
       async blockHash() {
         await fail();
         return s.mismatch === true ? OTHER_HASH : AT_HASH;
@@ -373,15 +377,15 @@ function nodeOf(s: Setup, nonce: bigint, other: bigint, start: bigint): { reader
  * reaches at the read's bound of eight pages, carrying every item the case's search could not decode, in the order it
  * met them. An item the search could not decode holds no position.
  */
-function cursorsOf(s: Setup, c: ReadCase, start: bigint): [StarknetCursor, unknown][] {
+function cursorsOf(s: Setup, c: ReadCase, start: bigint): [Omit<StarknetCursor, "payment" | "held">, unknown][] {
   const to = s.consumed === "latest" ? LATEST : FINAL;
   const items = (c.facts.undecoded ?? []).map((u) => TX[u.transaction] ?? u.transaction);
   const carried = items.length === 0 ? {} : { undecoded: items };
   return s.overflow === true ? [[{ from: start, to, continuation: "8", ...carried }, c.facts.search.at]] : [];
 }
 
-/** A search position without the position at issue it carries, which the case's number for it does not turn on. */
-const apart = ({ issued: _issued, ...at }: StarknetCursor): Omit<StarknetCursor, "issued"> => at;
+/** A search position without the members that bind it to its reference, which the case's number for it does not turn on. */
+const apart = ({ payment: _payment, held: _held, ...at }: StarknetCursor): Omit<StarknetCursor, "payment" | "held"> => at;
 
 const json = (v: unknown): string => JSON.stringify(v, (_, x) => (typeof x === "bigint" ? `${x}` : x));
 
@@ -408,6 +412,9 @@ function toCase(a: StarknetStatus, c: ReadCase, s: Setup, start: bigint): CaseAn
   if ("search" in a && a.search !== undefined) {
     const at = apart(a.search);
     out["search"] = cursorsOf(s, c, start).find(([k]) => json(k) === json(at))?.[1] ?? a.search;
+    // A position that starts a search, at no page of one, is one the case has no name for: the ledger's own, which
+    // carries a transaction found below the final mark, or begins again a listing that ran past it (rules 13 and 15).
+    if (at.to === undefined) delete out["search"];
   }
   if ("undecoded" in a && a.undecoded !== undefined) out["undecoded"] = a.undecoded.map(tx);
   out["foreign"] = a.foreign.map((f) => ({
@@ -444,9 +451,6 @@ const ONE_SEARCH = STATED(
 );
 const ONLY_PAYER = STATED(
   "by the case's words, since only the payer's own execution consumes its nonce (rule 16), so a transaction another account signed never consumes it",
-);
-const CONSUMER_WHOLE = STATED(
-  "by the case's words, since the transaction that consumed the nonce, once found, makes the search whole and proves absence (rule 16)",
 );
 const ONE_NONCE = STATED(
   "by the case's words, on the act payment, since every act of the payer that carries H runs under that nonce and so consumes it, and that read is the search (rules 14 and 15)",
@@ -485,8 +489,7 @@ const inapplicable: Inapplicable[] = once([
   ...opening("a second act of the payer that meets every test", ONE_SEARCH),
   ...opening("an act of the payer carrying H to the payee under another single-use value", ONE_SEARCH),
   ...opening("a transaction at the position given counts as before it", ONLY_PAYER),
-  ...opening("a transaction that consumed the value at or before the position given answers before-position", ONLY_PAYER),
-  ...opening("a transaction that consumed the value at or before the position given, the search for H", CONSUMER_WHOLE),
+  ...opening("a transaction that consumed the value at or before the position given", ONLY_PAYER),
   ...opening("an act carrying H that names no account and consumed nothing", ONE_NONCE, ["payment"]),
   ...opening("at coverage full, instrument-consumed waits for the search for H", ONE_NONCE, ["payment"]),
 ]);
@@ -509,7 +512,11 @@ export const forms: readonly DeclaredForm[] = [
             const agreed = BigInt(await agreementValue(H)) & MASK;
             const nonce = act === "agreement" ? agreed : own;
             const other = act === "agreement" ? own : agreed;
-            const start = c.position === undefined ? 0n : block(c.position);
+            // The case's position is the position at issue the reference states. A case that gives none and whose read
+            // does not say it has none reads from one, here below every transaction it holds: with none the nonce's
+            // reads prove nothing (the profile, rule 14).
+            const position = c.position ?? (c.facts.start === "none" ? undefined : 0);
+            const start = position === undefined ? 0n : block(position);
             const { reader } = nodeOf(s, nonce, other, start);
             const named = (s.txs ?? []).find((x) => x.named === true);
             const act0 = (s.txs ?? []).find((x) => (x.signer ?? "payer") === "payer" && (x.value ?? "own") === "own" && x.neither !== true);
@@ -532,8 +539,7 @@ export const forms: readonly DeclaredForm[] = [
               h: H,
               presented: presentedOf(act0),
               ...(named === undefined ? {} : { transaction: TX[named.tx]! }),
-              // The case's position is the position at issue the reference states.
-              ...(c.position === undefined ? {} : { position: { number: block(c.position), hash: AT_HASH } }),
+              ...(position === undefined ? {} : { position: { number: start, hash: AT_HASH } }),
             };
             const others = [
               ...(c.query.others ?? []).map((o) => ("transaction" in o ? { transaction: TX[o.transaction] ?? o.transaction } : o)),

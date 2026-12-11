@@ -93,7 +93,7 @@ export interface Simulated {
 export interface StarknetNode {
   readonly network: StarknetNetwork;
   call(contract: Felt, entrypoint: Felt, calldata: readonly Felt[], block: BlockId, deadline: number): Promise<Felt[]>;
-  classHashAt(contract: Felt, deadline: number): Promise<Felt>;
+  classHashAt(contract: Felt, block: BlockId, deadline: number): Promise<Felt>;
   nonce(account: Felt, block: BlockId, deadline: number): Promise<bigint>;
   head(mark: StarknetMark, deadline: number): Promise<StarknetHead>;
   receipt(tx: Felt, deadline: number): Promise<NodeReceipt | null>;
@@ -239,8 +239,8 @@ export function starknetNode(network: StarknetNetwork, url: string): StarknetNod
       if (out === undefined) throw malformed("starknet_call");
       return out;
     },
-    async classHashAt(contract, deadline) {
-      const r = felt(await rpc("starknet_getClassHashAt", { block_id: "latest", contract_address: contract }, deadline));
+    async classHashAt(contract, block, deadline) {
+      const r = felt(await rpc("starknet_getClassHashAt", { block_id: block, contract_address: contract }, deadline));
       if (r === undefined) throw malformed("starknet_getClassHashAt");
       return r;
     },
@@ -372,6 +372,14 @@ export function starknetNode(network: StarknetNetwork, url: string): StarknetNod
           const hash = isObject(b) ? felt(b["block_hash"]) : undefined;
           if (hash === undefined) throw malformed("a block's hash");
           return hash;
+        },
+        async classHash(account, block) {
+          try {
+            return await node.classHashAt(account, { block_number: Number(block) }, deadline);
+          } catch (e) {
+            if (e instanceof RpcFault && e.code === RPC.BLOCK_NOT_FOUND) return null;
+            throw e;
+          }
         },
       };
     },
