@@ -145,6 +145,28 @@ it("another sale's search position is unparseable, the payer, the payee, the ass
   expect(await exactStarknet.status(REF, node({ final: [1070n, 900n], latest: [1080n, 1000n] }), { ...Q, search })).toMatchObject({ state: "failed" });
 });
 
+// A call that read the nonce consumed and found no transaction yet names no act, but its position holds the block it read
+// the nonce consumed at: through a node behind that block the payment would read `failed`.
+describe("a nonce read consumed, its transaction not yet found", () => {
+  const others = Array(12).fill(1040n) as bigint[];
+  const held = { state: "pending", reason: "search-incomplete", rangeLeft: false };
+
+  it("is not read failed through a node behind the final block it was read consumed at", async () => {
+    const first = await read({ final: [1070n, 200n], latest: [1080n, 300n], act: { block: 1058n, mark: "ACCEPTED_ON_L1", before: 1000n }, others });
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", rangeLeft: true, search: { to: 1070n, continuation: "8" } });
+    const behind = await read({ final: [1050n, 1n], latest: [1055n, 10n] }, searchOf(first));
+    expect(behind).toMatchObject({ ...held, search: searchOf(first)! });
+  });
+
+  it("is not read failed through a node behind the newest block it was read consumed at, until a final block past it shows it unconsumed", async () => {
+    const first = await read({ final: [1050n, 1n], latest: [1060n, 20n], act: { block: 1058n, mark: "ACCEPTED_ON_L2", before: 1000n }, others });
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", rangeLeft: true, search: { to: 1060n, below: true } });
+    const behind = await read({ final: [1050n, 1n], latest: [1055n, 10n] }, searchOf(first));
+    expect(behind).toMatchObject({ ...held, search: searchOf(first)! });
+    expect(await read({ final: [1060n, 100n], latest: [1070n, 200n] }, searchOf(behind))).toMatchObject({ state: "failed", reason: "instrument-unused", through: 1060n });
+  });
+});
+
 describe("the search position never passes a block that is not final", () => {
   const others = [...Array(12).fill(1040n), ...Array(12).fill(1059n)] as bigint[];
   const early = { final: [1050n, -600n], latest: [1060n, -500n] } as Node;
@@ -162,8 +184,9 @@ describe("the search position never passes a block that is not final", () => {
   it("an act that a reorganisation moved below the blocks read is found, the nonce read valid in between", async () => {
     const first = await read({ ...early, act: { block: 1060n, mark: "ACCEPTED_ON_L2" }, others });
     expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", rangeLeft: true, search: { from: 800n, to: 1060n, below: true } });
+    // The nonce read valid at both blocks, the final one before the block it was read consumed at: it stays consumed.
     const reorganised = await read(early, searchOf(first));
-    expect(reorganised).toMatchObject({ state: "pending", reason: "instrument-live", search: { from: 1051n } });
+    expect(reorganised).toMatchObject({ state: "pending", reason: "search-incomplete", rangeLeft: false, search: { from: 800n, to: 1060n, below: true } });
     expect(await until(landed, searchOf(reorganised))).toMatchObject({ state: "settled", transaction: TX });
   });
 

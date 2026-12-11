@@ -284,7 +284,8 @@ export interface StarknetRef {
  * nothing found, begins again at `from`. `held` is true once a call held the position at issue to the ledger by its
  * block's hash, so that no later call reads that block's hash again. `acts` is each transaction a call found to consume
  * the nonce below the final mark, with its block: every later call reads each again before anything decides, until one
- * shows it gone (profile rule 13).
+ * shows it gone (profile rule 13). `to` too is kept, the nonce having been read consumed there, through a node that has
+ * not reached it.
  */
 export interface StarknetCursor extends CarriesUndecoded {
   readonly payment: Hex;
@@ -1031,20 +1032,21 @@ async function readStarknet(
   // same, and neither read was answered `ENTRYPOINT_NOT_FOUND`, which read no nonce (profile rule 14). One that a
   // transaction found to have consumed it belies proves nothing.
   if (validFinal && validLatest) {
-    const same = !found && (await oneClass());
+    // An earlier call that read the nonce consumed left the block it read it so at, `to`: at a final block it stays
+    // consumed whatever this node reads, and above the final block until a final block at or past it shows otherwise.
+    const consumed = cursor?.to !== undefined && (cursor.below !== true || cursor.to > final.number);
+    const same = !found && !consumed && (await oneClass());
     const proven = same && !unreadNonce;
     // A transaction the position carries that this read did not find again is shown gone only by a nonce proven
     // unconsumed at a final block at or past the one it was found in, and not while the node has yet to accept it.
     const standing = (cursor?.acts ?? []).filter(
       (a) => !(proven && a.block <= final.number && !unaccepted.has(feltValue(a.transaction)!)),
     );
-    // A nonce proven unconsumed at the final block leaves no act at or below it, so a search starts after it; a listing
-    // over final blocks, which a node further on began, is kept.
-    const listing = cursor?.to !== undefined && cursor.below !== true;
+    // A nonce proven unconsumed at the final block leaves no act at or below it, so a search starts after it.
     const past = proven && start.from <= final.number ? { ...start, from: final.number + 1n } : start;
-    const next = cursor === undefined ? undefined : { ...(listing ? { ...cursor, ...carried } : past), acts: standing };
+    const next = cursor === undefined ? undefined : { ...(consumed ? { ...cursor, ...carried } : past), acts: standing };
     const at = carryingActs(next, start, seen);
-    const answer = read({ whole: true, ...(at === undefined ? {} : { at }), proven }, { unproven: !same, held: standing.length > 0 });
+    const answer = read({ whole: true, ...(at === undefined ? {} : { at }), proven }, { unproven: !same, held: consumed || standing.length > 0 });
     return proven ? { ...answer, byNonce: true } : answer;
   }
   // The transaction that consumed the nonce, found and read by its receipt and trace, is the one that did: every act of

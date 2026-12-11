@@ -3343,6 +3343,141 @@
     }
    },
    {
+    "case": "the nonce valid at both and lapsed, through a node whose final block is 990, from the position of a listing that read the nonce consumed at the final block 1000: it stays consumed, search-incomplete, never instrument-unused, the position kept",
+    "node": {
+     "network": "starknet:SN_SEPOLIA",
+     "final": {
+      "number": "990",
+      "timestamp": "1790000300"
+     },
+     "latest": {
+      "number": "995",
+      "timestamp": "1790000130"
+     },
+     "used": [],
+     "pageSize": 100,
+     "events": [],
+     "transactions": {}
+    },
+    "position": {
+     "number": "800",
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
+    },
+    "query": {
+     "act": "payment",
+     "finality": "ACCEPTED_ON_L1",
+     "search": {
+      "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "from": "800",
+      "to": "1000",
+      "continuation": "8",
+      "held": true
+     }
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "search": {
+      "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "from": "800",
+      "to": "1000",
+      "continuation": "8",
+      "held": true
+     },
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
+    "case": "the same, from the position of a listing that read the nonce consumed at the newest block 1010, through a node whose final block is 1000: search-incomplete until a final block at or past 1010 shows it unconsumed",
+    "node": {
+     "network": "starknet:SN_SEPOLIA",
+     "final": {
+      "number": "1000",
+      "timestamp": "1790000300"
+     },
+     "latest": {
+      "number": "1005",
+      "timestamp": "1790000130"
+     },
+     "used": [],
+     "pageSize": 100,
+     "events": [],
+     "transactions": {}
+    },
+    "position": {
+     "number": "800",
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
+    },
+    "query": {
+     "act": "payment",
+     "finality": "ACCEPTED_ON_L1",
+     "search": {
+      "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "from": "800",
+      "to": "1010",
+      "continuation": "8",
+      "held": true,
+      "below": true
+     }
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "search": {
+      "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "from": "800",
+      "to": "1010",
+      "continuation": "8",
+      "held": true,
+      "below": true
+     },
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
+    "case": "the same through a node whose final block is 1010, the nonce unconsumed there: a reorganisation dropped what consumed it, instrument-unused",
+    "node": {
+     "network": "starknet:SN_SEPOLIA",
+     "final": {
+      "number": "1010",
+      "timestamp": "1790000300"
+     },
+     "latest": {
+      "number": "1015",
+      "timestamp": "1790000130"
+     },
+     "used": [],
+     "pageSize": 100,
+     "events": [],
+     "transactions": {}
+    },
+    "position": {
+     "number": "800",
+     "hash": "0x4d792d2d41d0afedd3e30fd7883e610bcf6c64dfa2c976024d1704735a9685a"
+    },
+    "query": {
+     "act": "payment",
+     "finality": "ACCEPTED_ON_L1",
+     "search": {
+      "payment": "0x415b504fbea4df570b603fd2f0902c28f4e6ef5fa6efe1803e46f1f5d6af179c",
+      "from": "800",
+      "to": "1010",
+      "continuation": "8",
+      "held": true,
+      "below": true
+     }
+    },
+    "expect": {
+     "state": "failed",
+     "reason": "instrument-unused",
+     "finality": "ACCEPTED_ON_L1",
+     "through": "1010",
+     "foreign": []
+    }
+   },
+   {
     "case": "the same, resumed from that position: settled",
     "node": {
      "network": "starknet:SN_SEPOLIA",
