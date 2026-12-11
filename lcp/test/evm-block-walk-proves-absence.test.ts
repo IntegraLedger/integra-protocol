@@ -1219,6 +1219,28 @@ describe("x402/exact/eip155/eip3009: pages that stop above the block after the f
     }
     expect(a).toMatchObject({ state: "settled", transaction: retry.hash });
   });
+  it("ap2/checkout-mandate/x402, at coverage none: the payer's use found above the final head, a reorganisation landing its replacement below where the pages stopped: found, settled", async () => {
+    const p = PAIRINGS.find((x) => x.id === "ap2/checkout-mandate/x402")!;
+    const status = statusOf(p.id);
+    const network = "eip155:43113";
+    const ref = at10(p.ref(network));
+    // Final head 40, an endpoint that serves ten blocks of logs at most: the pages read eight narrow pages from 11 and
+    // stop above the block after the final head, the payer's use at 50 among what they read.
+    const first = await useOnOther(50n, 43113);
+    const one = await status(ref, chainAt({ network, final: 40n, latest: 400n, txs: [first], call: p.calls(), logRange: 10n }).reader, query());
+    expect(one).toMatchObject({ state: "pending", reason: "below-mark", transaction: first.hash, search: { block: 41n } });
+    // A reorganisation replaced block 45 on: the payer's use landed again, as another transaction, at block 45, below
+    // where the pages stopped.
+    expect(one.search!.span! * 8n + 11n).toBeGreaterThan(45n);
+    const { hash: _hash, raw: _raw, ...body } = first;
+    const again = signed("the payer's use of V on the other token, landed again", { ...body, block: 45n });
+    let a = one;
+    for (let call = 0; call < 4 && a.state === "pending"; call++) {
+      a = await status(ref, chainAt({ network, final: 60n, latest: 400n, txs: [again], call: p.calls(), logRange: 10n }).reader, query(a.search));
+    }
+    expect(a).toMatchObject({ state: "settled", transaction: again.hash, position: 45n });
+  });
+
   it("one that read the most a call reads from that block: no range left that a call made at once reads", async () => {
     const network = "eip155:43113";
     const a = await statusOf(EXACT.id)(at10(EXACT.ref(network)), chainAt({ network, final: 40n, latest: 400n, txs: [], call: EXACT.calls(), logRange: 10n }).reader, query({ block: 41n }));
