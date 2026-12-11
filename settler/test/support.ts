@@ -258,6 +258,29 @@ export async function freshDatabase(): Promise<{ url: string; pool: pg.Pool; dro
   };
 }
 
+/**
+ * The settler's record over a database of its own, for a test that hands each search position a read answers through
+ * it as the core does: `stored` claims a row, ends its hold keeping the position (`release`), and gives back what the
+ * row then holds (`read`), so that the next read is given the position as it came back from Postgres's jsonb column,
+ * every `bigint` within it and every member kept or lost as the store keeps or loses it. `close` drops the database.
+ */
+export async function recordStore(): Promise<{ stored(search: unknown): Promise<unknown>; close(): Promise<void> }> {
+  const { openRecord } = await import("../src/record.js");
+  const db = await freshDatabase();
+  const record = await openRecord(db.pool);
+  let n = 0;
+  return {
+    async stored(search) {
+      if (search === undefined) return undefined;
+      const key = `position-${n++}`;
+      await record.claim("test:1", key, { pairing: "test", body: key, now: 0, holdMs: 1 });
+      if (!(await record.release("test:1", key, 1, { search }))) throw new Error("the record did not take the position");
+      return (await record.read("test:1", key))?.search;
+    },
+    close: () => db.drop(),
+  };
+}
+
 /** The lowest local port the kernel gives an outgoing connection, or a listen on port 0; 32768 where it cannot be read. */
 function ephemeralLow(): number {
   try {
