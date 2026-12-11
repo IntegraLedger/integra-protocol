@@ -8,6 +8,7 @@ import { keccak256 } from "viem";
 import type { Hex } from "../src/evm-abi.js";
 import type { EvmLog, EvmReceipt, EvmTransaction } from "../src/evm.js";
 import { ReaderError } from "../src/evm.js";
+import { atIssue } from "./evm-blocks.js";
 import type { EvmLogEntry, EvmSearchReader } from "../src/mpp.js";
 import type { CaseMark } from "./read-kit/form.js";
 
@@ -113,11 +114,11 @@ export function ledgerReader(spec: LedgerSpec): EvmSearchReader & { readonly cal
       }
       return out;
     },
-    async block(at): Promise<{ number: bigint; timestamp: bigint }> {
+    async block(at): Promise<{ number: bigint; timestamp: bigint; hash: Hex }> {
       guard("block");
       const n = typeof at === "bigint" ? at : spec.heads[at];
       if (n > spec.heads.latest) throw new ReaderError("transport", "no such block");
-      return { number: n, timestamp: timestampOf(spec, n) };
+      return { number: n, timestamp: timestampOf(spec, n), hash: atIssue(n).hash };
     },
     async raw(tx: Hex): Promise<Hex | null> {
       guard("raw");

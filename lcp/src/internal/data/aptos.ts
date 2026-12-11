@@ -39,13 +39,14 @@ export const APTOS = /* @__PURE__ */ freeze({
     agreementOn: "any",
     confirmed: "yes",
     proves:
-      "Before this payment was taken, an account signed an agreement transaction carrying this ATR's hash on <network>, " +
-      "recorded in <transaction>; this shows neither that the account is the payer nor what the agreement moved. The " +
-      "ATR was assembled before the challenge went out, and the challenge advertised its hash and link. The payer's " +
-      "signed Aptos transaction does not carry the hash. The resource server tied the hash to this payment when it " +
-      "recorded the hash for this request, and the read identified the payment as the sender's committed transaction at " +
-      "its signed sequence number, after the ledger version the resource server states the agreement settled by, signed " +
-      "by an account other than the option's payee and depositing to a store the payee owns. What it moved is recorded as observed: this does not show that amount, asset or timing match the " +
-      "ATR's content.",
+      "An account signed an agreement transaction carrying this ATR's hash on <network>, recorded in <transaction>; " +
+      "this shows neither that the account is the payer nor what the agreement moved. The ATR was assembled before the " +
+      "challenge went out, and the challenge advertised its hash and link. The payer's signed Aptos transaction does " +
+      "not carry the hash. The resource server tied the hash to this payment when it recorded the hash for this " +
+      "request, and the read identified the payment as the sender's committed transaction at its signed sequence " +
+      "number, signed by an account other than the option's payee and depositing to a store the payee owns. It came " +
+      "after the ledger version the option states and is not shown to come after the agreement: that the agreement had " +
+      "settled when the resource server read that version is the resource server's statement. What it moved is recorded " +
+      "as observed: this does not show that amount, asset or timing match the ATR's content.",
   },
 });

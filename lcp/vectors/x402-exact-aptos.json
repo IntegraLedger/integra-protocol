@@ -3282,7 +3282,7 @@
     "block": null
    },
    {
-    "case": "the node holds no block at the version the agreement settled by, pruned, 410: agreement-unshown",
+    "case": "the node holds no block at the version the agreement settled by, pruned, 410: history-gap, never settled",
     "ref": {
      "network": "aptos:1",
      "sender": "0x1b609a6c28d853520749bad0e651cf98606e5d0c8151f1f0fe275d3cc4f9965a",
@@ -3363,22 +3363,8 @@
     },
     "bySequence": null,
     "expect": {
-     "state": "pending",
-     "reason": "agreement-unshown",
-     "transaction": "0xde08191eb38d62f83ff1b5c11128260066fc4941053f020620b8ba01ef48ceb5",
-     "position": "7351075186",
-     "finality": "committed",
-     "moved": [
-      {
-       "asset": "0x357b0b74bc833e95a115ad22604854d6b0fca151cecd94111770e5d6ffc9dc2b",
-       "amount": "99900000",
-       "to": "0xe8ca094fec460329aaccc2a644dc73c5e39f1a2ad6e97f82b6cbdc1a5949b9ea",
-       "transaction": "0xde08191eb38d62f83ff1b5c11128260066fc4941053f020620b8ba01ef48ceb5",
-       "place": 1
-      }
-     ],
-     "signer": "0x1b609a6c28d853520749bad0e651cf98606e5d0c8151f1f0fe275d3cc4f9965a",
-     "rangeLeft": false,
+     "state": "unreadable",
+     "reason": "history-gap",
      "foreign": []
     },
     "block": null

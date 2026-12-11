@@ -2766,6 +2766,586 @@
      "rangeLeft": false,
      "foreign": []
     }
+   },
+   {
+    "case": "the agreement's own transaction, its id spelled as an x402 receipt spells it: settled",
+    "reference": {
+     "agreement": {
+      "transaction": "0.0.9000@1755499490.000000000"
+     }
+    },
+    "entries": [
+     {
+      "result": "SUCCESS",
+      "nonce": 0,
+      "scheduled": false,
+      "memo_base64": null,
+      "consensus_timestamp": "1755500003.000000001",
+      "charged_tx_fee": 5000000,
+      "transfers": [
+       {
+        "account": "0.0.9000",
+        "amount": -5000000
+       },
+       {
+        "account": "0.0.3",
+        "amount": 250000
+       },
+       {
+        "account": "0.0.98",
+        "amount": 4750000
+       }
+      ],
+      "node": "0.0.3"
+     },
+     {
+      "result": "SUCCESS",
+      "nonce": 1,
+      "scheduled": false,
+      "memo_base64": null,
+      "consensus_timestamp": "1755500003.000000002",
+      "transfers": [
+       {
+        "account": "0.0.5001",
+        "amount": -100000000
+       },
+       {
+        "account": "0.0.4001",
+        "amount": 100000000
+       }
+      ]
+     }
+    ],
+    "expect": {
+     "state": "settled",
+     "transaction": "0.0.9000-1755500000-000000000",
+     "position": "1755500003.000000001",
+     "finality": "consensus",
+     "moved": [
+      {
+       "asset": "0.0.0",
+       "amount": "100000000",
+       "to": "0.0.4001",
+       "transaction": "0.0.9000-1755500000-000000000",
+       "place": "0.0.0/0.0.4001"
+      }
+     ],
+     "signer": "0.0.5001",
+     "presented": "unshown",
+     "foreign": []
+    }
+   },
+   {
+    "case": "the agreement's own transaction with a failed result whose rows debit the payer: agreement-unshown",
+    "mirror": {
+     "agreed": {
+      "id": "0.0.9000-1755499490-000000000",
+      "entries": [
+       {
+        "name": "CRYPTOTRANSFER",
+        "result": "CONTRACT_REVERT_EXECUTED",
+        "nonce": 0,
+        "scheduled": false,
+        "memo_base64": "bGNwOnNoYTI1NjoweGJhNzgxNmJmOGYwMWNmZWE0MTQxNDBkZTVkYWUyMjIzYjAwMzYxYTM5NjE3N2E5Y2I0MTBmZjYxZjIwMDE1YWQ=",
+        "consensus_timestamp": "1755499500.000000001",
+        "charged_tx_fee": 100000,
+        "transfers": [
+         {
+          "account": "0.0.9000",
+          "amount": -100000
+         },
+         {
+          "account": "0.0.3",
+          "amount": 5000
+         },
+         {
+          "account": "0.0.98",
+          "amount": 95000
+         },
+         {
+          "account": "0.0.5001",
+          "amount": -1
+         },
+         {
+          "account": "0.0.4001",
+          "amount": 1
+         }
+        ],
+        "node": "0.0.3"
+       }
+      ]
+     }
+    },
+    "entries": [
+     {
+      "result": "SUCCESS",
+      "nonce": 0,
+      "scheduled": false,
+      "memo_base64": null,
+      "consensus_timestamp": "1755500003.000000001",
+      "charged_tx_fee": 5000000,
+      "transfers": [
+       {
+        "account": "0.0.9000",
+        "amount": -5000000
+       },
+       {
+        "account": "0.0.3",
+        "amount": 250000
+       },
+       {
+        "account": "0.0.98",
+        "amount": 4750000
+       }
+      ],
+      "node": "0.0.3"
+     },
+     {
+      "result": "SUCCESS",
+      "nonce": 1,
+      "scheduled": false,
+      "memo_base64": null,
+      "consensus_timestamp": "1755500003.000000002",
+      "transfers": [
+       {
+        "account": "0.0.5001",
+        "amount": -100000000
+       },
+       {
+        "account": "0.0.4001",
+        "amount": 100000000
+       }
+      ]
+     }
+    ],
+    "expect": {
+     "state": "pending",
+     "reason": "agreement-unshown",
+     "transaction": "0.0.9000-1755500000-000000000",
+     "position": "1755500003.000000001",
+     "finality": "consensus",
+     "moved": [
+      {
+       "asset": "0.0.0",
+       "amount": "100000000",
+       "to": "0.0.4001",
+       "transaction": "0.0.9000-1755500000-000000000",
+       "place": "0.0.0/0.0.4001"
+      }
+     ],
+     "signer": "0.0.5001",
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
+    "case": "the agreement's own transaction, a contract call with H's memo and no crypto transfer: agreement-unshown",
+    "mirror": {
+     "agreed": {
+      "id": "0.0.9000-1755499490-000000000",
+      "entries": [
+       {
+        "name": "CONTRACTCALL",
+        "result": "SUCCESS",
+        "nonce": 0,
+        "scheduled": false,
+        "memo_base64": "bGNwOnNoYTI1NjoweGJhNzgxNmJmOGYwMWNmZWE0MTQxNDBkZTVkYWUyMjIzYjAwMzYxYTM5NjE3N2E5Y2I0MTBmZjYxZjIwMDE1YWQ=",
+        "consensus_timestamp": "1755499500.000000001",
+        "charged_tx_fee": 100000,
+        "transfers": [
+         {
+          "account": "0.0.9000",
+          "amount": -100000
+         },
+         {
+          "account": "0.0.3",
+          "amount": 5000
+         },
+         {
+          "account": "0.0.98",
+          "amount": 95000
+         },
+         {
+          "account": "0.0.5001",
+          "amount": -1
+         },
+         {
+          "account": "0.0.4001",
+          "amount": 1
+         }
+        ],
+        "node": "0.0.3"
+       }
+      ]
+     }
+    },
+    "entries": [
+     {
+      "result": "SUCCESS",
+      "nonce": 0,
+      "scheduled": false,
+      "memo_base64": null,
+      "consensus_timestamp": "1755500003.000000001",
+      "charged_tx_fee": 5000000,
+      "transfers": [
+       {
+        "account": "0.0.9000",
+        "amount": -5000000
+       },
+       {
+        "account": "0.0.3",
+        "amount": 250000
+       },
+       {
+        "account": "0.0.98",
+        "amount": 4750000
+       }
+      ],
+      "node": "0.0.3"
+     },
+     {
+      "result": "SUCCESS",
+      "nonce": 1,
+      "scheduled": false,
+      "memo_base64": null,
+      "consensus_timestamp": "1755500003.000000002",
+      "transfers": [
+       {
+        "account": "0.0.5001",
+        "amount": -100000000
+       },
+       {
+        "account": "0.0.4001",
+        "amount": 100000000
+       }
+      ]
+     }
+    ],
+    "expect": {
+     "state": "pending",
+     "reason": "agreement-unshown",
+     "transaction": "0.0.9000-1755500000-000000000",
+     "position": "1755500003.000000001",
+     "finality": "consensus",
+     "moved": [
+      {
+       "asset": "0.0.0",
+       "amount": "100000000",
+       "to": "0.0.4001",
+       "transaction": "0.0.9000-1755500000-000000000",
+       "place": "0.0.0/0.0.4001"
+      }
+     ],
+     "signer": "0.0.5001",
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
+    "case": "the agreement's own transaction debiting two accounts, the payer and another: agreement-unshown",
+    "mirror": {
+     "agreed": {
+      "id": "0.0.9000-1755499490-000000000",
+      "entries": [
+       {
+        "name": "CRYPTOTRANSFER",
+        "result": "SUCCESS",
+        "nonce": 0,
+        "scheduled": false,
+        "memo_base64": "bGNwOnNoYTI1NjoweGJhNzgxNmJmOGYwMWNmZWE0MTQxNDBkZTVkYWUyMjIzYjAwMzYxYTM5NjE3N2E5Y2I0MTBmZjYxZjIwMDE1YWQ=",
+        "consensus_timestamp": "1755499500.000000001",
+        "charged_tx_fee": 100000,
+        "transfers": [
+         {
+          "account": "0.0.9000",
+          "amount": -100000
+         },
+         {
+          "account": "0.0.3",
+          "amount": 5000
+         },
+         {
+          "account": "0.0.98",
+          "amount": 95000
+         },
+         {
+          "account": "0.0.5001",
+          "amount": -1
+         },
+         {
+          "account": "0.0.4001",
+          "amount": 2
+         },
+         {
+          "account": "0.0.5002",
+          "amount": -1
+         }
+        ],
+        "node": "0.0.3"
+       }
+      ]
+     }
+    },
+    "entries": [
+     {
+      "result": "SUCCESS",
+      "nonce": 0,
+      "scheduled": false,
+      "memo_base64": null,
+      "consensus_timestamp": "1755500003.000000001",
+      "charged_tx_fee": 5000000,
+      "transfers": [
+       {
+        "account": "0.0.9000",
+        "amount": -5000000
+       },
+       {
+        "account": "0.0.3",
+        "amount": 250000
+       },
+       {
+        "account": "0.0.98",
+        "amount": 4750000
+       }
+      ],
+      "node": "0.0.3"
+     },
+     {
+      "result": "SUCCESS",
+      "nonce": 1,
+      "scheduled": false,
+      "memo_base64": null,
+      "consensus_timestamp": "1755500003.000000002",
+      "transfers": [
+       {
+        "account": "0.0.5001",
+        "amount": -100000000
+       },
+       {
+        "account": "0.0.4001",
+        "amount": 100000000
+       }
+      ]
+     }
+    ],
+    "expect": {
+     "state": "pending",
+     "reason": "agreement-unshown",
+     "transaction": "0.0.9000-1755500000-000000000",
+     "position": "1755500003.000000001",
+     "finality": "consensus",
+     "moved": [
+      {
+       "asset": "0.0.0",
+       "amount": "100000000",
+       "to": "0.0.4001",
+       "transaction": "0.0.9000-1755500000-000000000",
+       "place": "0.0.0/0.0.4001"
+      }
+     ],
+     "signer": "0.0.5001",
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
+    "case": "the agreement's own transaction not found, on a mirror whose oldest block is after its valid start: history-gap",
+    "mirror": {
+     "oldest": "1755499495.000000000",
+     "agreed": {
+      "id": "0.0.9000-1755499490-000000000",
+      "entries": null
+     }
+    },
+    "entries": [
+     {
+      "result": "SUCCESS",
+      "nonce": 0,
+      "scheduled": false,
+      "memo_base64": null,
+      "consensus_timestamp": "1755500003.000000001",
+      "charged_tx_fee": 5000000,
+      "transfers": [
+       {
+        "account": "0.0.9000",
+        "amount": -5000000
+       },
+       {
+        "account": "0.0.3",
+        "amount": 250000
+       },
+       {
+        "account": "0.0.98",
+        "amount": 4750000
+       }
+      ],
+      "node": "0.0.3"
+     },
+     {
+      "result": "SUCCESS",
+      "nonce": 1,
+      "scheduled": false,
+      "memo_base64": null,
+      "consensus_timestamp": "1755500003.000000002",
+      "transfers": [
+       {
+        "account": "0.0.5001",
+        "amount": -100000000
+       },
+       {
+        "account": "0.0.4001",
+        "amount": 100000000
+       }
+      ]
+     }
+    ],
+    "expect": {
+     "state": "unreadable",
+     "reason": "history-gap",
+     "foreign": []
+    }
+   },
+   {
+    "case": "the mirror does not list the block the agreement settled by, below its newest: history-gap",
+    "reference": {
+     "agreement": {
+      "position": {
+       "number": "99",
+       "hash": "0xabababababababababababababababababababababababababababababababababababababababababababababababab"
+      }
+     }
+    },
+    "mirror": {
+     "blocks": [
+      {
+       "number": 100,
+       "count": 1,
+       "hash": "0xabababababababababababababababababababababababababababababababababababababababababababababababab",
+       "timestamp": {
+        "from": "1755499900.000000000",
+        "to": "1755499900.000000000"
+       }
+      }
+     ]
+    },
+    "entries": [
+     {
+      "result": "SUCCESS",
+      "nonce": 0,
+      "scheduled": false,
+      "memo_base64": null,
+      "consensus_timestamp": "1755500003.000000001",
+      "charged_tx_fee": 5000000,
+      "transfers": [
+       {
+        "account": "0.0.9000",
+        "amount": -5000000
+       },
+       {
+        "account": "0.0.3",
+        "amount": 250000
+       },
+       {
+        "account": "0.0.98",
+        "amount": 4750000
+       }
+      ],
+      "node": "0.0.3"
+     },
+     {
+      "result": "SUCCESS",
+      "nonce": 1,
+      "scheduled": false,
+      "memo_base64": null,
+      "consensus_timestamp": "1755500003.000000002",
+      "transfers": [
+       {
+        "account": "0.0.5001",
+        "amount": -100000000
+       },
+       {
+        "account": "0.0.4001",
+        "amount": 100000000
+       }
+      ]
+     }
+    ],
+    "expect": {
+     "state": "unreadable",
+     "reason": "history-gap",
+     "foreign": []
+    }
+   },
+   {
+    "case": "the block the agreement settled by has no hash of the mirror's form: unparseable",
+    "reference": {
+     "agreement": {
+      "position": {
+       "number": "100",
+       "hash": "0xabababababababababababababababababababababababababababababababababababababababababababababababab"
+      }
+     }
+    },
+    "mirror": {
+     "blocks": [
+      {
+       "number": 100,
+       "count": 1,
+       "hash": "0xab",
+       "timestamp": {
+        "from": "1755499900.000000000",
+        "to": "1755499900.000000000"
+       }
+      }
+     ]
+    },
+    "entries": [
+     {
+      "result": "SUCCESS",
+      "nonce": 0,
+      "scheduled": false,
+      "memo_base64": null,
+      "consensus_timestamp": "1755500003.000000001",
+      "charged_tx_fee": 5000000,
+      "transfers": [
+       {
+        "account": "0.0.9000",
+        "amount": -5000000
+       },
+       {
+        "account": "0.0.3",
+        "amount": 250000
+       },
+       {
+        "account": "0.0.98",
+        "amount": 4750000
+       }
+      ],
+      "node": "0.0.3"
+     },
+     {
+      "result": "SUCCESS",
+      "nonce": 1,
+      "scheduled": false,
+      "memo_base64": null,
+      "consensus_timestamp": "1755500003.000000002",
+      "transfers": [
+       {
+        "account": "0.0.5001",
+        "amount": -100000000
+       },
+       {
+        "account": "0.0.4001",
+        "amount": 100000000
+       }
+      ]
+     }
+    ],
+    "expect": {
+     "state": "unreadable",
+     "reason": "unparseable",
+     "foreign": []
+    }
    }
   ],
   "mirror": {
@@ -3526,12 +4106,12 @@
     "expect": "x402/accepted-not-option"
    },
    {
-    "case": "the option and the payment's accepted state a transaction id in the SDK's form",
+    "case": "the option and the payment's accepted state a transaction id with no nanoseconds",
     "accepted": {
-     "transaction": "0.0.9000@1755499490.000000000"
+     "transaction": "0.0.9000@1755499490"
     },
     "option": {
-     "transaction": "0.0.9000@1755499490.000000000"
+     "transaction": "0.0.9000@1755499490"
     },
     "expect": "x402/agreement-malformed"
    }

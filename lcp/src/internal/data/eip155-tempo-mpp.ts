@@ -203,14 +203,15 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
     agreementOn: "any",
     confirmed: "yes",
     proves:
-      "Before this payment, an account signed an agreement carrying this ATR's hash on <network>, recorded in " +
-      "<transaction>, and the read found this payment after it. Where the challenge names that transaction, on this " +
-      "payment's network, the read found it carrying the hash and signed by the payer; where it states the block the " +
-      "agreement settled by, when it settled and who signed it are the seller's statements. The payment " +
-      "is an ERC-20 transfer signed as a whole transaction (`transaction`), or broadcast by its signer and named by " +
-      "its hash (`hash`), answering a challenge whose id and opaque carry this ATR's hash. The payment transaction " +
-      "does not carry the hash; the read found that the named transaction succeeded and moved a token to the " +
-      "challenge's recipient. This does not show that amount, payee, asset or timing match the ATR's content.",
+      "An account signed an agreement carrying this ATR's hash on <network>, recorded in <transaction>. Where the " +
+      "challenge names that transaction, on this payment's network, the read found it carrying the hash and signed by " +
+      "the payer, and this payment no earlier than it. Where the challenge states a block, this payment came after it " +
+      "and is not shown to come after the agreement: that the agreement had settled when the seller read that block, " +
+      "and who signed the agreement, are the seller's statements. The payment is an ERC-20 transfer signed as a whole " +
+      "transaction (`transaction`), or broadcast by its signer and named by its hash (`hash`), answering a challenge " +
+      "whose id and opaque carry this ATR's hash. The payment transaction does not carry the hash; the read found that " +
+      "the named transaction succeeded and moved a token to the challenge's recipient. This does not show that amount, " +
+      "payee, asset or timing match the ATR's content.",
   },
   "mpp/charge/evm/hash": {
     coverage: "none",
@@ -236,14 +237,15 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
     agreementOn: "any",
     confirmed: "yes",
     proves:
-      "Before this payment, an account signed an agreement carrying this ATR's hash on <network>, recorded in " +
-      "<transaction>, and the read found this payment after it. Where the challenge names that transaction, on this " +
-      "payment's network, the read found it carrying the hash and signed by the payer; where it states the block the " +
-      "agreement settled by, when it settled and who signed it are the seller's statements. The payment " +
-      "is an ERC-20 transfer signed as a whole transaction (`transaction`), or broadcast by its signer and named by " +
-      "its hash (`hash`), answering a challenge whose id and opaque carry this ATR's hash. The payment transaction " +
-      "does not carry the hash; the read found that the named transaction succeeded and moved a token to the " +
-      "challenge's recipient. This does not show that amount, payee, asset or timing match the ATR's content.",
+      "An account signed an agreement carrying this ATR's hash on <network>, recorded in <transaction>. Where the " +
+      "challenge names that transaction, on this payment's network, the read found it carrying the hash and signed by " +
+      "the payer, and this payment no earlier than it. Where the challenge states a block, this payment came after it " +
+      "and is not shown to come after the agreement: that the agreement had settled when the seller read that block, " +
+      "and who signed the agreement, are the seller's statements. The payment is an ERC-20 transfer signed as a whole " +
+      "transaction (`transaction`), or broadcast by its signer and named by its hash (`hash`), answering a challenge " +
+      "whose id and opaque carry this ATR's hash. The payment transaction does not carry the hash; the read found that " +
+      "the named transaction succeeded and moved a token to the challenge's recipient. This does not show that amount, " +
+      "payee, asset or timing match the ATR's content.",
   },
   "mpp/session/evm": {
     coverage: "full",

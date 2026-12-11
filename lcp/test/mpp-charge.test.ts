@@ -47,7 +47,7 @@ import {
 } from "../src/tempo.js";
 import { counting } from "./fixtures/counting-reader.js";
 import { ledgerReader } from "./eip155-tempo-mpp-ledger.js";
-import { agreedBy, hashing } from "./evm-agreed.js";
+import { agreedBy } from "./evm-agreed.js";
 import { atIssue } from "./evm-blocks.js";
 import { C_E, H, V, b64u, challenge, link, load, readerFor, realm, topicOf, withBigints, wordOf } from "./mpp-fixtures.js";
 import { rowsOf } from "./rows.js";
@@ -720,14 +720,14 @@ describe("mpp-charge-evm-transaction.json and mpp-charge-evm-hash.json", () => {
       withBigints(
         await evmHash.status(
           { ...keys, ...agreed },
-          hashing({
+          {
             ...ledgerReader({
               network: "eip155:84532",
               heads: { latest: 100n, safe: 100n, finalized: 100n },
               txs: r === null ? [] : [{ hash: HS.MV12.hash, block: 100n, status: r.status, from: A.fixed.payer, to: USDC, input: HS.MV12.expectCalldata, logs: r.logs }],
             }),
             archival: true,
-          }),
+          },
           query,
         ),
       );
@@ -757,14 +757,14 @@ describe("mpp-charge-evm-transaction.json and mpp-charge-evm-hash.json", () => {
   // is at block 100.
   it("MV12: the read places the transaction against the agreement the reference states, never the position at issue or the query's after", async () => {
     const paid: EvmLog = { address: USDC, topics: [TRANSFER_TOPIC, topicOf(A.fixed.payer), topicOf(RECIPIENT_E)], data: wordOf(10000n) };
-    const reader = hashing({
+    const reader = {
       ...ledgerReader({
         network: "eip155:84532",
         heads: { latest: 100n, safe: 100n, finalized: 100n },
         txs: [{ hash: HS.MV12.hash, block: 100n, status: 1, from: A.fixed.payer, to: USDC, input: HS.MV12.expectCalldata, logs: [paid] }],
       }),
       archival: true,
-    });
+    };
     const read = async (ref: object, q: object) => withBigints(await evmHash.status(ref as never, reader, q as never));
     const keys = HS.MV12.expectReference as object;
     const early = await read({ ...keys, ...agreedBy(100n) }, FINAL);

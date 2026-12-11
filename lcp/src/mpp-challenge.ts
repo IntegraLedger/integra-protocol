@@ -1010,9 +1010,8 @@ export function tie(options: readonly MppChallenge[]): ["mpp", { challenges: Mpp
  * The core's `digestJson` over the bound members of a challenge as issued or as echoed: `realm`, `method` and
  * `intent`; `request` decoded (`decodeObject`) with its carrier removed (`asIssued`), or its string where it does not
  * decode; `expires`, `digest` and `header` where present; and, where present, `opaque` decoded (`opaqueMembers`)
- * without the LCP members `legalContext`, `legalContextUrl` and `legalContextAgreementUrl`, and without
- * `legalContextAgreement`, which the seller writes after the agreement and so after H (`withAgreement`), left out where
- * that leaves it empty, or its string where it does not decode to a map of strings. An `opaque` that is the object of its members,
+ * without the LCP members `legalContext`, `legalContextUrl` and `legalContextAgreementUrl`, left out where that leaves
+ * it empty, or its string where it does not decode to a map of strings. An `opaque` that is the object of its members,
  * as a credential may echo it, is read by those members, as its base64url is. The `id` and `description` are not
  * hashed. A challenge of a pairing whose quote or invoice the seller writes after H is read as `unplacedChallenge`
  * gives it, so that the digest covers the members fixed at issue alone. A value that is not a challenge as a
@@ -1032,7 +1031,7 @@ export async function issuedDigest(given: MppEchoedChallenge): Promise<Hex | Ref
     const map = opaqueMembers(c.opaque);
     if (map === undefined) out["opaque"] = c.opaque as Json;
     else {
-      const { [LEGAL_CONTEXT_AGREEMENT]: _, ...seller } = sellerMap(map);
+      const seller = sellerMap(map);
       if (Object.keys(seller).length > 0) out["opaque"] = seller;
     }
   }
@@ -1249,8 +1248,9 @@ export function agreementOf(challenge: unknown): StatedAgreement | undefined | R
  * A copy of an MPP challenge whose `opaque` states `agreement` as the one its payment follows, `legalContextAgreement`
  * holding its one JSON text (`agreementOf`), every other member of `opaque` and of the challenge kept, `opaque` written
  * as base64url of its RFC 8785 form. The seller writes it once the agreement is recorded, after H and before `place`,
- * so the challenge the ATR's binding slot holds does not state it and `issuedDigest` leaves it out; and it states the
- * same one in every challenge of the sale that answers it, reproduced exactly. `mpp/agreement-malformed` where
+ * so the challenge the ATR's binding slot holds does not state it (`withoutAgreement`), and the digest the seller records
+ * for the sale (`issuedDigest`) is that of the challenge that states it; and it states the same one in every challenge
+ * of the sale that answers it, reproduced exactly. `mpp/agreement-malformed` where
  * `agreement` is not one in the spelling of the ledger the challenge pays on; a challenge that is not one, or whose
  * `opaque` does not decode or would pass 8 KiB, is `mpp/challenge-malformed` or `mpp/opaque-malformed`.
  */

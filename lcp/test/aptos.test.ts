@@ -557,7 +557,7 @@ describe("the pairing's filter, advertise, read, build and complete", () => {
     });
     expect(exactAptos.data.carrier.signed).toBeNull();
     expect(exactAptos.data.coverage).toBe("none");
-    expect(exactAptos.data.proves.startsWith("Before this payment was taken, an account signed an agreement transaction")).toBe(
+    expect(exactAptos.data.proves.startsWith("An account signed an agreement transaction")).toBe(
       true,
     );
     expect(exactAptos.data.proves).not.toMatch(/\b(buyer|payer) signed/);

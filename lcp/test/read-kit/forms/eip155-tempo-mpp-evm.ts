@@ -29,7 +29,7 @@ import {
   type Hex,
 } from "../../../src/evm-abi.js";
 import type { AtrHash } from "../../../src/core.js";
-import { evmAgreement, hashing } from "../../evm-agreed.js";
+import { evmAgreement, holding } from "../../evm-agreed.js";
 import { AUTHORIZATION_USED_TOPIC, ReaderError, TRANSFER_TOPIC, TRANSFER_WITH_AUTHORIZATION_TYPEHASH, type EvmCursor, type EvmLog } from "../../../src/evm.js";
 import { evmAuthorization, evmHash, evmPermit2, evmTransaction, chargeUsdcEvm, sessionEvm } from "../../../src/mpp.js";
 import {
@@ -872,9 +872,9 @@ function namedForm(entry: typeof evmTransaction | typeof evmHash): DeclaredForm 
         });
         const fault = faultOf(c);
         const run = async (): Promise<CaseAnswer> => {
-        const agreement = await evmAgreement(c.agreement, { h: NAMED_H, payer: PAYER, other: STRANGER, token: CURRENCY, hash: hashOf("a1"), block: BigInt });
-        txs.push(...agreement.txs.map((t) => ({ ...t, from: STRANGER, to: CURRENCY, input: "0x" as const })));
-        const ledger = hashing(ledgerReader({ network: NETWORK, heads: plan.heads, txs, ...(fault === undefined ? {} : { fault }) }));
+        const agreement = await evmAgreement(c.agreement, { h: NAMED_H, payer: PAYER, other: STRANGER, token: CURRENCY, hash: hashOf, block: BigInt });
+        const held = agreement.txs.reduce<LedgerTx[]>((all, t) => holding(all, { ...t, from: STRANGER, to: CURRENCY, input: "0x" }), txs);
+        const ledger = ledgerReader({ network: NETWORK, heads: plan.heads, txs: held, ...(fault === undefined ? {} : { fault }) });
         // The history shown by an endpoint the seller declares archival; and not shown by one that does not hold the
         // block at the position given, which it refuses as missing history, as a pruned node does.
         const reader = {

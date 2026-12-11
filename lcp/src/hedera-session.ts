@@ -89,8 +89,8 @@ export interface HederaStockRef {
   readonly position?: AtIssue<bigint, Hex>;
   /**
    * The agreement the opening must come after, as the challenge the payment answers states it in its `opaque`, the
-   * seller's: its transaction's id on this network in the Mirror Node's form, or the relay's block it settled by and
-   * that block's hash. Without one, `status` answers an opening found `pending`, `agreement-unshown`.
+   * seller's: its transaction's id on this network, as a receipt or the Mirror Node spells it, or the relay's block it
+   * settled by and that block's hash. Without one, `status` answers an opening found `pending`, `agreement-unshown`.
    */
   readonly agreement?: AgreedAt<bigint, Hex>;
   /** Where `agreement` names a transaction, H, which that transaction's memo must carry. */
@@ -132,26 +132,25 @@ export interface HederaStockReader {
   /**
    * The number of the oldest block the mirror holds, from which the relay answers, `number` of
    * `GET /api/v1/blocks?order=asc&limit=1`, or `archival` where the endpoint is declared archival. Read only by a read
-   * whose reference states a position that finds no receipt.
+   * whose reference states a position that finds no receipt, or no record of the agreement's transaction.
    */
   oldestBlock(): Promise<bigint | "archival">;
   /**
    * `GET /api/v1/transactions/{id}` of the mirror: the answer's `transactions`; null on the mirror's 404 for the id.
-   * With `blockOf`, read only where the reference states its agreement's transaction; a reader without both shows none.
+   * With `blockOf`, read only where the reference states its agreement's transaction.
    */
-  transactions?(mirrorId: string): Promise<readonly MirrorEntry[] | null>;
+  transactions(mirrorId: string): Promise<readonly MirrorEntry[] | null>;
   /**
    * The number of the block that holds the consensus timestamp `t`, the mirror's: `number` of `blocks[0]` of
    * `GET /api/v1/blocks?timestamp=gte:{t}&order=asc&limit=1`, whose `timestamp` filter is on the block's end; null where
    * the answer lists no block.
    */
-  blockOf?(t: string): Promise<bigint | null>;
+  blockOf(t: string): Promise<bigint | null>;
   /**
    * `eth_getBlockByNumber(number, false)` through the relay: the block's `hash`; null where the relay holds no block of
-   * that number. Read only where the reference states the position its agreement settled by; a reader without it shows
-   * none.
+   * that number. Read only where the reference states the position its agreement settled by.
    */
-  blockHash?(number: bigint): Promise<Hex | null>;
+  blockHash(number: bigint): Promise<Hex | null>;
 }
 
 /** What `status` answers: positions are the relay's block numbers, and its one mark `finalized`, which is final. */
@@ -336,7 +335,7 @@ function isStockRef(ref: unknown): ref is HederaStockRef {
  * rule 7): the block that holds its transaction, where the mirror's record of it carries H and its payer is `signer`,
  * the account that opened the channel (`hederaAgreement`), an opening in that same block being one the read does not
  * order; or the block it settled by, at or below the head, where the relay serves it under the hash stated; under
- * another, `position-mismatch`.
+ * another, `position-mismatch`. History the relay or the mirror shows it lacks is `history-gap`.
  */
 async function agreedOf(ref: HederaStockRef, reader: HederaStockReader, head: bigint, signer: string | undefined): Promise<Agreed<bigint>> {
   const a = ref.agreement;
@@ -344,19 +343,28 @@ async function agreedOf(ref: HederaStockRef, reader: HederaStockReader, head: bi
   try {
     if ("position" in a) {
       const { number, hash } = a.position;
-      if (number > head || reader.blockHash === undefined) return UNSHOWN;
+      if (number > head) return UNSHOWN;
       const held = await reader.blockHash(number);
-      if (held === null) return UNSHOWN;
-      if (typeof held !== "string") return { unreadable: "unparseable" };
-      return sameBlockHash(held, hash) ? { bound: { position: number } } : { unreadable: "position-mismatch" };
+      // A block at or below the head that the relay does not serve is history it lacks.
+      if (held === null) return { unreadable: "history-gap" };
+      const named = sameBlockHash(held, hash);
+      if (named === null) return { unreadable: "unparseable" };
+      return named ? { bound: { position: number } } : { unreadable: "position-mismatch" };
     }
     const h = normalHash(ref.h);
-    const { transactions, blockOf } = reader;
-    if (h === null || signer === undefined || transactions === undefined || blockOf === undefined) return UNSHOWN;
-    const at = await hederaAgreement(ref.network, a.transaction, h, "", (p) => p === signer, (id) => transactions.call(reader, id));
+    if (h === null || signer === undefined) return UNSHOWN;
+    const at = await hederaAgreement(ref.network, a.transaction, h, "", (p) => p === signer, (id) => reader.transactions(id));
+    if (at === null) {
+      // The mirror holds no record under the id: it lacks the history where it holds no block back to the position at
+      // issue, which the agreement comes after (read-status rule 18).
+      if (ref.position === undefined) return UNSHOWN;
+      const oldest = await reader.oldestBlock();
+      if (oldest !== "archival" && typeof oldest !== "bigint") return { unreadable: "unparseable" };
+      return oldest === "archival" || oldest <= ref.position.number + 1n ? UNSHOWN : { unreadable: "history-gap" };
+    }
     if (at === undefined) return UNSHOWN;
     if (typeof at !== "string") return at;
-    const block = await blockOf.call(reader, at);
+    const block = await reader.blockOf(at);
     if (block === null) return UNSHOWN;
     if (typeof block !== "bigint") return { unreadable: "unparseable" };
     return block > head ? UNSHOWN : { bound: { position: block, index: null } };

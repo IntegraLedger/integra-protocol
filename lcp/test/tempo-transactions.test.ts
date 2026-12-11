@@ -31,6 +31,7 @@ import { EXPIRING_NONCE_KEY, NONCE_PRECOMPILE, consumerOf, sameValue, tempoValue
 import { tempoLedgerReader } from "./eip155-tempo-mpp-tempo-ledger.js";
 import type { LedgerTx } from "./eip155-tempo-mpp-ledger.js";
 import { rowsOf } from "./rows.js";
+import { atIssue } from "./evm-blocks.js";
 
 interface Row {
   name: string;
@@ -178,7 +179,7 @@ function servedReader(r: Row, edit: { getKeyAt?: Hex; next?: Served; rawAs?: Hex
     },
     async block(at) {
       // With `heads`, the row's block is the finalized and the latest head, and the only block served.
-      if (edit.heads === true && (at === "finalized" || at === "latest" || at === block)) return { number: block, timestamp: BigInt(r.blockTimestamp) };
+      if (edit.heads === true && (at === "finalized" || at === "latest" || at === block)) return { number: block, timestamp: BigInt(r.blockTimestamp), hash: atIssue(block).hash };
       return no("block");
     },
     async logs() {

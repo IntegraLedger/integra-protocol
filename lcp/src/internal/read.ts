@@ -210,6 +210,11 @@ export type Presented = "yes" | "no" | "unshown";
 export interface Place<Position> {
   readonly position: Position;
   readonly index?: number | bigint | null;
+  /**
+   * Where the place is an agreement's own transaction (`Facts.bound`), that transaction as the read names it in
+   * `Seen.transaction`: the one transaction that holds both the agreement and the payment is not before it.
+   */
+  readonly transaction?: string;
 }
 
 /** A transaction a read met, as the pairing's read classified it against the reference and the option. */
@@ -378,7 +383,8 @@ export interface Facts<Position, Mark, Cursor = Position> {
    * agreement's own transaction, which the read looked up at the final mark, carrying H and signed by the payer, its
    * position and its index there (`Place`); or the position the seller states the agreement settled by, whose hash the
    * read held to the ledger, a place with no index. It is the one bound every transaction is placed against
-   * (`placeAgainst`): one at an earlier position, or at its position at or before its index, is at or before it; one at
+   * (`placeAgainst`): the agreement's own transaction is after it, a payment there being no earlier; one at an earlier
+   * position, or at its position at or before its index, is at or before it; one at
    * a later position, or at its position past its index, is after it; one the read gives no position, or at its
    * position no index, cannot be placed against it. Absent where the read showed no agreement: the reference states
    * none, or the one it states is not found, not final, does not carry H or is not the payer's; a payment found is then
@@ -391,13 +397,16 @@ export interface Facts<Position, Mark, Cursor = Position> {
  * Where a transaction lies against a bound (read-status rules 7 and 16): `at-or-before`, `after`, or `unplaced` where the
  * read cannot tell. The bound is a position, at which every transaction is at or before it, or a transaction's place
  * (`Place`), at whose position a transaction is at or before it only at or before its index, and cannot be placed
- * where either index is unread. A transaction with no position cannot be placed against either.
+ * where either index is unread; the bound's own transaction (`Place.transaction`) is after it, a payment in its
+ * agreement's own transaction being no earlier than the agreement. A transaction with no position cannot be placed
+ * against either.
  */
 export function placeAgainst<Position>(
-  at: { readonly position?: Position; readonly index?: number | bigint },
+  at: { readonly position?: Position; readonly index?: number | bigint; readonly transaction?: string },
   bound: Place<Position>,
   positionOrder: (a: Position, b: Position) => number,
 ): "at-or-before" | "after" | "unplaced" {
+  if (bound.transaction !== undefined && at.transaction === bound.transaction) return "after";
   if (at.position === undefined) return "unplaced";
   const by = positionOrder(at.position, bound.position);
   if (by !== 0 || bound.index === undefined) return by <= 0 ? "at-or-before" : "after";

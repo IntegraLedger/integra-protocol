@@ -7,9 +7,10 @@ import { encodeFunctionData, encodePacked, parseAbi, toFunctionSelector } from "
 import { privateKeyToAccount } from "viem/accounts";
 import { agreementValue, isRefusal, type AtrHash } from "../src/index.js";
 import { TRANSFER_TOPIC, type EvmLog, type EvmReader, type Hex } from "../src/evm.js";
-import { EXACT_PERMIT2_PROXY } from "../src/internal/evm.js";
+import { EXACT_PERMIT2_PROXY, PERMIT2 } from "../src/internal/evm.js";
 import {
   agreementOf as mppAgreementOf,
+  challengeBound,
   challengeHash,
   challengeId,
   evmHash,
@@ -22,7 +23,7 @@ import {
   type MppCredential,
 } from "../src/mpp.js";
 import { agreementOf, exactErc7710, withAgreement, type PaymentRequired, type PaymentRequirements } from "../src/x402.js";
-import { agreedBy, blockHashOf, hashing, usedLog } from "./evm-agreed.js";
+import { agreedBy, blockHashOf, usedLog } from "./evm-agreed.js";
 import { atIssue } from "./evm-blocks.js";
 import { readerOf, topicOf, wordOf, abiStringOf, type ChainTx } from "./evm-chain.js";
 import { rowsOf } from "./rows.js";
@@ -33,7 +34,7 @@ const H = `0x${"cd".repeat(32)}` as AtrHash;
 const LINK = "https://atr.seller.example/b3195b1f-4115-46b2-95a3-c9d61d7bfb01";
 
 describe("legal-context-agreement.json", () => {
-  for (const row of rowsOf([...V.x402, ...V.x402Refused], "legal-context-agreement.json x402 and x402Refused", { exact: 27 })) {
+  for (const row of rowsOf([...V.x402, ...V.x402Refused], "legal-context-agreement.json x402 and x402Refused", { exact: 28 })) {
     it(`x402 agreementOf: ${row.case}`, () => {
       expect(codeOf(agreementOf(row.option))).toEqual(row.expect);
       const { legalContextAgreement: stated, ...rest } = row.option.extra;
@@ -110,10 +111,24 @@ describe("an offer that states the agreement its payment follows", () => {
     expect(await exactErc7710.reference!(x402Payment(option7710) as never, option7710)).not.toHaveProperty("agreement");
   });
 
-  it("MPP: place keeps it among the seller's members, and issuedDigest leaves it out, as the ATR's challenge states none", async () => {
+  it("MPP: place keeps it among the seller's members, and unplaced gives the challenge the ATR holds, without it", async () => {
     expect(mppAgreementOf(mppStating)).toEqual(stating);
-    expect(await mppIssuedDigest(mppStating)).toBe(await mppIssuedDigest(CHALLENGE));
-    expect(await mppIssuedDigest(mppStating)).toMatch(/^0x/);
+    const held = evmHash.unplaced(mppStating) as unknown as MppChallenge;
+    expect(mppAgreementOf(held)).toBeUndefined();
+    expect(await mppIssuedDigest(held)).toBe(await mppIssuedDigest(CHALLENGE));
+  });
+
+  // The server's two checks (mpp-charge.md rule 10): the id, and the digest it recorded for the challenge it sent. lcp's
+  // id is made from H and covers nothing in `opaque`, so an echo that edits the agreement is caught by the digest.
+  it("MPP: the recorded digest refuses an echo that states another agreement, earlier or later, or none, under the same id", async () => {
+    const at = (n: bigint) => placed(mppWithAgreement(CHALLENGE, { position: { number: n.toString(), hash: blockHashOf(n) } }) as MppChallenge);
+    const sent = at(500n);
+    const recorded = await mppIssuedDigest(sent);
+    for (const echoed of [at(100n), at(900n), placed(CHALLENGE)]) {
+      expect(challengeBound(credential(echoed), sent.id!)).toMatchObject({ h: H });
+      expect(await mppIssuedDigest(echoed)).not.toBe(recorded);
+    }
+    expect(await mppIssuedDigest(sent)).toBe(recorded);
   });
 
   it("MPP: reference takes it from the seller's challenge, with H and the realm, and refuses an echo that changes, drops or adds it", async () => {
@@ -136,7 +151,7 @@ const PAID: EvmLog = { address: TOKEN, topics: [TRANSFER_TOPIC, topicOf(PAYER), 
 const payment: ChainTx = { hash: PAYMENT, block: 300n, status: 1, logs: [PAID], from: PAYER, to: TOKEN, input: "0x" };
 const agreement = (block: bigint, over: Partial<ChainTx>): ChainTx => ({ hash: AGREEMENT, block, status: 1, logs: [], from: OTHER, to: OTHER, ...over });
 const reader = (txs: readonly ChainTx[], call?: (to: Hex, data: Hex, block: bigint) => Hex): EvmReader =>
-  ({ ...hashing(readerOf({ network: NETWORK, heads: { finalized: 900n, safe: 950n, latest: 1000n }, time: (b) => b, txs, ...(call === undefined ? {} : { call }) })), archival: true }) as unknown as EvmReader;
+  ({ ...readerOf({ network: NETWORK, heads: { finalized: 900n, safe: 950n, latest: 1000n }, time: (b) => b, txs, ...(call === undefined ? {} : { call }) }), archival: true }) as unknown as EvmReader;
 const QUERY = { act: "payment", finality: "finalized" } as const;
 
 /** The three EVM reads at coverage `none`, each over the offer it answers, stating the agreement given or none. */
@@ -188,6 +203,23 @@ for (const [id, read] of READS) {
       expect(await read(stating, inBlock(4, 3))).toMatchObject({ state: "settled" });
       expect(await read(stating, inBlock(3, 4))).toMatchObject({ state: "failed", reason: "before-position" });
       for (const [a, b] of [[undefined, 3], [4, undefined], [undefined, undefined]]) expect(await read(stating, inBlock(a, b))).toMatchObject(unshown);
+      // A receipt's index out of the reader's form is none.
+      expect(await read(stating, inBlock(null as never, 3))).toMatchObject(unshown);
+    });
+
+    it("one transaction that holds both the agreement and the payment is settled, the payment being no earlier; by its block, failed", async () => {
+      const both = { ...payment, index: 3, logs: [PAID, usedLog(TOKEN, PAYER, (await agreementValue(H)) as Hex)] };
+      expect(await read({ transaction: PAYMENT }, reader([both]))).toMatchObject({ state: "settled", transaction: PAYMENT });
+      expect(await read(position(300n), reader([both]))).toMatchObject({ state: "failed", reason: "before-position" });
+    });
+
+    it("an agreement's transaction the endpoint holds no receipt for is history-gap where it refuses the block at the position at issue", async () => {
+      const pruned = (lowest: bigint): EvmReader =>
+        ({ ...readerOf({ network: NETWORK, heads: { finalized: 900n, safe: 950n, latest: 1000n }, time: (b) => b, txs: [payment], lowest }) }) as unknown as EvmReader;
+      expect(await read(stating, pruned(250n), 200n)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+      expect(await read(stating, pruned(200n), 200n)).toMatchObject(unshown);
+      // So is the block an agreement settled by, where the endpoint refuses it.
+      expect(await read(position(200n), pruned(250n))).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
     });
 
     it("by an agreement's transaction that is no agreement of the payer's under H, final: agreement-unshown", async () => {
@@ -228,11 +260,9 @@ for (const [id, read] of READS) {
       expect(await read(stating, reader([payment, tx(stranger)], call))).toMatchObject(unshown);
     });
 
-    it("the position's block under another hash is position-mismatch; above the final block, or with no hash read, agreement-unshown", async () => {
+    it("the position's block under another hash is position-mismatch; above the final block, agreement-unshown", async () => {
       expect(await read({ position: { number: "200", hash: `0x${"ee".repeat(32)}` } }, reader([payment]))).toEqual({ state: "unreadable", reason: "position-mismatch", foreign: [] });
       expect(await read(position(901n), reader([payment]))).toMatchObject(unshown);
-      const bare = { ...readerOf({ network: NETWORK, heads: { finalized: 900n, safe: 950n, latest: 1000n }, time: (b: bigint) => b, txs: [payment] }), archival: true } as unknown as EvmReader;
-      expect(await read(position(200n), bare)).toMatchObject(unshown);
     });
   });
 }
@@ -248,20 +278,48 @@ describe("the agreements each protocol's EVM pairings write", () => {
     expect(await x402Read(stating, at(1, CHALLENGE.realm))).toMatchObject({ state: "pending", reason: "agreement-unshown" });
   });
 
-  it("x402's over Permit2: the transaction's own call of the exact proxy, over the payer's permit whose nonce is the agreement's value", async () => {
-    const abi = parseAbi(["function settle(((address token, uint256 amount) permitted, uint256 nonce, uint256 deadline) permit, address owner, (address to, uint256 validAfter) witness, bytes signature)"]);
-    const call = (owner: Hex, nonce: bigint): Hex =>
-      encodeFunctionData({ abi, functionName: "settle", args: [{ permitted: { token: TOKEN, amount: 1n }, nonce, deadline: 2_000_000_000n }, owner, { to: PAYEE, validAfter: 0n }, "0x00"] });
+  // The call that settles an agreement over Permit2, as the proxy's ABI encodes it, and the node's answers for it: the
+  // owner's bit for the agreement's value, set or not, asked of Permit2 at the finalized block alone.
+  const abi = parseAbi(["function settle(((address token, uint256 amount) permitted, uint256 nonce, uint256 deadline) permit, address owner, (address to, uint256 validAfter) witness, bytes signature)"]);
+  const settling = (owner: Hex, nonce: bigint): Hex =>
+    encodeFunctionData({ abi, functionName: "settle", args: [{ permitted: { token: TOKEN, amount: 7n }, nonce, deadline: 2_000_000_000n }, owner, { to: PAYEE, validAfter: 0n }, "0x00"] });
+  const moved = (from: Hex, amount: bigint, token: Hex = TOKEN): EvmLog => ({ address: token, topics: [TRANSFER_TOPIC, topicOf(from), topicOf(PAYEE)], data: wordOf(amount) });
+  const proxied = async (over: Partial<ChainTx>, spent = true) => {
     const value = BigInt(await agreementValue(H));
-    const at = (over: Partial<ChainTx>) => x402Read(stating, reader([payment, agreement(299n, over)]));
-    expect(await at({ to: EXACT_PERMIT2_PROXY as Hex, input: call(PAYER, value) })).toMatchObject({ state: "settled" });
+    const call = (to: Hex, data: Hex, block: bigint): Hex => {
+      if (block !== 900n) throw Object.assign(new Error("missing trie node"), { name: "ReaderError", kind: "history" });
+      if (to.toLowerCase() !== PERMIT2.toLowerCase()) throw new Error("execution reverted");
+      // nonceBitmap(owner, word): the one bit the agreement's value names.
+      const word = BigInt(`0x${data.slice(74)}`);
+      return wordOf(spent && word === value >> 8n ? 1n << (value & 0xffn) : 0n);
+    };
+    return x402Read(stating, reader([payment, agreement(299n, over)], call));
+  };
+
+  it("x402's over Permit2: the transaction's own call of the exact proxy, the payer's transfer of what it names, and the payer's bit spent", async () => {
+    const value = BigInt(await agreementValue(H));
+    const good: Partial<ChainTx> = { to: EXACT_PERMIT2_PROXY as Hex, input: settling(PAYER, value), logs: [moved(PAYER, 7n)] };
+    expect(await proxied(good)).toMatchObject({ state: "settled" });
     for (const over of [
-      { to: EXACT_PERMIT2_PROXY as Hex, input: call(OTHER, value) },
-      { to: EXACT_PERMIT2_PROXY as Hex, input: call(PAYER, BigInt(H)) },
+      { ...good, input: settling(OTHER, value) },
+      { ...good, input: settling(PAYER, BigInt(H)) },
       // A contract's call of the proxy, whose inner call can fail and the transaction succeed, shows nothing.
-      { to: OTHER, input: encodePacked(["bytes4", "bytes"], ["0xcafe0000", call(PAYER, value)]) },
+      { ...good, to: OTHER, input: encodePacked(["bytes4", "bytes"], ["0xcafe0000", settling(PAYER, value)]) },
+      // Another account's transfer, another amount's or another token's; and a call that reverted.
+      { ...good, logs: [moved(OTHER, 7n)] },
+      { ...good, logs: [moved(PAYER, 8n)] },
+      { ...good, logs: [moved(PAYER, 7n, OTHER)] },
+      { ...good, status: 0 as const },
     ]) {
-      expect(await at(over)).toMatchObject({ state: "pending", reason: "agreement-unshown" });
+      expect(await proxied(over)).toMatchObject({ state: "pending", reason: "agreement-unshown" });
     }
+    expect(await proxied(good, false)).toMatchObject({ state: "pending", reason: "agreement-unshown" });
+  });
+
+  // On a chain the proxy is not deployed on, a transaction any account sends to its address, with any calldata, succeeds
+  // and does nothing (`eth_call` on Linea, Gnosis, Berachain, Sonic and zkSync Era, 2026-12-11).
+  it("x402's over Permit2: a call anyone made to the proxy's address on a chain where it holds no code is no agreement", async () => {
+    const forged = { from: OTHER, to: EXACT_PERMIT2_PROXY as Hex, input: settling(PAYER, BigInt(await agreementValue(H))), logs: [] };
+    for (const spent of [false, true]) expect(await proxied(forged, spent)).toMatchObject({ state: "pending", reason: "agreement-unshown" });
   });
 });

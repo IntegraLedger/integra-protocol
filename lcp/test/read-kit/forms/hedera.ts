@@ -21,6 +21,7 @@
 // search, which the read makes only where the reference states none. The lcp method's
 // Hedera rail reads its reference from mpp-method-lcp-hedera.json's first accepted credential through its own
 // `reference`.
+import { CONSTRUCTED_HASH } from "../../hedera-blocks.js";
 import { readFileSync } from "node:fs";
 import {
   executorStatus,
@@ -216,7 +217,7 @@ function x402Mirror(
   // none, for a walk, the block the walk starts after, 100, which it lists where it shows its history; above the head,
   // block 103, past the newest, which it does not yet list.
   const position = f.start === "above-head" ? 103 : given !== undefined ? 99 : after !== undefined ? 100 : undefined;
-  const issued: MirrorBlock | undefined = given === undefined ? undefined : { number: 99, count: 1, timestamp: { from: ts(given), to: ts(given) } };
+  const issued: MirrorBlock | undefined = given === undefined ? undefined : { number: 99, count: 1, timestamp: { from: ts(given), to: ts(given) }, hash: CONSTRUCTED_HASH };
   if (f.start === "above-head") return { reader: aboveHead(c, m), query: q(), credits: "payee", position };
   if (f.unreadable !== undefined) {
     if (f.unreadable === "unparseable") return { reader: readerOf({ byId: [entryOf(own(), ID, "bGNw=")] }), query: q(), credits: "payee", position };
@@ -275,9 +276,9 @@ function x402Mirror(
     // The walk: the block it starts after, ending before the valid start; one block of every transaction in its range,
     // the id's entry among them, ending at the head's transaction; and the newest block after it.
     const listing = [...(byId ?? []), ...page, head].sort((a, b) => (a.consensus_timestamp < b.consensus_timestamp ? -1 : 1));
-    const start: MirrorBlock = { number: 100, count: 1, timestamp: { from: ts(-2), to: ts(-1) } };
-    const held: MirrorBlock = { number: 101, count: listing.length, timestamp: { from: ts(0), to: latest } };
-    const newest: MirrorBlock = { number: 102, count: 0, timestamp: { from: ts(Number(BigInt(latest.split(".")[0]!) - BASE) + 1), to: ts(Number(BigInt(latest.split(".")[0]!) - BASE) + 1) } };
+    const start: MirrorBlock = { number: 100, count: 1, timestamp: { from: ts(-2), to: ts(-1) }, hash: CONSTRUCTED_HASH };
+    const held: MirrorBlock = { number: 101, count: listing.length, timestamp: { from: ts(0), to: latest }, hash: CONSTRUCTED_HASH };
+    const newest: MirrorBlock = { number: 102, count: 0, timestamp: { from: ts(Number(BigInt(latest.split(".")[0]!) - BASE) + 1), to: ts(Number(BigInt(latest.split(".")[0]!) - BASE) + 1) }, hash: CONSTRUCTED_HASH };
     const reader = readerOf({ byId, issued, walk: { start: f.history ? start : null, blocks: [held], newest, listing } });
     return { reader, query: q(), credits, position, ...(duration === undefined ? {} : { duration }) };
   }
@@ -288,10 +289,10 @@ function x402Mirror(
     const at = f.search.at ?? 50;
     const listing = [...(byId ?? []), ...page].sort((a, b) => (a.consensus_timestamp < b.consensus_timestamp ? -1 : 1));
     const filler = headOf(ts(at + 1));
-    const start: MirrorBlock = { number: 100, count: 1, timestamp: { from: ts(-2), to: ts(-1) } };
-    const held: MirrorBlock = { number: 101, count: listing.length, timestamp: { from: ts(0), to: ts(at) } };
-    const next: MirrorBlock = { number: 102, count: 2, timestamp: { from: ts(at + 1), to: ts(at + 2) } };
-    const newest: MirrorBlock = { number: 103, count: 0, timestamp: { from: ts(at + 3), to: ts(at + 3) } };
+    const start: MirrorBlock = { number: 100, count: 1, timestamp: { from: ts(-2), to: ts(-1) }, hash: CONSTRUCTED_HASH };
+    const held: MirrorBlock = { number: 101, count: listing.length, timestamp: { from: ts(0), to: ts(at) }, hash: CONSTRUCTED_HASH };
+    const next: MirrorBlock = { number: 102, count: 2, timestamp: { from: ts(at + 1), to: ts(at + 2) }, hash: CONSTRUCTED_HASH };
+    const newest: MirrorBlock = { number: 103, count: 0, timestamp: { from: ts(at + 3), to: ts(at + 3) }, hash: CONSTRUCTED_HASH };
     const reader = readerOf({ byId, issued, walk: { start, blocks: [held, next], newest, listing: [...listing, filler], refusedAfter: filler.consensus_timestamp } });
     return { reader, query: q(), credits, position };
   }
@@ -333,7 +334,7 @@ function aboveHead(c: ReadCase, m: Mapping): HederaReader {
   const consumer = c.facts.seen.find((s) => s.consumed);
   if (consumer !== undefined) m.ids.set(consumer.transaction, ID);
   const byId = consumer === undefined ? null : [entryOf(consumer, ID, undefined, m)];
-  const newest: MirrorBlock = { number: 102, count: 1, timestamp: { from: ts(head, 1), to: ts(head, 1) } };
+  const newest: MirrorBlock = { number: 102, count: 1, timestamp: { from: ts(head, 1), to: ts(head, 1) }, hash: CONSTRUCTED_HASH };
   return readerOf({ byId, walk: { start: null, blocks: [], newest, listing: [] } });
 }
 
@@ -428,7 +429,7 @@ function readerOf(
     transactions: async () => m.byId,
     newestBlock: async () => {
       if (m.latest === "throw") throw new Error("transport");
-      return w?.newest ?? { number: 1, count: 1, timestamp: { from: m.latest ?? ts(100), to: m.latest ?? ts(100) } };
+      return w?.newest ?? { number: 1, count: 1, timestamp: { from: m.latest ?? ts(100), to: m.latest ?? ts(100) }, hash: CONSTRUCTED_HASH };
     },
     blockEndingBy: async () => {
       if (w === undefined) throw new Error("no walk");
@@ -531,7 +532,7 @@ async function executorRun(c: ReadCase, act: Act): Promise<CaseAnswer> {
   // consensus timestamp, block 2, past the newest, which it does not yet list.
   const after = c.position ?? (f.start === "none" ? undefined : 0);
   const above = after !== undefined && after > (f.through ?? 100);
-  const issued: MirrorBlock | undefined = after === undefined || above ? undefined : { number: 0, count: 1, timestamp: { from: ts(after), to: ts(after) } };
+  const issued: MirrorBlock | undefined = after === undefined || above ? undefined : { number: 0, count: 1, timestamp: { from: ts(after), to: ts(after) }, hash: CONSTRUCTED_HASH };
   const mirror = readerOf({ byId, oldest: f.history ? "archival" : ts(1), ...(f.through === undefined ? {} : { latest: ts(f.through) }) });
   const reader: HederaReader = {
     ...mirror,
@@ -704,6 +705,8 @@ const EXECUTOR =
   "the transfer-executor's read takes the transaction the facilitator names by its id, read as the charge reads its own, and makes no search (x402-exact-hedera.md, rules 15 and 17)";
 const EXECUTOR_PLACED =
   "every transaction has its own consensus timestamp, by which the transfer-executor's read places any two (x402-exact-hedera.md, rules 15 and 17)";
+const NO_BOTH =
+  "a transfer-executor's payment and a channel's opening are contract calls, and an agreement a crypto transfer (x402-exact-hedera.md, rule 17; mpp-session-hedera-solana-xrpl.md, clause 1)";
 const SESSION_PLACED =
   "the session's read orders no two transactions of one block, so that an opening in its agreement's block is agreement-unshown (mpp-session-hedera-solana-xrpl.md, clause 1)";
 const COUNTED =
@@ -840,6 +843,7 @@ export const forms: readonly DeclaredForm[] = [
     stated("at coverage none, a lookup read whole beside an item the search could not decode", EXECUTOR),
     stated("at coverage none, the agreement's own transaction below the final mark", BELOW),
     stated("at coverage none, the agreement's own transaction in the block of the transaction the reference names, which the read cannot order there", EXECUTOR_PLACED),
+    stated("at coverage none, one transaction that holds both the agreement and the payment", NO_BOTH),
   ]),
   declared(
     "mpp/session/hedera/stock",
@@ -860,6 +864,7 @@ export const forms: readonly DeclaredForm[] = [
       stated("at coverage none, the agreement's own transaction below the final mark", BELOW),
       stated("at coverage none, the agreement's own transaction in the block of the transaction the reference names, before it", SESSION_PLACED),
       stated("at coverage none, the agreement's own transaction in the block of the transaction the reference names, after it", SESSION_PLACED),
+      stated("at coverage none, one transaction that holds both the agreement and the payment", NO_BOTH),
     ],
   ),
 ];

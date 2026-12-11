@@ -454,8 +454,13 @@ function arrange(id: PairingId, kind: "transfer" | "channel", coverage: "full" |
   });
   // The agreement the case states, where the ledger holds its transaction.
   const a = c.agreement;
-  const agreedSig = base58.encode(signature(AGREED));
-  if (a?.transaction !== undefined && a.at !== undefined) {
+  // The payment's own transaction, where the case's agreement is that one: the opening, with H's memo.
+  const both = f.seen.findIndex((s) => s.transaction === a?.transaction);
+  const agreedSig = both < 0 ? base58.encode(signature(AGREED)) : base58.encode(signature(10 + both));
+  if (both >= 0) {
+    const l = landed.get(agreedSig)!;
+    landed.set(agreedSig, { ...l, landed: { ...l.landed, wire: actOf("channel", { ...f.seen[both]!, carries: true }, 10 + both, { memo: true }).wire } });
+  } else if (a?.transaction !== undefined && a.at !== undefined) {
     const act: Seen = { transaction: a.transaction, mark: "final", result: "succeeded", consumed: false, carries: true, party: a.signer === "other" ? "other" : "payer", kind: "same", account: "payee" };
     const slot = SLOT(a.at);
     landed.set(agreedSig, {
@@ -529,7 +534,7 @@ function arrange(id: PairingId, kind: "transfer" | "channel", coverage: "full" |
   });
   // The agreement's transaction, in its block by its index beside the case's own there, the block unanswered where the
   // case gives no index; and the agreement the reference states.
-  const agreedIn = landed.get(agreedSig);
+  const agreedIn = both < 0 ? landed.get(agreedSig) : undefined;
   const beside = f.seen.find((s) => agreedIn !== undefined && s.position !== undefined && SLOT(s.position) === agreedIn.slot);
   if (agreedIn !== undefined && beside !== undefined) {
     const mine = inBlocks.get(agreedIn.slot) ?? [];

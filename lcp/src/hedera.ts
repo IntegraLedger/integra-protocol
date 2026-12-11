@@ -81,7 +81,7 @@ import {
   type Field,
 } from "./internal/hedera-wire.js";
 import { bigintAgreedAt, isAgreedAt, sameBlockHash, UNSHOWN, type Agreed, type AgreedAt } from "./internal/agreed.js";
-import { hederaAgreement } from "./internal/hedera-agreed.js";
+import { hederaAgreement, mirrorId } from "./internal/hedera-agreed.js";
 import { x402Payee } from "./internal/payee.js";
 import type { Entry } from "./internal/registry.js";
 import type { MppChallenge } from "./mpp-challenge.js";
@@ -195,10 +195,10 @@ export interface MirrorBlock {
    */
   count: number;
   /**
-   * The block's `hash`, `0x` and the hex of 48 bytes. Read only by the transfer-executor's read whose option states the
-   * position its agreement settled by; a block without it shows no such agreement.
+   * The block's `hash` as the mirror writes it, `0x` and hex. A read whose option states the position its agreement
+   * settled by takes it of that block, and of no other.
    */
-  hash?: string;
+  hash: string;
   /** The consensus timestamps of the block's first and last transactions; equal for a block that holds none. */
   timestamp: { from: string; to: string };
 }
@@ -422,7 +422,8 @@ export interface ExecutorRef {
   readonly position?: AtIssue<bigint, Hex>;
   /**
    * The agreement the payment must come after, as the option the payment answers states it, the seller's: its
-   * transaction's id on this network in the Mirror Node's form, or the mirror block it settled by and that block's hash.
+   * transaction's id on this network, as a receipt or the Mirror Node spells it, or the mirror block it settled by and
+   * that block's hash.
    * Without one, `status` answers a transaction found `pending`, `agreement-unshown`.
    */
   readonly agreement?: AgreedAt<bigint, Hex>;
@@ -2431,23 +2432,37 @@ export async function executorStatus(
  * The place of the agreement a transfer-executor's reference states, as a consensus timestamp (read-status rule 7): its
  * transaction's, where the mirror's record of it carries H and is the payer's (`hederaAgreement`), the payer the
  * account whose digest the reference holds; or the end of the mirror block it settled by, where the mirror lists that
- * block under the hash stated; under another, `position-mismatch`.
+ * block under the hash stated; under another, `position-mismatch`. A block at or below the mirror's newest that it does
+ * not list, and a transaction it holds no record of whose valid start is before its oldest block, are history it lacks,
+ * `history-gap`.
  */
 async function agreedOf(ref: ExecutorRef, reader: HederaReader, idDigest: Hex): Promise<Agreed<string>> {
   const a = ref.agreement;
   if (a === undefined) return UNSHOWN;
   if ("position" in a) {
     const block = await issuedBlock(reader, a.position.number);
-    if (block === null) return UNSHOWN;
+    if (block === null) {
+      // The mirror lists no such block: one it has not reached, or, at or below its newest, history it lacks.
+      const n = await newestOf(reader);
+      if (typeof n === "string") return { unreadable: n };
+      return a.position.number > BigInt(n.number) ? UNSHOWN : { unreadable: "history-gap" };
+    }
     if (typeof block === "string") return { unreadable: block };
-    if (block.hash === undefined) return UNSHOWN;
-    if (typeof block.hash !== "string") return { unreadable: "unparseable" };
-    return sameBlockHash(block.hash, a.position.hash) ? { bound: { position: block.timestamp.to } } : { unreadable: "position-mismatch" };
+    const named = sameBlockHash(block.hash, a.position.hash);
+    if (named === null) return { unreadable: "unparseable" };
+    return named ? { bound: { position: block.timestamp.to } } : { unreadable: "position-mismatch" };
   }
   const h = normalHash(ref.h);
   if (h === null) return UNSHOWN;
   const at = await hederaAgreement(ref.network, a.transaction, h, ref.payee, async (p) => (await hederaIdDigest(p)) === idDigest, (id) => reader.transactions(id));
   if (at === undefined) return UNSHOWN;
+  if (at === null) {
+    // The mirror holds no record under the id: where it holds none back to the id's valid start, it lacks the history.
+    const id = MIRROR_ID.exec(mirrorId(a.transaction))!;
+    const held = await holds(reader, `${id[2]}.${id[3]}`);
+    if (typeof held === "string") return { unreadable: held };
+    return held ? UNSHOWN : { unreadable: "history-gap" };
+  }
   return typeof at === "string" ? { bound: { position: at } } : at;
 }
 

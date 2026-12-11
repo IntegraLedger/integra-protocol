@@ -133,7 +133,7 @@ describe("x402/upto/xrpl: the registry entry", () => {
   });
 
   it("proves states that an account signed the agreement, never that the buyer or the payer did", () => {
-    expect(uptoXrpl.data.proves).toMatch(/an account signed an agreement/);
+    expect(uptoXrpl.data.proves).toMatch(/^An account signed an agreement/);
     expect(uptoXrpl.data.proves).not.toMatch(/(buyer|payer) signed/i);
   });
 });

@@ -5,6 +5,7 @@
 // mpp/charge/lcp/hedera over it), `executorStatus` (x402/exact/hedera/transfer-executor) and `hederaStockStatus`
 // (mpp/session/hedera/stock). On the first three the reference states a mirror block, whose end, as the mirror lists
 // it, is the start (x402-exact-hedera.md, rule 13); on the session, the relay's block number.
+import { CONSTRUCTED_HASH } from "./hedera-blocks.js";
 import { describe, expect, it } from "vitest";
 import { executorStatus, hederaIdDigest, hederaStatus, type HederaReader, type HederaRef, type MirrorBlock } from "../src/hedera.js";
 import { chargeLcpHedera, hederaStockStatus, type HederaStockReader, type HederaStockRef } from "../src/mpp.js";
@@ -13,10 +14,10 @@ const ts = (s: number): string => `${1_700_000_000 + s}.000000000`;
 /** A block's hash as the mirror writes it: `0x` and the hex of 48 bytes. */
 const HASH = `0x${"ab".repeat(48)}` as const;
 /** The mirror's newest block, 102; the blocks it lists by number are 100, ending at second 10, 101 and 102. */
-const NEWEST: MirrorBlock = { number: 102, count: 1, timestamp: { from: ts(100), to: ts(100) } };
+const NEWEST: MirrorBlock = { number: 102, count: 1, timestamp: { from: ts(100), to: ts(100) }, hash: CONSTRUCTED_HASH };
 const LISTED: readonly MirrorBlock[] = [
-  { number: 100, count: 1, timestamp: { from: ts(10), to: ts(10) } },
-  { number: 101, count: 1, timestamp: { from: ts(50), to: ts(50) } },
+  { number: 100, count: 1, timestamp: { from: ts(10), to: ts(10) }, hash: CONSTRUCTED_HASH },
+  { number: 101, count: 1, timestamp: { from: ts(50), to: ts(50) }, hash: CONSTRUCTED_HASH },
   NEWEST,
 ];
 
@@ -169,6 +170,9 @@ describe("mpp/session/hedera/stock: the read follows the reference's position", 
       asked.push("oldest block");
       return 500n;
     },
+    transactions: async () => null,
+    blockOf: async () => null,
+    blockHash: async () => null,
   });
   const read = async (ref: HederaStockRef, query: object) => {
     const asked: string[] = [];

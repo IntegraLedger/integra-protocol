@@ -134,10 +134,10 @@ export interface AptosReader {
   ledger(): Promise<{ chainId: number; timestampUsecs: bigint; ledgerVersion: bigint }>;
   /**
    * `GET /v1/blocks/by_version/{version}`: the block that holds the ledger version, its `block_hash` and its
-   * `last_version`; null on the node's 404. Read only by a read whose
-   * option states the position its agreement settled by; a reader without it shows no such agreement.
+   * `last_version`; null on the node's 404 and on its 410, a version it has pruned. Read only by a read whose option
+   * states the position its agreement settled by, of a version at or below the ledger's latest.
    */
-  block?(version: bigint): Promise<{ hash: Hex; lastVersion: bigint } | null>;
+  block(version: bigint): Promise<{ hash: Hex; lastVersion: bigint } | null>;
 }
 
 export interface AptosRef {
@@ -475,14 +475,14 @@ function startOf(ref: unknown): bigint | undefined | null {
 /**
  * The place of the agreement a reference states, read against the ledger's latest version (read-status rule 7): a
  * position at or below it whose version's block the node names under the hash stated, the whole block, to its last
- * version, at it; under another hash, `position-mismatch`. A version the node does not hold, a reader that reads no
- * block, and a transaction, no pairing carrying H in a transaction an Aptos payer signs, are not shown.
+ * version, at it; under another hash, `position-mismatch`; a version the node does not hold, `history-gap`. A
+ * transaction, no pairing carrying H in one an Aptos payer signs, is not shown.
  */
 async function agreedOf(ref: AptosRef, reader: AptosReader, latest: bigint): Promise<Agreed<bigint>> {
   const a = ref.agreement;
-  if (a === undefined || "transaction" in a || a.position.number > latest || reader.block === undefined) return UNSHOWN;
+  if (a === undefined || "transaction" in a || a.position.number > latest) return UNSHOWN;
   const block: unknown = await reader.block(a.position.number);
-  if (block === null) return UNSHOWN;
+  if (block === null) return { unreadable: "history-gap" };
   const hash = isObject(block) ? normalHash(block["hash"]) : null;
   const last = isObject(block) ? block["lastVersion"] : undefined;
   if (hash === null || typeof last !== "bigint" || last < a.position.number) return { unreadable: "unparseable" };

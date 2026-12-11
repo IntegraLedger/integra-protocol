@@ -109,6 +109,25 @@
    }
   },
   {
+   "case": "hedera: the agreement's own transaction, as an x402 receipt spells it",
+   "option": {
+    "scheme": "exact",
+    "network": "hedera:testnet",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextAgreement": {
+      "transaction": "0.0.1235@1700000000.000000001"
+     }
+    }
+   },
+   "expect": {
+    "transaction": "0.0.1235@1700000000.000000001"
+   }
+  },
+  {
    "case": "hedera: a mirror block",
    "option": {
     "scheme": "exact",
@@ -451,7 +470,7 @@
    "expect": "x402/agreement-malformed"
   },
   {
-   "case": "hedera: a transaction id in the SDK's form",
+   "case": "hedera: a transaction id with no nanoseconds",
    "option": {
     "scheme": "exact",
     "network": "hedera:mainnet",
@@ -461,7 +480,7 @@
     "maxTimeoutSeconds": 60,
     "extra": {
      "legalContextAgreement": {
-      "transaction": "0.0.1235@1700000000.000000001"
+      "transaction": "0.0.1235@1700000000"
      }
     }
    },

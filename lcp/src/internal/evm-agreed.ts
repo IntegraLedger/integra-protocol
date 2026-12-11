@@ -9,7 +9,7 @@ import type { Hex } from "../evm-abi.js";
 import { isObject, normalHash } from "../fields.js";
 import { UNSHOWN, type Agreed, type AgreedAt } from "./agreed.js";
 import { eip3009Acts } from "./evm-eip3009.js";
-import { AUTHORIZATION_USED_TOPIC, isLog, isReceipt, namesAsked, rejected, type EvmReader, type EvmReceipt } from "./evm.js";
+import { AUTHORIZATION_USED_TOPIC, isLog, isReceipt, namesAsked, receiptIndex, rejected, type EvmReader, type EvmReceipt } from "./evm.js";
 import { same, topicAddress, type TxView } from "./evm-x402.js";
 import type { UnreadableReason } from "./read.js";
 
@@ -23,6 +23,23 @@ export interface EvmFollows {
   readonly asset?: Hex;
   readonly h?: AtrHash;
   readonly agreement?: AgreedAt<bigint, Hex>;
+  /** The position at issue, at which a reader that holds the agreement's history answers (read-status rule 18). */
+  readonly position?: { readonly number: bigint };
+}
+
+/**
+ * What an agreement the endpoint holds no receipt for is: `history-gap` where the endpoint shows that it lacks the
+ * history the agreement would be in, refusing the block at the position at issue, which the agreement comes after
+ * (read-status rule 18); otherwise not shown.
+ */
+async function lacks(reader: EvmReader, issued: bigint | undefined, final: bigint): Promise<Agreed<bigint>> {
+  if (issued === undefined || issued > final || reader.block === undefined) return UNSHOWN;
+  try {
+    await reader.block(issued);
+  } catch (e) {
+    return { unreadable: rejected(e) };
+  }
+  return UNSHOWN;
 }
 
 /** A token no contract is, so that every use of the nonce is held to the payer's signature in its own contract's domain. */
@@ -31,11 +48,12 @@ const NO_TOKEN: Hex = "0x0000000000000000000000000000000000000000";
 /**
  * The place of the agreement `ref` states, read against the final block `final`. A transaction the endpoint holds no
  * receipt for, one above `final`, one that reverted, or one that carries H as no agreement this read knows, signed by
- * the payer, is not shown; nor is a position above `final`, nor one through a reader that gives no block's hash. A
- * block under another hash than the position states is `position-mismatch`; a call that fails is unreadable by its
- * reason. `nonces` are the EIP-3009 nonces an agreement under H spends besides the agreement's value (`agreementValue`),
- * and `test`, the caller's own test of another agreement the transaction may hold. A contract call the test of a nonce
- * makes is asked at `final`, whose state every node holds, never at the agreement's own block.
+ * the payer, is not shown; nor is a position above `final`, nor one through a reader that serves no blocks. A block
+ * under another hash than the position states is `position-mismatch`; a call that fails is unreadable by its reason,
+ * `history-gap` among them where the endpoint holds no receipt and refuses the block at the position at issue too.
+ * `nonces` are the EIP-3009 nonces an agreement under H spends besides the agreement's value (`agreementValue`), and
+ * `test`, the caller's own test of another agreement the transaction may hold. A contract call the test of a nonce makes
+ * is asked at `final`, whose state every node holds, never at the agreement's own block.
  */
 export async function evmAgreed(
   ref: EvmFollows,
@@ -48,14 +66,13 @@ export async function evmAgreed(
   if (a === undefined) return UNSHOWN;
   if ("position" in a) {
     if (a.position.number > final || reader.block === undefined) return UNSHOWN;
-    let block: { readonly number: bigint; readonly hash?: Hex };
+    let block: { readonly number: bigint; readonly hash: Hex };
     try {
       block = await reader.block(a.position.number);
     } catch (e) {
       return { unreadable: rejected(e) };
     }
     if (!isObject(block) || block.number !== a.position.number) return { unreadable: "unparseable" };
-    if (block.hash === undefined) return UNSHOWN;
     const hash = normalHash(block.hash);
     if (hash === null) return { unreadable: "unparseable" };
     return hash === a.position.hash ? { bound: { position: a.position.number } } : { unreadable: "position-mismatch" };
@@ -68,11 +85,10 @@ export async function evmAgreed(
   } catch (e) {
     return { unreadable: rejected(e) };
   }
-  if (receipt === null) return UNSHOWN;
+  if (receipt === null) return lacks(reader, ref.position?.number, final);
   if (!isReceipt(receipt) || !namesAsked(receipt.transactionHash, hash) || !receipt.logs.every(isLog)) return { unreadable: "unparseable" };
   if (receipt.blockNumber > final || receipt.status !== 1) return UNSHOWN;
-  const index = receipt.transactionIndex;
-  const bound = { position: receipt.blockNumber, index: typeof index === "number" && Number.isSafeInteger(index) ? index : null };
+  const bound = { position: receipt.blockNumber, index: receiptIndex(receipt) ?? null, transaction: hash };
   const view: TxView = {
     hash,
     receipt,

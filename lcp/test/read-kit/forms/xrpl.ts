@@ -250,7 +250,10 @@ function ledgerOf(form: Form, c: ReadCase, invoice: string = X402_INVOICE) {
         searchedAll: f.search.whole,
       },
     // The hash of the ledger the case's agreement settled by.
-    ledgerHash: async (ledger) => (a?.at !== undefined && ledger === BASE + a.at ? (a.hash === "other" ? nameHash("another ledger") : AGREED_HASH) : null),
+    ledger: async (index) =>
+      a?.at !== undefined && index === BASE + a.at
+        ? { ledgerIndex: index, hash: a.hash === "other" ? nameHash("another ledger") : AGREED_HASH }
+        : { notFound: true },
     // Only the payer's account holds the case's transactions and its instrument: a read of any other account's
     // `account_tx` meets nothing, its `account_info` finds no account, and its ticket is absent.
     accountTx: async (account, range) => ({
@@ -391,6 +394,8 @@ const NOT_FOUND =
   "`not-found`, since the payment carries the signed transaction, so the read holds its sequence number or ticket " +
   "(`account_info`, `ledger_entry`)";
 const FAILED_CASE = "at coverage none, with no agreement stated, the named transaction's failed result";
+const BOTH_CASE = "at coverage none, one transaction that holds both the agreement and the payment";
+const BOTH = `*${BOTH_CASE}*, since a channel's create is no \`Payment\`, the one transaction that carries an agreement`;
 const CHANNELS =
   `on the stock session's channel, \`instrument-live\`, \`instrument-unused\`, \`transaction-failed\` and *${FAILED_CASE}*, ` +
   "since a create whose metadata creates the channel's entry has landed and succeeded";
@@ -444,6 +449,7 @@ function declared(form: Form, where: string = STATED[form], channels: string = C
     ...(coverageFull ? ZERO_CASES.flatMap((w) => byWords(w, at(ZERO))) : []),
     ...(coverageFull ? byWords(SIGNER_CASE, at(SIGNER)) : []),
     ...(coverageFull ? [] : byWords(FAILED_CASE, at(channels))),
+    ...(coverageFull ? [] : byWords(BOTH_CASE, at(BOTH))),
   ]);
 }
 
@@ -460,6 +466,7 @@ function cannot(form: Form, c: ReadCase, act: Act): string | undefined {
   if (form === "channel" && (reason === "instrument-live" || reason === "instrument-unused" || c.facts.seen.some((s) => s.result === "failed"))) {
     return "a create whose metadata makes the channel's entry has landed and succeeded";
   }
+  if (c.case.startsWith(BOTH_CASE)) return "a channel's create is no Payment, the one transaction that carries an agreement";
   if (form === "channel") return undefined;
   if (ZERO_CASES.some((w) => c.case.startsWith(w))) return "no act of these pairings transfers zero and succeeds";
   return undefined;

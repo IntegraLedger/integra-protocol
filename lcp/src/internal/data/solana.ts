@@ -291,14 +291,14 @@ export const SOLANA = /* @__PURE__ */ freeze({
     payer: "the open's payer (account 0), whose token account funds the deposit, never its authorizedSigner",
     confirmed: "yes",
     proves:
-      "Before this opening was taken, an account signed an agreement transaction carrying this ATR's hash on " +
-      "<network>, recorded in <transaction>. The opening, a stock MPP session's payment-channel open that its payer " +
-      "broadcast and that carries no hash, came after the agreement the challenge states and deposited the amount its " +
-      "`open` names into a channel that gives the option's payee a share above zero basis points, as its payee or as a " +
-      "listed recipient. Where the challenge states the agreement's transaction, the opening's payer signed it; where it " +
-      "states the slot the agreement settled by, the seller states it, and this does not show that the account that " +
-      "signed the agreement is the opening's payer. Nor does it show that amount, recipient, mint or timing match the " +
-      "ATR's content.",
+      "An account signed an agreement transaction carrying this ATR's hash on <network>, recorded in <transaction>. The " +
+      "opening, a stock MPP session's payment-channel open that its payer broadcast and that carries no hash, deposited " +
+      "the amount its `open` names into a channel that gives the option's payee a share above zero basis points, as its " +
+      "payee or as a listed recipient. Where the challenge states the agreement's transaction, the opening's payer " +
+      "signed it, and the opening came no earlier. Where the challenge states a slot, the opening came after it and is " +
+      "not shown to come after the agreement: that the agreement had settled when the seller read that slot, and who " +
+      "signed the agreement, are the seller's statements. This does not show that amount, recipient, mint or timing " +
+      "match the ATR's content.",
   },
   "mpp/subscription/solana": {
     coverage: "full",

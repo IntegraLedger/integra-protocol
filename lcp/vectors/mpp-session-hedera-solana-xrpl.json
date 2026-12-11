@@ -379,9 +379,9 @@
     "expect": "mpp/challenge-not-option"
    },
    {
-    "case": "the challenge states a transaction id in the SDK's form: mpp/agreement-malformed",
-    "member": "{\"transaction\":\"0.0.5005@1790000000.000000000\"}",
-    "echoed": "{\"transaction\":\"0.0.5005@1790000000.000000000\"}",
+    "case": "the challenge states a transaction id with no nanoseconds: mpp/agreement-malformed",
+    "member": "{\"transaction\":\"0.0.5005@1790000000\"}",
+    "echoed": "{\"transaction\":\"0.0.5005@1790000000\"}",
     "expect": "mpp/agreement-malformed"
    }
   ]

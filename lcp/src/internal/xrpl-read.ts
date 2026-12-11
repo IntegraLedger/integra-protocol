@@ -1065,29 +1065,34 @@ function isChannelRef(ref: unknown): ref is XrplChannelRef {
  * 7). Its transaction, looked up by its hash, is shown where it is validated with `tesSUCCESS` in a ledger at or below
  * `final`, is a Payment whose `InvoiceID` carries H, in x402's form or MPP's, and is the payer's own, its `Account` the
  * payer and no `Delegate` signing for it. A position is shown where the server holds that ledger, at or below `final`,
- * under the hash stated; under another, the answer is `position-mismatch`.
+ * under the hash stated; under another, the answer is `position-mismatch`, and one it does not hold is `history-gap`, as
+ * a transaction it does not find is where `completeLedgers`, the ledgers it holds, leaves one out from the position at issue on.
  */
-async function agreedOf(ref: XrplChannelRef, reader: XrplReader, final: number): Promise<Agreed<number>> {
+async function agreedOf(ref: XrplChannelRef, reader: XrplReader, final: number, completeLedgers: string): Promise<Agreed<number>> {
   const a = ref.agreement;
   if (a === undefined) return UNSHOWN;
   if ("position" in a) {
     const { number, hash } = a.position;
-    if (number > final || reader.ledgerHash === undefined) return UNSHOWN;
-    const held: unknown = await call(() => reader.ledgerHash!(number));
-    if (held === null) return UNSHOWN;
-    if (typeof held !== "string" || !HASH256.test(held)) unparseable();
-    return held.toUpperCase() === hash ? { bound: { position: number } } : { unreadable: "position-mismatch" };
+    if (number > final) return UNSHOWN;
+    const held: unknown = await call(() => reader.ledger(number));
+    if (!isObject(held)) unparseable();
+    // Every ledger at or below a validated one was validated: a server that holds none there lacks that history.
+    if ("notFound" in held) return { unreadable: "history-gap" };
+    if (held["ledgerIndex"] !== number || typeof held["hash"] !== "string" || !HASH256.test(held["hash"])) unparseable();
+    return held["hash"].toUpperCase() === hash ? { bound: { position: number } } : { unreadable: "position-mismatch" };
   }
   if (ref.h === undefined) return UNSHOWN;
   const found = await txByHash(reader, a.transaction, null);
-  if ("notFound" in found) return UNSHOWN;
+  // A server that holds not every ledger from the position at issue, which the agreement comes after, to the validated
+  // one shows that it lacks the history the agreement would be in (read-status rule 18).
+  if ("notFound" in found) return ref.position !== undefined && !holds(completeRanges(completeLedgers), ref.position.number, final) ? { unreadable: "history-gap" } : UNSHOWN;
   const { landed, decoded } = found;
   if (landed.validated !== true || landed.ledgerIndex === undefined || landed.ledgerIndex > final || decoded.result !== "succeeded") return UNSHOWN;
   const { tx } = decoded;
   const invoice = typeof tx.InvoiceID === "string" ? tx.InvoiceID.toUpperCase() : undefined;
   const carries = tx.TransactionType === "Payment" && invoice !== undefined && (invoice === (await x402InvoiceId(ref.h)) || invoice === mppInvoiceId(ref.h));
   if (!carries || tx.Account !== ref.payer || tx["Delegate"] !== undefined || ref.payer === ref.payee) return UNSHOWN;
-  return { bound: { position: landed.ledgerIndex, index: landed.index ?? null } };
+  return { bound: { position: landed.ledgerIndex, index: landed.index ?? null, transaction: a.transaction } };
 }
 
 /**
@@ -1187,7 +1192,7 @@ export async function xrplChannelStatus(
     // The agreement the create must come after, read once, where a create found, or a step of the channel's thread, is
     // placed against it.
     const boundAt = async (): Promise<{ bound?: Bound<number> }> => {
-      const agreed = await agreedOf(ref, reader, first.validated);
+      const agreed = await agreedOf(ref, reader, first.validated, first.completeLedgers);
       if ("unreadable" in agreed) throw new Unreadable(agreed.unreadable);
       return "bound" in agreed ? { bound: agreed.bound } : {};
     };

@@ -66,6 +66,8 @@ const relay = {
   account: async (address) => ROW.mirror.accounts[address.toLowerCase()] ?? null,
   contractResult: async () => null,
   oldestBlock: async () => "archival",
+  transactions: async () => null,
+  blockOf: async () => null,
   blockHash: async (n) => hashOf(Number(n)) as `0x${string}`,
 } as HederaStockReader;
 const session: Read = async (issued, agreed) => {

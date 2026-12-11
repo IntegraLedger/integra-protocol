@@ -15,7 +15,7 @@ import { decode, encode } from "ripple-binary-codec";
 import { describe, expect, it } from "vitest";
 import { exactXrpl } from "../src/x402-exact-xrpl.js";
 import type { XrplCursor, XrplLanded, XrplReader, XrplStatus } from "../src/xrpl.js";
-import { stating } from "./fixtures/xrpl-position.js";
+import { ISSUE_HASH, stating } from "./fixtures/xrpl-position.js";
 import { landed } from "./fixtures/xrpl-reader.js";
 import { resigned } from "./fixtures/xrpl-resign.js";
 
@@ -82,6 +82,7 @@ function serverOf(l: Ledger): { reader: XrplReader; asked: { accountTx: [number,
       .reduce((s, d) => ({ sequence: s.sequence + d.sequence, tickets: s.tickets + d.tickets }), l.start);
   const reader: XrplReader = {
     network: "xrpl:1",
+    ledger: async (index) => ({ ledgerIndex: index, hash: ISSUE_HASH }),
     server: async () => ({ validated: l.serverValidated, completeLedgers: `1-${l.serverValidated}` }),
     tx: async (h) => l.txs.find((t) => t.hash === h) ?? { notFound: true, searchedAll: true },
     accountTx: async (account, range) => {

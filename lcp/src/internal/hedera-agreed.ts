@@ -8,21 +8,34 @@ import { counted, ENCODER, entriesOf, executes, memoOf, NOT_COUNTED, netOf, part
 import type { UnreadableReason } from "./read.js";
 
 /**
- * The consensus timestamp of the agreement `transaction` names, in the Mirror Node's form of its id: the id's own
+ * A Hedera transaction id an option states, as a receipt spells it, `shard.realm.num@seconds.nanos`, or as the Mirror
+ * Node does, in the Mirror Node's form.
+ */
+export function mirrorId(id: string): string {
+  const [account, start] = id.split("@") as [string, string?];
+  if (start === undefined) return id;
+  const [seconds, nanos] = start.split(".") as [string, string];
+  return `${account}-${seconds}-${nanos.padStart(9, "0")}`;
+}
+
+/**
+ * The consensus timestamp of the agreement `id` names, in either spelling of it (`mirrorId`): the id's own
  * entry, nonce 0 and not scheduled, a CryptoTransfer whose result is `SUCCESS`, its memo H's LCP string, and the one
  * account its merged record debits, spending no allowance, one `isPayer` takes and not `payee`. Undefined where the
- * mirror lists no such entry; unreadable by the reason a read of it fails.
+ * mirror's record of the id shows none, null where it holds no record under the id; unreadable by the reason a read of
+ * it fails.
  */
 export async function hederaAgreement(
   network: HederaNetwork,
-  transaction: string,
+  id: string,
   h: AtrHash,
   payee: string,
   isPayer: (account: string) => boolean | Promise<boolean>,
   transactions: HederaReader["transactions"],
-): Promise<string | undefined | { readonly unreadable: UnreadableReason }> {
+): Promise<string | undefined | null | { readonly unreadable: UnreadableReason }> {
+  const transaction = mirrorId(id);
   const entries = await entriesOf(network, transaction, { network, transactions } as HederaReader);
-  if (entries === "not-found") return undefined;
+  if (entries === "not-found") return null;
   if (typeof entries === "string") return { unreadable: entries };
   const own = counted(entries).find((e) => e.result === "SUCCESS");
   if (own === undefined || !executes(own) || (own.name !== undefined && own.name !== "CRYPTOTRANSFER")) return undefined;

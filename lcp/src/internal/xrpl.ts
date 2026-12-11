@@ -124,6 +124,11 @@ export interface XrplReader {
   /** `server_info`. */
   server(): Promise<XrplServer>;
   /**
+   * `ledger` at the validated ledger of that index: the index and the `ledger_hash` the server answers; or not found, a
+   * ledger the server does not hold (rippled's and Clio's `lgrNotFound`) or has not validated.
+   */
+  ledger(index: number): Promise<{ readonly ledgerIndex: number; readonly hash: string } | { readonly notFound: true }>;
+  /**
    * `tx` by hash, with `min_ledger` and `max_ledger` where a range is given: the transaction, or not found. A
    * transaction the server knows that no validated ledger holds and whose answer carries no metadata, as rippled
    * answers for a submission it refused and keeps in its cache (`tefPAST_SEQ`, `tefMAX_LEDGER`) or for one no closed
@@ -145,12 +150,6 @@ export interface XrplReader {
   ): Promise<{ sequence: number; tickets?: number; ledgerIndex: number } | { notFound: true; ledgerIndex: number }>;
   /** `ledger_entry` of the account's `Ticket` at the ledger named: whether it is present. */
   ticket(account: string, ticketSequence: number, ledger: XrplLedgerName): Promise<{ present: boolean; ledgerIndex: number }>;
-  /**
-   * `ledger` of the validated ledger at that index: its `ledger_hash`, 64 hex digits in upper case; null where the
-   * server does not hold it (`lgrNotFound`). Read only by the read of a channel at coverage `none` whose option states
-   * the position its agreement settled by; a reader without it shows no such agreement.
-   */
-  ledgerHash?(ledger: number): Promise<string | null>;
   /** `ledger_entry` of a `PayChannel` at the ledger named, or no such entry (`entryNotFound`). */
   channel(id: string, ledger: XrplLedgerName): Promise<XrplChannelEntry | { notFound: true; ledgerIndex: number }>;
 }

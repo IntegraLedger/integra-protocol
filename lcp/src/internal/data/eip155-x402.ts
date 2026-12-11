@@ -374,14 +374,15 @@ export const EIP155_X402 = /* @__PURE__ */ freeze({
     agreementOn: "any",
     confirmed: "yes",
     proves:
-      "Before this payment was taken, an account signed an agreement transaction carrying this ATR's hash on " +
-      "<network>, recorded in <transaction>; this shows nothing of what the agreement moved. The ATR was assembled and " +
-      "delivered before the payment, and the payment payload echoed this ATR's hash in the legalContext entry of " +
-      "x402's extensions. The read found the named settlement transaction, after the agreement, holding a transfer " +
-      "from the payment's delegator to the payee. Where the option names the agreement's transaction, on this " +
-      "payment's network, the read found it carrying the hash and signed by the delegator; where it states the block " +
-      "the agreement settled by, when it settled and who signed it are the seller's statements. The delegation does " +
-      "not sign the hash, and the settlement transaction does not carry it.",
+      "An account signed an agreement transaction carrying this ATR's hash on <network>, recorded in <transaction>; " +
+      "this shows nothing of what the agreement moved. The ATR was assembled and delivered before the payment, and the " +
+      "payment payload echoed this ATR's hash in the legalContext entry of x402's extensions. The read found the named " +
+      "settlement transaction, holding a transfer from the payment's delegator to the payee. Where the option names the " +
+      "agreement's transaction, on this payment's network, the read found it carrying the hash and signed by the " +
+      "delegator, and the settlement no earlier than it. Where the option states a block, the settlement came after it " +
+      "and is not shown to come after the agreement: that the agreement had settled when the seller read that block, " +
+      "and who signed the agreement, are the seller's statements. The delegation does not sign the hash, and the " +
+      "settlement transaction does not carry it.",
   },
   "x402/exact/eip155/gateway-batched": {
     coverage: "none",

@@ -3049,6 +3049,56 @@
    }
   },
   {
+   "case": "at coverage none, the slot the agreement settled by is below the first block the node holds: history-gap",
+   "rules": "read-status 7, 16; mpp-session-hedera-solana-xrpl.md, the stock session",
+   "pairing": "mpp/session/solana/stock",
+   "ref": {
+    "holds": "message",
+    "tx": "t1",
+    "agreement": {
+     "position": {
+      "number": "1000",
+      "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+     }
+    }
+   },
+   "query": {
+    "act": "payment",
+    "finality": "finalized"
+   },
+   "txs": [
+    {
+     "id": "t1",
+     "kind": "channel",
+     "memo": "none",
+     "at": "finalized",
+     "slot": 1010,
+     "listed": "none"
+    }
+   ],
+   "reader": {
+    "firstAvailableBlock": 1005,
+    "finalized": 1100,
+    "confirmed": 1120,
+    "chain": {
+     "from": 990,
+     "skipped": [
+      1000
+     ]
+    }
+   },
+   "asks": {
+    "never": [
+     "getSignaturesForAddress"
+    ]
+   },
+   "expect": {
+    "state": "unreadable",
+    "reason": "history-gap",
+    "foreign": []
+   }
+  },
+  {
    "case": "at coverage none, the agreement's own transaction, the payer's, its one memo H's, in an earlier slot: settled, no block read",
    "rules": "read-status 7, 16; mpp-session-hedera-solana-xrpl.md, the stock session",
    "pairing": "mpp/session/solana/stock",
@@ -3078,6 +3128,63 @@
      "memo": "H",
      "at": "finalized",
      "slot": 1005,
+     "listed": "none"
+    }
+   ],
+   "reader": {
+    "firstAvailableBlock": 0,
+    "finalized": 1100,
+    "confirmed": 1120
+   },
+   "asks": {
+    "never": [
+     "getSignaturesForAddress",
+     "getBlock"
+    ]
+   },
+   "expect": {
+    "state": "settled",
+    "transaction": "t1",
+    "position": "1010",
+    "finality": "finalized",
+    "presented": "yes",
+    "moved": [
+     {
+      "asset": "mint",
+      "amount": "5",
+      "to": "payee",
+      "contract": "channel",
+      "beneficiary": "payee",
+      "transaction": "t1",
+      "place": 0
+     }
+    ],
+    "signer": "payer",
+    "foreign": []
+   }
+  },
+  {
+   "case": "at coverage none, the agreement's own transaction is the opening itself, which carries H: settled, the payment being no earlier",
+   "rules": "read-status 7, 16; mpp-session-hedera-solana-xrpl.md, the stock session",
+   "pairing": "mpp/session/solana/stock",
+   "ref": {
+    "holds": "message",
+    "tx": "t1",
+    "agreement": {
+     "transaction": "t1"
+    }
+   },
+   "query": {
+    "act": "payment",
+    "finality": "finalized"
+   },
+   "txs": [
+    {
+     "id": "t1",
+     "kind": "channel",
+     "memo": "H",
+     "at": "finalized",
+     "slot": 1010,
      "listed": "none"
     }
    ],
@@ -3494,6 +3601,52 @@
     "signer": "payer",
     "foreign": [],
     "rangeLeft": false
+   }
+  },
+  {
+   "case": "at coverage none, the agreement's own transaction found by no lookup, on a node whose first block is above the position at issue: history-gap",
+   "rules": "read-status 7, 16; mpp-session-hedera-solana-xrpl.md, the stock session",
+   "pairing": "mpp/session/solana/stock",
+   "ref": {
+    "holds": "message",
+    "tx": "t1",
+    "agreement": {
+     "transaction": "a1"
+    },
+    "position": {
+     "number": "1000",
+     "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+    }
+   },
+   "query": {
+    "act": "payment",
+    "finality": "finalized"
+   },
+   "txs": [
+    {
+     "id": "t1",
+     "kind": "channel",
+     "memo": "none",
+     "at": "finalized",
+     "slot": 1010,
+     "listed": "none"
+    }
+   ],
+   "reader": {
+    "firstAvailableBlock": 1005,
+    "finalized": 1100,
+    "confirmed": 1120
+   },
+   "asks": {
+    "never": [
+     "getSignaturesForAddress",
+     "getBlock"
+    ]
+   },
+   "expect": {
+    "state": "unreadable",
+    "reason": "history-gap",
+    "foreign": []
    }
   },
   {

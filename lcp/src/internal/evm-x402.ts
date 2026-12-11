@@ -28,6 +28,7 @@ import {
   movedOn,
   namesAsked,
   readerFault,
+  receiptIndex,
   rejected,
   startOf,
   type EvmDecideQuery,
@@ -47,6 +48,7 @@ import {
   type Act,
   type Facts,
   type Moved,
+  type Place,
   type Seen,
   type StatusAnswer,
   type UnreadableReason,
@@ -408,7 +410,8 @@ async function factsOf<R extends EvmReadRefBase>(
     if ("undecodable" in c) return { undecodable: receipt.blockNumber };
     const at = receipt.blockNumber;
     // Its index in its block, by which a transaction at coverage `none` is placed against its agreement's.
-    const placedIn = spec.agreed === undefined || receipt.transactionIndex === undefined ? {} : { index: receipt.transactionIndex };
+    const index = spec.agreed === undefined ? undefined : receiptIndex(receipt);
+    const placedIn = index === undefined ? {} : { index };
     return {
       seen: c.seen.map((s) => {
         const given = givenTx.has(key) || (s.signed !== undefined && givenRefs.some((p) => presentation(p, s.signed) === "yes"));
@@ -896,7 +899,7 @@ async function factsOf<R extends EvmReadRefBase>(
     if (!needsBound(read.facts)) return read;
     const agreed = await spec.agreed(ref, reader, heads.final.number);
     if ("unreadable" in agreed) return agreed;
-    return "bound" in agreed ? { facts: { ...read.facts, bound: agreed.bound } } : read;
+    return "bound" in agreed ? { facts: { ...read.facts, bound: spelledAs(agreed.bound, read.facts.seen) } } : read;
   }
   // The walk begins where the read would otherwise answer `absence-unproven`: the listing read whole, and found nothing
   // that decides the answer. It reads from the search's start to the latest head, within the calls one call may make,
@@ -918,6 +921,15 @@ async function factsOf<R extends EvmReadRefBase>(
   await classify(meet(walked.entries));
   await judge();
   return compose();
+}
+
+/**
+ * A bound whose agreement's own transaction is named as the transactions a read met are (`Seen.transaction`), in the
+ * caller's spelling, where one of them is that transaction.
+ */
+export function spelledAs(bound: Place<bigint>, seen: readonly { readonly transaction: string }[]): Place<bigint> {
+  const own = seen.find((s) => same(s.transaction, bound.transaction))?.transaction;
+  return own === undefined ? bound : { ...bound, transaction: own };
 }
 
 /** The final, `safe` and latest heads, each with its time where the reader reads blocks. */

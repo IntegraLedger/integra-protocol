@@ -329,8 +329,8 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
       return list;
     },
     slot: async (commitment) => BigInt(commitment === "finalized" ? r.finalized : r.confirmed),
-    block: async (slot) => {
-      asked.push(`getBlock ${slot}`);
+    block: async (slot, details) => {
+      asked.push(`getBlock ${slot}${details === undefined ? "" : ` ${details}`}`);
       if (r.chain === undefined) throw new Error("the row's chain holds no block");
       return r.malformedBlock === Number(slot) ? ({ ...(await blocks(slot)), slot: Number(slot) } as never) : blocks(slot);
     },
@@ -388,7 +388,7 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
 }
 
 describe("svm-read.json: the Solana read's own rules", () => {
-  for (const row of rowsOf<Row>(V.rows, "svm-read.json rows", { exact: 57 })) {
+  for (const row of rowsOf<Row>(V.rows, "svm-read.json rows", { exact: 60 })) {
     it(`${row.case} (${row.rules})`, async () => {
       const { answer, asked } = await run(row);
       expect(answer).toEqual(row.expect);
@@ -398,6 +398,12 @@ describe("svm-read.json: the Solana read's own rules", () => {
       }
     });
   }
+
+  it("asks the block an agreement settled by for its blockhash alone, with no transaction", async () => {
+    const row = (V.rows as Row[]).find((r) => r.case.startsWith("at coverage none, the stock session's named opening, which carries no H, after the agreement"))!;
+    const { asked } = await run(row);
+    expect(asked.filter((a) => a.startsWith("getBlock "))).toEqual(["getBlock 1000 none"]);
+  });
 });
 
 describe("the Solana read: a listing that ends above the position at issue (read-status rules 13 and 19)", () => {

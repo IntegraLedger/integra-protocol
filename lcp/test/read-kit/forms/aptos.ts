@@ -43,6 +43,7 @@ export const STATED: readonly Inapplicable[] = [
   ...opening("at coverage none, the agreement's own transaction below the final mark", `${ENTRY} (below-mark: one mark, a committed transaction is final)`),
   // The cases an agreement's own transaction decides; those that leave it unshown run.
   ...[
+    "at coverage none, one transaction that holds both the agreement and the payment",
     "at coverage none, the agreement's own transaction, the transaction the reference names",
     "at coverage none, the agreement's own transaction in the block of the transaction the reference names, before it",
     "at coverage none, the agreement's own transaction in the block of the transaction the reference names, after it",

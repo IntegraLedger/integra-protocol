@@ -45,8 +45,8 @@ export interface ReadCase {
 }
 
 /**
- * An agreement a case states: with `transaction`, the agreement's own, at `at` where the ledger holds it, with its index
- * there where the case gives one; without, the position `at` it settled by. `mark`, where it lies below the final one;
+ * An agreement a case states: with `transaction`, the agreement's own, or the one the case's read met where it names
+ * that one, at `at` where the ledger holds it, with its index there where the case gives one; without, the position `at` it settled by. `mark`, where it lies below the final one;
  * `carries`, `false` where the transaction carries no H; `signer`, `other` where an account that is not the payer
  * signed it; `hash`, `other` where the ledger's block at `at` has another hash than the reference states.
  */
@@ -65,7 +65,7 @@ export function agreedFacts(c: ReadCase): Partial<Facts<number, CaseMark, number
   const a = c.agreement;
   if (a === undefined || a.at === undefined || (a.mark !== undefined && a.mark !== "final") || a.carries === false || a.signer === "other") return {};
   if (a.hash === "other") return { unreadable: "position-mismatch" };
-  return { bound: a.transaction === undefined ? { position: a.at } : { position: a.at, index: a.index ?? null } };
+  return { bound: a.transaction === undefined ? { position: a.at } : { position: a.at, index: a.index ?? null, transaction: a.transaction } };
 }
 
 /** An answer in the cases' terms: their transaction names, integer positions and marks. */

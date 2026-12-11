@@ -37,6 +37,7 @@ import {
   movedOn,
   namesAsked,
   readerFault,
+  receiptIndex,
   rejected,
   startOf,
   type EvmDecideQuery,
@@ -56,7 +57,7 @@ import { challengeHash, challengeId } from "../mpp-challenge.js";
 import { MAX_CHALLENGES } from "./bounds.js";
 import type { AtIssue } from "./position.js";
 import { EIP3009_PRESENTED, eip3009CallsIn, eip3009Spec } from "./evm-eip3009.js";
-import { MAX_SEARCH_PAGES, SEARCH_PAGE_BLOCKS, search, searchDown, statusOf, walkedBody, type Filter } from "./evm-x402.js";
+import { MAX_SEARCH_PAGES, SEARCH_PAGE_BLOCKS, search, searchDown, spelledAs, statusOf, walkedBody, type Filter } from "./evm-x402.js";
 import { memoCalls, notMet, placeByHash, searchDigest, setAside, walkBlocks, walkCovers, walkFloor, walkMet, type EvmBlockReader, type EvmProof, type NotMet, type ValueAt, type Walked, type WalkMet } from "./evm-block-walk.js";
 
 /** keccak256("AuthorizationCanceled(address,bytes32)"), EIP-3009's cancellation of a nonce. */
@@ -1766,6 +1767,7 @@ async function namedFacts(
     return { unreadable: "unparseable" };
   }
   const block = receipt.blockNumber;
+  const index = receiptIndex(receipt);
   const mark: EvmMark = block <= heads.final.number ? "finalized" : block <= heads.safe.number ? "safe" : "latest";
   const signer = lower(tx.from) as Hex;
   const sent = transfersIn(receipt.logs).filter((t) => same(t.from, signer));
@@ -1777,7 +1779,7 @@ async function namedFacts(
   const seen: SeenEvm = {
     transaction: named(byTx),
     position: block,
-    ...(receipt.transactionIndex === undefined ? {} : { index: receipt.transactionIndex }),
+    ...(index === undefined ? {} : { index }),
     mark,
     result: receipt.status === 1 ? "succeeded" : "failed",
     consumed: true,
@@ -1800,7 +1802,7 @@ async function namedFacts(
   if ("unreadable" in agreed) return agreed;
   return {
     seen: [seen],
-    ...("bound" in agreed ? { bound: agreed.bound } : {}),
+    ...("bound" in agreed ? { bound: spelledAs(agreed.bound, [seen]) } : {}),
     value: { consumed: true, lapsed: false, mark, head: { consumed: true } },
     search: { whole: !aboveHead },
     history: true,

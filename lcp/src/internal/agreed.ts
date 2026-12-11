@@ -43,8 +43,11 @@ export const UNSHOWN: { readonly unshown: true } = Object.freeze({ unshown: true
 
 const HASH_0X = /^0x[0-9a-f]{64}$/;
 const HASH_UPPER = /^[0-9A-F]{64}$/;
-/** A Hedera transaction id in the Mirror Node's form, `shard.realm.num-seconds-nanos`, nanoseconds in nine digits. */
-const MIRROR_ID = /^(?:0|[1-9][0-9]{0,18})\.(?:0|[1-9][0-9]{0,18})\.(?:0|[1-9][0-9]{0,18})-(?:0|[1-9][0-9]{0,18})-[0-9]{9}$/;
+/**
+ * A Hedera transaction id, as an x402 receipt gives it, `shard.realm.num@seconds.nanos`, or in the Mirror Node's form,
+ * `shard.realm.num-seconds-nanos`, nanoseconds in nine digits.
+ */
+const HEDERA_ID = /^(?:0|[1-9][0-9]{0,18})\.(?:0|[1-9][0-9]{0,18})\.(?:0|[1-9][0-9]{0,18})(?:@(?:0|[1-9][0-9]{0,18})\.[0-9]{1,9}|-(?:0|[1-9][0-9]{0,18})-[0-9]{9})$/;
 const TOKEN = /^[\x21-\x7e]{1,128}$/;
 
 /** Whether `s` is the base58 of exactly 64 bytes, as Solana writes a transaction's signature. */
@@ -60,7 +63,7 @@ function isSignature(s: string): boolean {
 /**
  * A transaction as each ledger a coverage-`none` read reads names it, by the namespace of the network's CAIP-2 id: on
  * EVM and Aptos `0x` and 64 hex digits in lower case, on the XRP Ledger 64 hex digits in upper case, on Hedera the
- * Mirror Node's form of the transaction id, on Solana the first signature in base58; on any other, a token of 1 to 128
+ * transaction id, as an x402 receipt or as the Mirror Node spells it, on Solana the first signature in base58; on any other, a token of 1 to 128
  * printable ASCII characters.
  */
 function isTransaction(s: string, namespace: string): boolean {
@@ -71,7 +74,7 @@ function isTransaction(s: string, namespace: string): boolean {
     case "xrpl":
       return HASH_UPPER.test(s);
     case "hedera":
-      return MIRROR_ID.test(s);
+      return HEDERA_ID.test(s);
     case "solana":
       return isSignature(s);
     default:
@@ -133,10 +136,13 @@ export function isAgreedAt(a: unknown, network: string, position: (p: unknown) =
 }
 
 /**
- * Whether two spellings of one Hedera block's hash name one block: the mirror writes the 48 bytes of its SHA-384
- * digest, and a relay the first 32 of them, so the shorter is compared with the start of the longer.
+ * Whether `read`, a Hedera block's hash as a mirror or a relay answers it, is the block's that the option's `stated`
+ * hash names; null where `read` is no such hash, `0x` and the hex of 48 bytes or of 32. The mirror writes the 48 bytes
+ * of the block's SHA-384 digest, and a relay the first 32 of them, so the shorter is compared with the start of the
+ * longer.
  */
-export function sameBlockHash(a: string, b: string): boolean {
-  const [x, y] = [a.toLowerCase(), b.toLowerCase()];
-  return x.length >= 66 && y.length >= 66 && (x.startsWith(y) || y.startsWith(x));
+export function sameBlockHash(read: unknown, stated: string): boolean | null {
+  if (typeof read !== "string" || !/^0x(?:[0-9a-f]{64}|[0-9a-f]{96})$/i.test(read)) return null;
+  const x = read.toLowerCase();
+  return x.startsWith(stated) || stated.startsWith(x);
 }

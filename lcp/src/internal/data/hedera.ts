@@ -167,15 +167,15 @@ export const HEDERA = /* @__PURE__ */ freeze({
     payer: "the one account the merged record debits, compared by its digest with the payer `reference` recorded",
     confirmed: "no",
     proves:
-      "Before this payment, an account signed an agreement carrying this ATR's hash on <network>, recorded in " +
-      "<transaction>. The payment is an x402 transferExecutor payment on Hedera: the payer's executor contract moved " +
-      "the funds under an authorization the seller did not read, and the facilitator submitted the transaction. The " +
-      "hash reached the payer only in the challenge's extension, and nothing the payer signed carries it. The read of " +
-      "the named transaction's merged consensus record found that it came after the agreement the option states, that " +
-      "its one debited account is the payer recorded when the payment was presented, and that it credited the payee. " +
-      "Where the option states the agreement's transaction, that payer signed it; where it states the block the " +
-      "agreement settled by, the seller states it, and this does not show that the account that signed the agreement " +
-      "is the payer. It compares no amount, asset or time with the ATR's terms.",
+      "An account signed an agreement carrying this ATR's hash on <network>, recorded in <transaction>. The payment is " +
+      "an x402 transferExecutor payment on Hedera: the payer's executor contract moved the funds under an authorization " +
+      "the seller did not read, and the facilitator submitted the transaction. The hash reached the payer only in the " +
+      "challenge's extension, and nothing the payer signed carries it. The read of the named transaction's merged " +
+      "consensus record found that its one debited account is the payer recorded when the payment was presented, and " +
+      "that it credited the payee. Where the option states the agreement's transaction, that payer signed it, and the " +
+      "payment came after it. Where the option states a block, the payment came after it and is not shown to come after " +
+      "the agreement: that the agreement had settled when the seller read that block, and who signed the agreement, are " +
+      "the seller's statements. It compares no amount, asset or time with the ATR's terms.",
   },
   "mpp/session/hedera/stock": {
     coverage: "none",
@@ -219,13 +219,13 @@ export const HEDERA = /* @__PURE__ */ freeze({
       "address it resolves to no account is another account",
     confirmed: "no",
     proves:
-      "Before this session, an account signed an agreement transaction carrying this ATR's hash on the session's " +
-      "Hedera network. The opening the credential names reached consensus after the agreement the challenge states: the " +
-      "account its ChannelOpened log names as payer deposited the deposit into the escrow's channel, whose payee the " +
-      "log names. The opening does not carry the hash. Where the challenge states the agreement's transaction, the " +
-      "account that signed it opened the channel; where it states the block the agreement settled by, the seller states " +
-      "it, and this does not show that the two accounts are one unless the record compares them. Vouchers sign the " +
-      "channel id and an amount, not the hash. This does not show that amount, deposit, payee or timing match the " +
-      "ATR's content.",
+      "An account signed an agreement transaction carrying this ATR's hash on the session's Hedera network. The account " +
+      "the ChannelOpened log of the opening the credential names gives as payer deposited the deposit into the escrow's " +
+      "channel, whose payee the log names. The opening does not carry the hash. Where the challenge states the " +
+      "agreement's transaction, the account that signed it opened the channel, after it. Where the challenge states a " +
+      "block, the opening came after it and is not shown to come after the agreement: that the agreement had settled " +
+      "when the seller read that block, and who signed the agreement, are the seller's statements. Vouchers sign the " +
+      "channel id and an amount, not the hash. This does not show that amount, deposit, payee or timing match the ATR's " +
+      "content.",
   },
 });

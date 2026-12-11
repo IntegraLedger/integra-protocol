@@ -30,34 +30,28 @@ export function usedLog(token: Hex, payer: Hex, nonce: Hex): EvmLog {
  */
 export async function evmAgreement(
   a: CaseAgreement | undefined,
-  on: { readonly h: AtrHash; readonly payer: Hex; readonly other: Hex; readonly token: Hex; readonly hash: Hex; readonly block: (position: number) => bigint },
+  on: { readonly h: AtrHash; readonly payer: Hex; readonly other: Hex; readonly token: Hex; readonly hash: (transaction: string) => Hex; readonly block: (position: number) => bigint },
 ): Promise<{ readonly ref: object; readonly txs: readonly AgreementTx[] }> {
   if (a === undefined) return { ref: {}, txs: [] };
   if (a.transaction === undefined) {
     const number = on.block(a.at!);
     return { ref: { agreement: { position: { number, hash: a.hash === "other" ? `0x${"ee".repeat(32)}` : blockHashOf(number) } } }, txs: [] };
   }
-  const ref = { agreement: { transaction: on.hash }, h: on.h };
+  const hash = on.hash(a.transaction);
+  const ref = { agreement: { transaction: hash }, h: on.h };
   if (a.at === undefined) return { ref, txs: [] };
   const nonce = (a.carries === false ? `0x${"c0".repeat(32)}` : await agreementValue(on.h)) as Hex;
   const logs = [usedLog(on.token, a.signer === "other" ? on.other : on.payer, nonce)];
-  return { ref, txs: [{ hash: on.hash, block: on.block(a.at), status: 1, ...(a.index === undefined ? {} : { index: a.index }), logs }] };
-}
-
-/** A reader whose `block` also gives the block's hash. */
-export function hashing<R extends { block?: (at: never) => Promise<{ number: bigint; timestamp: bigint }> }>(reader: R): R {
-  const block = reader.block as ((at: unknown) => Promise<{ number: bigint; timestamp: bigint }>) | undefined;
-  if (block === undefined) return reader;
-  return {
-    ...reader,
-    block: async (at: unknown) => {
-      const b = await block(at);
-      return { ...b, hash: blockHashOf(b.number) };
-    },
-  };
+  return { ref, txs: [{ hash, block: on.block(a.at), status: 1, ...(a.index === undefined ? {} : { index: a.index }), logs }] };
 }
 
 /** A reference's agreement stated by the position it settled by, `block` of a constructed ledger. */
 export function agreedBy(block: bigint): { readonly agreement: { readonly position: { readonly number: bigint; readonly hash: Hex } } } {
   return { agreement: { position: { number: block, hash: blockHashOf(block) } } };
+}
+
+/** `txs` with an agreement's transaction among them: its logs in the one of them that has its hash, where one does. */
+export function holding<T extends { readonly hash: Hex; readonly logs: readonly EvmLog[] }>(txs: readonly T[], agreement: T): T[] {
+  const same = (t: T): boolean => t.hash.toLowerCase() === agreement.hash.toLowerCase();
+  return txs.some(same) ? txs.map((t) => (same(t) ? { ...t, logs: [...t.logs, ...agreement.logs] } : t)) : [...txs, agreement];
 }

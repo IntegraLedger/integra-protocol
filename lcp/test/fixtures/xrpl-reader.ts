@@ -21,7 +21,7 @@ export function xrplReader(over: Partial<XrplReader> = {}): XrplReader {
     accountTx: async (_account, range) => ({ transactions: [], min: range.min, max: range.max }),
     accountInfo: async (_account, ledger) => ({ notFound: true, ledgerIndex: ledger === "validated" ? 1000 : 1001 }),
     ticket: async (_a, _t, ledger) => ({ present: false, ledgerIndex: ledger === "validated" ? 1000 : 1001 }),
-    ledgerHash: async (ledger) => (ledger >= 1 && ledger <= 1000 ? ISSUE_HASH : null),
+    ledger: async (index) => (index >= 1 && index <= 1000 ? { ledgerIndex: index, hash: ISSUE_HASH } : { notFound: true }),
     channel: async () => ({ notFound: true, ledgerIndex: 1000 }),
     ...over,
   };

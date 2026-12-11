@@ -26,7 +26,7 @@ import { checkoutMandateX402 } from "../../../src/ap2.js";
 import { spendPermissionsEip155 } from "../../../src/spend-permissions.js";
 import { abiStringOf, readerOf, topicOf, wordOf, type Chain, type ChainTx } from "../../evm-chain.js";
 import { atIssue, signedTx, walkingReader } from "../../evm-blocks.js";
-import { evmAgreement, hashing } from "../../evm-agreed.js";
+import { evmAgreement, holding } from "../../evm-agreed.js";
 import { txHashOf } from "../../eip155-tempo-mpp-ledger.js";
 import type { CaseAnswer, CaseMark, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
 import { ACTS, answering, giving, READ_STATUS } from "../harness.js";
@@ -866,16 +866,16 @@ function arrangeErc7710(c: ReadCase, act: Act) {
       for (const u of c.facts.undecoded ?? []) {
         txs.push({ hash: HASH[u.transaction]!, block: l.block(u.at!), status: 1, from: OTHER, to: OTHER, logs: [{ ...transferLog(ASSET, PAYER, PAYEE, AMOUNT), data: "0x" }] });
       }
-      const agreement = await evmAgreement(c.agreement, { h: H, payer: PAYER, other: OTHER, token: ASSET, hash: txHashOf("x402 eip155 case agreement"), block: l.block });
-      txs.push(...agreement.txs);
+      const agreement = await evmAgreement(c.agreement, { h: H, payer: PAYER, other: OTHER, token: ASSET, hash: (t) => HASH[t] ?? txHashOf("x402 eip155 case agreement"), block: l.block });
+      const ledger = agreement.txs.reduce<ChainTx[]>((all, t) => holding(all, t), txs);
       const named = c.facts.seen[0]?.transaction ?? c.facts.undecoded?.[0]?.transaction ?? "t1";
-      let chain: Chain = { network: NETWORK, heads: l.heads, time: l.time, txs, call: callsOf(undefined), ...(c.facts.history ? {} : { lowest: l.heads.finalized }) };
+      let chain: Chain = { network: NETWORK, heads: l.heads, time: l.time, txs: ledger, call: callsOf(undefined), ...(c.facts.history ? {} : { lowest: l.heads.finalized }) };
       chain = faulted(c, chain);
       const ref = { network: NETWORK, payee: PAYEE, h: H, payer: PAYER, asset: ASSET, transaction: HASH[named]! };
       // The read shows its history only by the block at the position at issue its reference states: a case that gives none
       // but has a position at issue is read from position 1, and one whose facts give no position (`start` `none`) with none.
       const given = c.position === undefined && c.facts.start !== "none" ? { ...c, position: 1 } : c;
-      return back(await exactErc7710.status!({ ...ref, ...agreement.ref, ...positionOf(given, l) } as never, hashing(readerOf(chain)), queryOf(given, act)), l);
+      return back(await exactErc7710.status!({ ...ref, ...agreement.ref, ...positionOf(given, l) } as never, readerOf(chain), queryOf(given, act)), l);
     },
   };
 }
@@ -1377,6 +1377,7 @@ export const AP2_X402_DECLARED: readonly Inapplicable[] = once(
   opening("at coverage none, a transaction at the position its agreement settled by", AP2_NO_AGREEMENT),
   opening("at coverage none, the position the agreement settled by", AP2_NO_AGREEMENT),
   opening("at coverage none, the agreement's own transaction", AP2_NO_AGREEMENT),
+  opening("at coverage none, one transaction that holds both", AP2_NO_AGREEMENT),
 );
 
 export const forms: readonly DeclaredForm[] = [

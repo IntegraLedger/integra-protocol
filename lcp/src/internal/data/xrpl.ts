@@ -161,13 +161,13 @@ export const XRPL = /* @__PURE__ */ freeze({
     agreementOn: "same-network",
     confirmed: "no",
     proves:
-      "Before this session, an account signed an agreement transaction carrying this ATR's hash on the session's " +
-      "XRPL network. The channel's create is in a validated ledger with tesSUCCESS, after the agreement the challenge " +
-      "states: the account the voucher's source names deposited the create's Amount into the channel the voucher " +
-      "names, whose beneficiary is the account its Destination names. The create does not carry the hash. Where the " +
-      "challenge states the agreement's transaction, the account that signed it opened the channel; where it states " +
-      "the ledger the agreement settled by, the seller states it, and this does not show that the two accounts are " +
-      "one unless the record compares them. Vouchers sign the channel id and an amount, not the hash. This does not " +
+      "An account signed an agreement transaction carrying this ATR's hash on the session's XRPL network. The channel's " +
+      "create is in a validated ledger with tesSUCCESS: the account the voucher's source names deposited the create's " +
+      "Amount into the channel the voucher names, whose beneficiary is the account its Destination names. The create " +
+      "does not carry the hash. Where the challenge states the agreement's transaction, the account that signed it " +
+      "opened the channel, after it. Where the challenge states a ledger, the create came after it and is not shown to " +
+      "come after the agreement: that the agreement had settled when the seller read that ledger, and who signed the " +
+      "agreement, are the seller's statements. Vouchers sign the channel id and an amount, not the hash. This does not " +
       "show that amount, deposit, destination, settle delay or timing match the ATR's content.",
   },
   "x402/upto/xrpl": {
@@ -193,13 +193,13 @@ export const XRPL = /* @__PURE__ */ freeze({
     payeePreconditions: ["an account at `payTo`, funded for the settlement's fee, whose key signs the settlement"],
     confirmed: "yes",
     proves:
-      "Before this payment, an account signed an agreement transaction carrying this ATR's hash on the payment's " +
-      "XRPL network. The channel's create is in a validated ledger with tesSUCCESS, after the agreement the option " +
-      "states: the account the payment's payer names deposited the create's Amount into the channel the payment names, " +
-      "whose beneficiary is the account its Destination names. The create does not carry the hash. Where the option " +
-      "states the agreement's transaction, the account that signed it opened the channel; where it states the ledger " +
-      "the agreement settled by, the seller states it, and this does not show that the two accounts are one unless " +
-      "the record compares them. The claim that closes the channel signs the channel id and an amount, not the hash, " +
+      "An account signed an agreement transaction carrying this ATR's hash on the payment's XRPL network. The channel's " +
+      "create is in a validated ledger with tesSUCCESS: the account the payment's payer names deposited the create's " +
+      "Amount into the channel the payment names, whose beneficiary is the account its Destination names. The create " +
+      "does not carry the hash. Where the option states the agreement's transaction, the account that signed it opened " +
+      "the channel, after it. Where the option states a ledger, the create came after it and is not shown to come after " +
+      "the agreement: that the agreement had settled when the seller read that ledger, and who signed the agreement, " +
+      "are the seller's statements. The claim that closes the channel signs the channel id and an amount, not the hash, " +
       "and is not read. This does not show that amount, deposit, destination, settle delay or timing match the ATR's " +
       "content.",
   },

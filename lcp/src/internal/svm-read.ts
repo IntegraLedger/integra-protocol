@@ -188,11 +188,12 @@ export interface SvmReader {
    * -32014 (its status not yet available), and a `null` result. Any other failure rejects, an RPC that does not serve the
    * method, as Firedancer's answers HTTP 501, among them. A reader asks with 255: a node asked with a lower version
    * refuses a whole block that holds a later one (-32015), while asked with 255 it answers that transaction, which the
-   * read names as one it could not decode, and reads on. The read never takes `noBlock` as a skipped slot: it asks only
+   * read names as one it could not decode, and reads on. With `details` `none`, which the read asks for a block it takes
+   * the blockhash of alone, it asks with `transactionDetails: "none"`, and gives `transactions` as none. The read never takes `noBlock` as a skipped slot: it asks only
    * for a slot a block it read names as its parent, one `getSlot` named at `finalized`, or, at coverage `none`, that of
    * the agreement the reference states, which `noBlock` leaves unshown.
    */
-  block(slot: bigint): Promise<SvmBlock | { noBlock: true }>;
+  block(slot: bigint, details?: "none"): Promise<SvmBlock | { noBlock: true }>;
   /** `getFirstAvailableBlock`: the lowest slot whose block the node still holds. */
   firstAvailableBlock(): Promise<bigint>;
   /**
@@ -1853,7 +1854,8 @@ async function observeNamed(
  * and `seen`, the opening, with its index in the agreement's slot where it lies there. The agreement's transaction is
  * shown where the lookup finds it at `finalized`, without error, its one LCP memo H's, signed by the reference's payer,
  * no payee's signature its only one. A slot is shown where it is at or below the final head and the node's block there
- * (`getBlock`) has the blockhash stated; under another, the answer is `position-mismatch`. Where the opening and the
+ * (`getBlock`) has the blockhash stated; under another, the answer is `position-mismatch`. A slot, or a transaction,
+ * below the first block the node holds is history it lacks, `history-gap`. Where the opening and the
  * agreement's transaction are in one slot, the block's own order of its transactions places the two (`getBlock`), and
  * where the node answers no block there, nothing does.
  */
@@ -1868,20 +1870,33 @@ async function agreedOf(
   if ("position" in a) {
     const { number, hash } = a.position;
     if (number > finalHead) return { ...UNSHOWN, seen };
-    const block: unknown = await call(() => reader.block(number));
+    const block: unknown = await call(() => reader.block(number, "none"));
     if (isUnread(block)) return block;
-    if (isObject(block) && block["noBlock"] === true) return { ...UNSHOWN, seen };
+    if (isObject(block) && block["noBlock"] === true) {
+      // No block at the slot: one the chain skipped, or one the node no longer holds, history it lacks.
+      const first: unknown = await call(() => reader.firstAvailableBlock());
+      if (isUnread(first)) return first;
+      if (typeof first !== "bigint") return { unreadable: "unparseable" };
+      return first > number ? { unreadable: "history-gap" } : { ...UNSHOWN, seen };
+    }
     if (!isBlock(block) || block.slot !== number) return { unreadable: "unparseable" };
     return block.blockhash === hash ? { bound: { position: number }, seen } : { unreadable: "position-mismatch" };
   }
   const looked = await lookUp(reader, a.transaction);
   if (isUnread(looked)) return looked;
+  if ("missing" in looked && ref.position !== undefined) {
+    // The node does not show that it holds the history from the position at issue, which the agreement comes after.
+    const first: unknown = await call(() => reader.firstAvailableBlock());
+    if (isUnread(first)) return first;
+    if (typeof first !== "bigint") return { unreadable: "unparseable" };
+    if (first > ref.position.number) return { unreadable: "history-gap" };
+  }
   if (!("landed" in looked) || looked.mark !== "finalized" || looked.landed.slot === undefined || looked.landed.slot > finalHead) return { ...UNSHOWN, seen };
   const { landed, o } = looked;
   const signed = o.signers.includes(ref.payer) && ref.payer !== ref.payee;
   if ((landed.err !== null && landed.err !== undefined) || !signed || carriedH(o.tx)?.toLowerCase() !== ref.h.toLowerCase()) return { ...UNSHOWN, seen };
   const slot = landed.slot!;
-  if (seen.position !== slot) return { bound: { position: slot, index: null }, seen };
+  if (seen.position !== slot || seen.transaction === a.transaction) return { bound: { position: slot, index: null, transaction: a.transaction }, seen };
   // Both in one slot: the block's own order.
   const block: unknown = await call(() => reader.block(slot));
   if (isUnread(block)) return block;

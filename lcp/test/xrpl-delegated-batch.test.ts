@@ -14,7 +14,7 @@ import type { AtrHash } from "../src/index.js";
 import { ReaderError } from "../src/evm.js";
 import { decodeBlob, xrplStatus, type XrplLanded, type XrplReader } from "../src/xrpl.js";
 import { signedOf } from "../src/internal/xrpl.js";
-import { issuedAt } from "./fixtures/xrpl-position.js";
+import { ISSUE_HASH, issuedAt } from "./fixtures/xrpl-position.js";
 import { txHash } from "./fixtures/xrpl-reader.js";
 
 interface Call {
@@ -70,6 +70,7 @@ interface Binary {
 }
 const reader: XrplReader = {
   network: "xrpl:1",
+  ledger: async (index) => ({ ledgerIndex: index, hash: ISSUE_HASH }),
   async server() {
     const info = rpc("server_info", {})["info"] as { validated_ledger: { seq: number }; complete_ledgers: string; network_id: number };
     const validated = info.validated_ledger.seq;
