@@ -24,7 +24,7 @@ import type { Network } from "@x402/core/types";
 import type { FacilitatorNearSigner } from "@x402/near";
 import { ExactNearScheme } from "@x402/near/exact/facilitator";
 import { isObject } from "../../answers.js";
-import { NodeError, postJson } from "../../http.js";
+import { NodeError, postJson, postJsonWhileActive } from "../../http.js";
 import { outcomeOf, type Instrumented, type Module, type ModuleStarter, type Refused, type Registration, type X402Payment } from "../../module.js";
 
 export interface NearConfig {
@@ -95,18 +95,27 @@ function actionsOf(actions: unknown): (NearFunctionCall | null)[] {
  */
 export function nearReader(network: NearNetwork, url: string, deadline: number, senders: readonly string[] = []): NearReader {
   let id = 0;
-  async function rpc(method: string, params: unknown): Promise<{ result?: unknown; error?: unknown }> {
-    const a = await postJson(url, { jsonrpc: "2.0", id: ++id, method, params }, deadline - performance.now());
+  /** One call; `sized`, where the chain sizes its answer, reads it whole, with no bound on its bytes or on its time. */
+  async function rpc(method: string, params: unknown, sized = false): Promise<{ result?: unknown; error?: unknown }> {
+    const body = { jsonrpc: "2.0", id: ++id, method, params };
+    const a = sized ? await postJsonWhileActive(url, body, { deadline }) : await postJson(url, body, deadline - performance.now());
     if (!isObject(a)) throw new NodeError("malformed", true, method);
     // `query` answers some errors inside its result, as `error` beside the block it read.
     const inner = isObject(a["result"]) && typeof a["result"]["error"] === "string" ? { name: a["result"]["error"] } : undefined;
     if (a["error"] !== undefined || inner !== undefined) return { error: a["error"] ?? { cause: { name: /does not exist/.test(inner!.name) ? "UNKNOWN_ACCESS_KEY" : inner!.name } } };
     return { result: a["result"] };
   }
+  /** The heights of the blocks asked, by their hashes: the receipts of one transaction share their blocks. */
+  const heights = new Map<string, bigint>();
   async function blockHeight(hash: string): Promise<bigint | undefined> {
+    const known = heights.get(hash);
+    if (known !== undefined) return known;
     const a = await rpc("block", { block_id: hash });
     const header = isObject(a.result) ? a.result["header"] : undefined;
-    return isObject(header) ? height(header["height"]) : undefined;
+    if (!isObject(header)) return undefined;
+    const at = height(header["height"]);
+    heights.set(hash, at);
+    return at;
   }
   /**
    * The transaction a receipt was made by and its signer, as `EXPERIMENTAL_receipt_to_tx` reads the receipt back to
@@ -139,7 +148,8 @@ export function nearReader(network: NearNetwork, url: string, deadline: number, 
   }
   /** One block's changes of `type` for the account, or `none` where no block is at the height, `missing` where the node pruned it. */
   async function changesAt(h: bigint, params: object): Promise<NearKeyChange[] | "none" | "missing"> {
-    const a = await rpc("EXPERIMENTAL_changes", { block_id: Number(h), ...params });
+    // The changes of the account's keys in one block, as many as the chain put there: read whole.
+    const a = await rpc("EXPERIMENTAL_changes", { block_id: Number(h), ...params }, true);
     if (a.error !== undefined) {
       const cause = causeOf(a.error);
       if (cause === "GARBAGE_COLLECTED_BLOCK") return "missing";
@@ -195,9 +205,16 @@ export function nearReader(network: NearNetwork, url: string, deadline: number, 
    * `SuccessReceiptId` the receipt it names, `Failure`, or `Unknown` while it has not run), the height of its
    * `block_hash` and its `receipt_ids`, with, from `receipts`, the receipt's actions, `input_data_ids` and
    * `output_data_receivers`. Null where the node does not know the transaction (`UNKNOWN_TRANSACTION`).
+   *
+   * The chain sizes the answer, and no fixed bound holds it: it carries the transaction, of at most `max_transaction_size`
+   * 1,572,864 bytes, and every receipt it made with its actions and what it returned, each receipt of at most
+   * `max_receipt_size` 4,194,304 bytes and each returned value of at most `max_length_returned_data` 4,194,304, as many
+   * as the transaction's gas pays for (nearcore 2.15.1, `core/parameters/res/runtime_configs/parameters.yaml`), and a
+   * function call's arguments are written in base64 in the transaction, in the delegate's receipt and in the one its
+   * receiver ran. So the answer is read whole, for as long as the node keeps sending it.
    */
   async function statusOf(txHash: string, sender: string | undefined): Promise<NearOutcome | null> {
-    const a = await rpc("EXPERIMENTAL_tx_status", { tx_hash: txHash, ...(sender === undefined ? {} : { sender_account_id: sender }), wait_until: "NONE" });
+    const a = await rpc("EXPERIMENTAL_tx_status", { tx_hash: txHash, ...(sender === undefined ? {} : { sender_account_id: sender }), wait_until: "NONE" }, true);
     if (a.error !== undefined) {
       if (causeOf(a.error) === "UNKNOWN_TRANSACTION") return null;
       throw new NodeError("http-status", true, `tx status: ${causeOf(a.error) ?? "error"}`);
@@ -453,10 +470,11 @@ export function nearModule(c: NearConfig): Module {
       payerBroadcast: () => false,
       async charged(_p, sent) {
         // The gas the relayer's transaction burnt, its own and its receipts', as the node's outcome shows it.
-        const a = await postJson(
+        // The chain sizes the answer (`nearReader`'s `statusOf`), so it is read whole.
+        const a = await postJsonWhileActive(
           c.rpc,
           { jsonrpc: "2.0", id: 1, method: "EXPERIMENTAL_tx_status", params: { tx_hash: sent.transaction, sender_account_id: c.signer.getRelayerIds()[0], wait_until: "NONE" } },
-          sent.deadline - performance.now(),
+          { deadline: sent.deadline },
         );
         const r = isObject(a) ? a["result"] : undefined;
         const outcomes = isObject(r) ? [r["transaction_outcome"], ...(Array.isArray(r["receipts_outcome"]) ? r["receipts_outcome"] : [])] : [];
