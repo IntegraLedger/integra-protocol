@@ -420,8 +420,23 @@ describe("B, testnet: an id that never landed, and no act carrying H", () => {
     expect(answers.length).toBeGreaterThan(1);
     expect((answers[0] as { search: HederaCursor }).search.walk).toMatchObject({ target: 43220848, fixed: true });
     expect(answers.at(-1)).toEqual({ state: "failed", reason: "instrument-unused", finality: "consensus", through: THROUGH, foreign: [] });
-    // The newest block is asked by the call that starts the walk, and by no other.
-    expect(asked.filter((r) => r === "newest block")).toEqual(["newest block"]);
+    // The newest block is asked by the call that starts the walk, and once more where the walk reaches its end.
+    expect(asked.filter((r) => r === "newest block")).toEqual(["newest block", "newest block"]);
+  });
+
+  // The walk's end is a head an earlier call read: one a view behind has not reached is not answered from.
+  it("a resumed call whose newest block is below the walk's end: pending, search-incomplete, never failed; and one whose newest block is the end, failed", async () => {
+    // Every newest-block read after the first is refused, so the walk carries 43,220,851 to its end and stops there.
+    let newest = 0;
+    const answers = await calls(x402, B, () => mirrorOf(V1, (r) => r !== "newest block" || ++newest === 1), ASKED);
+    const carried = answers.map((a) => (a as { search?: HederaCursor }).search).find((s) => s?.walk?.next === 43220851 && s.walk.target === 43220851);
+    expect(carried).toMatchObject({ at: HEAD, walk: { fixed: true } });
+    const behind = await x402(B, mirrorOf(with_(V1, { newest: block(43220840) })), { ...ASKED, search: carried });
+    expect(behind).toEqual({ state: "pending", reason: "search-incomplete", search: carried, rangeLeft: true, foreign: [] });
+    expect(await x402(B, mirrorOf(V1), { ...ASKED, search: carried })).toEqual({ state: "failed", reason: "instrument-unused", finality: "consensus", through: HEAD, foreign: [] });
+    // A place past the newest block's start, which no walk reaches: never a head the mirror has not reached.
+    const past = { ...carried!, at: "1794955300.000000000" };
+    expect(await x402(B, mirrorOf(V1), { ...ASKED, search: past })).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 
   it("the end, by the id met: the entry under the id, not the act, found by the lookup of the first call, its newest block 43,220,848: failed, instrument-consumed, through the end of 43,220,847", async () => {

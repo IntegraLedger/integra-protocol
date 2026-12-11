@@ -349,8 +349,8 @@ interface Walked {
 
 /**
  * The walk of algod's blocks (the profile's rule 15), from the reference's position, or from `start`, at most
- * `AVM_WALK_BLOCKS` blocks a call, to its end, `end`, where its position carries one, and otherwise to the head that
- * `reader.head()` answers in this call. Each block is held to its round, its network and its transaction commitment
+ * `AVM_WALK_BLOCKS` blocks a call, to its end, `end`, where its position carries one, and otherwise to the head, which
+ * `reader.head()` answers in each call. Each block is held to its round, its network and its transaction commitment
  * (`blockOf`): a block algod does not hold (`null`) ends the walk at that round, `history-gap`; one that fails a check
  * ends it `unparseable`, or `chain-mismatch` for another network's; a rejected read ends it by its reason. Each entry's
  * transaction id is computed for the commitment, so the walk meets the id wherever it landed, carrying H or not; and
@@ -365,7 +365,8 @@ interface Walked {
  *
  * The end is fixed by the first call that shows the id can land in no later round, its head past the position: the head
  * is at or past `lastValid`, or the walk met the id in a block. The end is that call's head, and the walk reads to it
- * across calls, whatever algod's head is since (read-status rule 25).
+ * across calls, whatever algod's head is since (read-status rule 25). A call whose head is below it, from a node behind,
+ * reads to that head and ends the walk there, `history-gap`.
  *
  * The position is the round through which the walk is read; the reference's position, its round and its hash; the end,
  * once fixed; and, where the walk met the id as a transaction that is not the act asked about, `consumer`, its round, so
@@ -410,24 +411,23 @@ async function walkFor(
     ...(top === undefined ? {} : { top }),
     ...(tie === undefined ? {} : { tie }),
   });
-  // The round the call reads to: the walk's end, or algod's head.
-  let top = cursor?.end;
-  if (top === undefined) {
-    let head: bigint;
-    try {
-      head = await reader.head();
-    } catch (e) {
-      return { ...unmoved(), ended: rejected(e) };
-    }
-    if (typeof head !== "bigint" || head < 0n) return { ...unmoved(), ended: "unparseable" };
-    // A position stated above the head is a range the node has not reached, never history it lacks: the walk reads
-    // nothing from it (read-status rules 18 and 19).
-    if (after > head) return { ...unmoved(head), above: true };
-    // A node behind the walk's position, the reference's position at or below its head, does not hold the rounds the
-    // walk asks.
-    if (begun > head) return { ...unmoved(head), ended: "history-gap" };
-    top = head;
+  let head: bigint;
+  try {
+    head = await reader.head();
+  } catch (e) {
+    return { ...unmoved(), ended: rejected(e) };
   }
+  if (typeof head !== "bigint" || head < 0n) return { ...unmoved(), ended: "unparseable" };
+  // A position stated above the head is a range the node has not reached, never history it lacks: the walk reads
+  // nothing from it (read-status rules 18 and 19).
+  if (after > head) return { ...unmoved(head), above: true };
+  // A node behind the walk's position, the reference's position at or below its head, does not hold the rounds the walk
+  // asks.
+  if (begun > head) return { ...unmoved(head), ended: "history-gap" };
+  // The round the call reads to: the walk's end, or algod's head. A node whose head is below the end is read to that
+  // head, and ends the walk there, `history-gap`: it does not hold the rounds after it, and the walk is whole only at its
+  // end, read through a node that has reached it.
+  const top = cursor?.end ?? head;
 
   const seen: Seen[] = [];
   const undecoded: Undecoded[] = [];
@@ -441,7 +441,7 @@ async function walkFor(
   for (; reads < AVM_WALK_BLOCKS; reads++) {
     const r = span.next(through);
     if (r > top) break;
-    const read = await blockAt(reader, r, network);
+    const read = r > head ? "history-gap" : await blockAt(reader, r, network);
     if (typeof read === "string") {
       stop = read;
       break;

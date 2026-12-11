@@ -346,7 +346,7 @@ export interface HederaWalk {
    * The newest block the walk has read. A call that shows every block below it whole reads the newest block, where it
    * has not read it yet: the walk is whole where that block is this one, a later one becomes the target, and an earlier
    * one, from a view behind, holds the walk, the head being the one the endpoint serves at the read. Once it is the
-   * walk's end (`fixed`) no later block becomes it.
+   * walk's end (`fixed`) no later block becomes it, and the walk is whole where the newest block is this one or a later.
    */
   readonly target: number;
   /**
@@ -1366,10 +1366,9 @@ function classifierOf(ref: HederaRef, query: HederaQuery<HederaRef>): Classifier
  * lies at or before the start, each once the walk is whole and found no act, an act found deciding first wherever it
  * lies; one after the head, as the lookup can find one in the newest block, answers `pending`, `search-incomplete`, with
  * no range left. A call makes at most 16 reader calls on the walk, and the search position, `walk`, carries it to the next
- * call, which reads on where this one stopped and, until the walk's end is fixed, reads the newest block again only once
- * the walk reaches the block it carries, holding where that newest block is an earlier one, since the head is the one the
- * endpoint serves at the read; an id's entry an earlier call met is read again by the lookup once the walk is whole, to
- * name it.
+ * call, which reads on where this one stopped and reads the newest block again only once the walk reaches the block it
+ * carries, holding where that newest block is an earlier one, since the head is the one the endpoint serves at the
+ * read; an id's entry an earlier call met is read again by the lookup once the walk is whole, to name it.
  *
  * Where the reference states none, the read has no position at issue (read-status rule 18): it asks the mirror no
  * history and makes no walk,
@@ -1560,8 +1559,8 @@ async function walkStatus(
   const seen: HederaSeen[] = [];
   const undecoded: Undecoded[] = [];
   let reads = 0;
-  // The number of the newest block read in this call, where one was.
-  let newest: number | undefined;
+  // The newest block read in this call, where one was.
+  let newest: MirrorBlock | undefined;
   // The deciding entry under the id, as this call classified it, where it did.
   let idSeen: HederaSeen | undefined;
   /** The entries under the id that decide, from the lookup by id; null for the mirror's 404, or the read's fault. */
@@ -1590,7 +1589,7 @@ async function walkStatus(
     const n = await newestOf(reader);
     reads++;
     if (typeof n === "string") return unreadable(n);
-    newest = n.number;
+    newest = n;
     const under = await lookup();
     if (typeof under === "string") return unreadable(under);
     if (under !== null) {
@@ -1853,15 +1852,12 @@ async function walkStatus(
       if (ended !== undefined) break;
       continue;
     }
-    // Every block below the block the walk carries is shown whole. Where that block is the walk's end, fixed by a call
-    // that showed the id can land in no later block, the walk is whole (read-status rule 25). Otherwise the newest block
-    // is read once a call: past the one the walk carries, the walk goes on to it. The head is the one the endpoint serves
+    // Every block below the block the walk carries is shown whole. The newest block is read once a call: past the one
+    // the walk carries, the walk goes on to it, unless that one is the walk's end, fixed by a call that showed the id can
+    // land in no later block, at which the walk is whole (read-status rule 25). The head is the one the endpoint serves
     // at this read: where this call's newest block is below the one the walk carries, the view that answered is behind
-    // the walk's place, a head carried from an earlier read decides nothing, and the walk holds where it is.
-    if (state.fixed) {
-      whole = true;
-      break;
-    }
+    // the walk's place, a head carried from an earlier read decides nothing, and the walk holds where it is. A place the
+    // walk carries at or after the start of the newest block is none it reached, every block it shows being below it.
     if (newest === undefined) {
       const n = await newestOf(reader);
       reads++;
@@ -1869,13 +1865,17 @@ async function walkStatus(
         ended = n;
         break;
       }
-      newest = n.number;
+      newest = n;
     }
-    if (newest > state.target) {
-      state.target = newest;
+    if (newest.number > state.target && !state.fixed) {
+      state.target = newest.number;
       continue;
     }
-    if (newest < state.target) break;
+    if (newest.number < state.target) break;
+    if (consensusKey(state.at) >= consensusKey(newest.timestamp.from)) {
+      ended = "unparseable";
+      break;
+    }
     whole = true;
     break;
   }

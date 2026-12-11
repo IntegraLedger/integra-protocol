@@ -133,7 +133,7 @@ type Row = {
 const decimals = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, k === "hash" ? v : BigInt(v)]));
 
 describe("V5 · rows: status over the recorded blocks", () => {
-  for (const row of rowsOf(V.rows as Row[], "x402-exact-algorand.json V5.rows", { exact: 28 })) {
+  for (const row of rowsOf(V.rows as Row[], "x402-exact-algorand.json V5.rows", { exact: 29 })) {
     it(row.case, async () => {
       // The position at issue the row's reference states, as `reference` takes it from the option: its round a bigint.
       const { position, ...members } = row.reference ?? {};

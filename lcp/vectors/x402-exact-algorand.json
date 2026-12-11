@@ -6383,6 +6383,68 @@
      "70043315",
      "70043316"
     ]
+   },
+   {
+    "case": "the end, past the head of a node behind (real status answers, one field edited): the first call, its head 70043023, meets the id in round 70043020 and fixes the end; the next, its head 70043021, reads to that head, and the one after, its head the same, reads nothing: unreadable, history-gap, never failed",
+    "reference": {
+     "h": "0xa0c80f14a0009359cbf8da5f1afde2a81952f675ed28cd570228366daa2ee954",
+     "position": {
+      "number": "70043019",
+      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
+     }
+    },
+    "query": {},
+    "reader": {
+     "head": "70043023",
+     "heads": [
+      "70043023",
+      "70043021",
+      "70043021"
+     ],
+     "servesPerCall": 5
+    },
+    "calls": [
+     {
+      "state": "pending",
+      "reason": "search-incomplete",
+      "search": {
+       "walked": "70043020",
+       "after": "70043019",
+       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
+       "end": "70043023",
+       "consumer": "70043020"
+      },
+      "rangeLeft": true,
+      "foreign": []
+     },
+     {
+      "state": "pending",
+      "reason": "search-incomplete",
+      "search": {
+       "walked": "70043021",
+       "after": "70043019",
+       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
+       "end": "70043023",
+       "consumer": "70043020"
+      },
+      "rangeLeft": true,
+      "foreign": []
+     },
+     {
+      "state": "unreadable",
+      "reason": "history-gap",
+      "foreign": []
+     }
+    ],
+    "asked": [
+     "70043016",
+     "70043017",
+     "70043018",
+     "70043019",
+     "70043020",
+     "70043021",
+     "70043021"
+    ]
    }
   ]
  },

@@ -130,7 +130,7 @@ export interface AvmReader {
   accountPage(account: string, q: { minRound: bigint; maxRound?: bigint; next?: string }): Promise<AvmPage>;
   /**
    * algod `GET /v2/status`: `last-round`, the latest round the node holds, the head the walk reads to until its end is
-   * fixed (`AvmWalk.end`), and never asked once it is.
+   * fixed (`AvmWalk.end`), and past which it asks no block.
    */
   head(): Promise<bigint>;
   /**

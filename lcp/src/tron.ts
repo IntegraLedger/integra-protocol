@@ -1190,7 +1190,6 @@ async function searchH(
       throw e;
     });
     if (top instanceof Stop) return ended(top.reason, held());
-    out.through = top.number;
     while (last.number < top.number) {
       if (budget <= 0n) return { ...out, at: held() };
       const start = last.number + 1n;
@@ -1230,6 +1229,8 @@ async function searchH(
     // it stood. The last block read that is not the head the node named is a link that fails.
     if (last.number > top.number) return ended("history-gap", level === "solid" ? from : held());
     if (last.blockId !== top.blockId) return unlinked(level);
+    // The part read whole to its head: the head the search has read to.
+    out.through = top.number;
   }
   return { ...out, complete: true, at: held() };
 }
