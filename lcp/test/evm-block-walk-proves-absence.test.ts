@@ -1118,7 +1118,8 @@ describe.each(TWO.map((p) => [p.id, p] as const))("%s: pages that are refused, n
   });
   it("a reader that serves no log query: failed, through the final head", async () => {
     const { reader } = chainAt({ final: 1990n, latest: 2000n, txs: [], call: p.calls() });
-    expect(await status(at10(p.ref(NETWORK)), { ...reader, logs: undefined }, query())).toMatchObject({ state: "failed", reason: "instrument-unused", through: 1990n });
+    const { logs: _, ...unlisted } = reader;
+    expect(await status(at10(p.ref(NETWORK)), unlisted, query())).toMatchObject({ state: "failed", reason: "instrument-unused", through: 1990n });
   });
 });
 
@@ -1277,7 +1278,8 @@ describe("the walk position's form and links", () => {
 
   it("held at a block whose predecessor the call did not read: the position reads on from a block it can link, never from the hold", async () => {
     const chain: Blocks = { txs: [], latest: 200n };
-    const { members } = walking({ network: NETWORK, heads: { finalized: 190n, safe: 190n, latest: 200n }, txs: [], call: EXACT.calls() });
+    const { reader } = walking({ network: NETWORK, heads: { finalized: 190n, safe: 190n, latest: 200n }, txs: [], call: EXACT.calls() });
+    const members = { headers: reader.headers, blockReceipts: reader.blockReceipts, receipt: reader.receipt, raw: reader.raw };
     const digest = searchDigest(NETWORK, [{ topics: [AUTHORIZATION_USED] }], []);
     const settled = { block: 90n, hash: blockHash(chain, 90n) };
     const proof = { from: 11n, end: 200n, filters: proofDigest(digest, 200n), next: 100n, parent: blockHash(chain, 99n), settled };
