@@ -248,7 +248,9 @@ seller waits, unless the chain's state alone proves it, as it does on x402's Per
 - **Write it before the ATR is tied**, with `withPosition`, so that the option the ATR binds states it.
 - **Serve exactly the same one when the buyer returns to pay**, from your own record of H, whatever the timer has read
   since: one H states one starting point on each chain, its agreement's options included. `reference` refuses a payment
-  whose option states another, `x402/accepted-not-option` on x402 and `mpp/challenge-not-option` on MPP.
+  whose option states another, `x402/accepted-not-option` on x402 and `mpp/challenge-not-option` on MPP. A charge's
+  option at coverage `none` gains its agreement after H is made ([The agreement URL](#the-agreement-url)): the option
+  that states it, its starting point unchanged, replaces the one in your record, and is the one you serve.
 
 Where the seller's server library writes the option:
 
