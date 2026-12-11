@@ -11,7 +11,7 @@ import { sessionTempo, type SessionRef } from "../src/mpp.js";
 import { expiringNonceHash } from "../src/tempo.js";
 import { ledgerReader } from "./eip155-tempo-mpp-ledger.js";
 import { tempoLedgerReader } from "./eip155-tempo-mpp-tempo-ledger.js";
-import { atIssue, issuedAt } from "./evm-blocks.js";
+import { atIssue, issuedAt, walkingReader } from "./evm-blocks.js";
 
 const T = JSON.parse(readFileSync(new URL("../vectors/mpp-session-tempo.json", import.meta.url), "utf8"));
 const L1 = T["L1"] as { raw: Hex; sender: Hex; receipt: { status: 0 | 1; blockNumber: string; logs: EvmLog[] } };
@@ -60,11 +60,9 @@ describe("the Tempo session read of an opening given as another act by its refer
       nonce: { key: v.key.toString(), value: v.nonce.toString() },
       ...(v.validBefore === null ? {} : { validBefore: v.validBefore.toString() }),
     } as unknown as SessionRef;
-    const base = tempoLedgerReader({
-      network: "eip155:42431",
-      heads: { latest: BLOCK + 10n, safe: BLOCK + 5n, finalized: BLOCK + 5n },
-      txs: [{ hash: keccak256(L1.raw), block: BLOCK, status: 1, from: L1.sender, to: opened.address, input: "0x", logs: L1.receipt.logs, raw: L1.raw }],
-    });
+    // A node that serves the block walk's headers, blocks' receipts and signed bytes over the ledger.
+    const txs = [{ hash: keccak256(L1.raw), block: BLOCK, status: 1 as const, from: L1.sender, to: opened.address, input: "0x" as Hex, logs: L1.receipt.logs, raw: L1.raw }];
+    const base = walkingReader(tempoLedgerReader({ network: "eip155:42431", heads: { latest: BLOCK + 10n, safe: BLOCK + 5n, finalized: BLOCK + 5n }, txs }), { txs, latest: BLOCK + 10n });
     // The search starts above the opening, whose value reads consumed at the position given: its consumer is looked for below.
     const after = BLOCK + 2n;
     for (const [error, reason] of [[new ReaderError("history", "state pruned"), "history-gap"], [new ReaderError("transport", "connection reset"), "transport"]] as const) {
@@ -76,13 +74,14 @@ describe("the Tempo session read of an opening given as another act by its refer
         call: (to: Hex, data: Hex, block: bigint) => fail(block, () => base.call(to, data, block)),
       };
       // The walk reads down from the final head, consumed at 1 and 3 blocks below it; the next read, below the position
-      // given, fails. The walk keeps its progress, `pending`; the call that resumes it there fails where it began.
+      // given, fails. The walk keeps its progress, `pending`; the call that resumes it there fails where it began. The
+      // block walk, from the block after the position given to the latest head, its end, is read whole beside it.
       const first = await sessionTempo.status(issuedAt(withValue as never, after), reader as never, query);
       expect(first).toEqual({
         state: "pending",
         reason: "search-incomplete",
         rangeLeft: true,
-        search: { block: BLOCK + 6n, walk: { of: "nonce", consumed: BLOCK + 2n, step: 4n } },
+        search: { block: BLOCK + 6n, walk: { of: "nonce", consumed: BLOCK + 2n, step: 4n }, proof: expect.objectContaining({ from: after + 1n, end: BLOCK + 10n, next: BLOCK + 11n }) },
         foreign: [],
       });
       const next = await sessionTempo.status(issuedAt(withValue as never, after), reader as never, { ...query, search: (first as { search: object }).search } as never);

@@ -81,6 +81,8 @@ import {
 import { xrplOpenStatus, xrplStatus } from "../src/xrpl.js";
 import { muxedForArgs } from "./peer-free-inputs.js";
 import { rowsOf } from "./rows.js";
+import { atIssue } from "./evm-blocks.js";
+import { UNSERVED_EVM } from "./unserved.js";
 
 const load = (name: string) => JSON.parse(readFileSync(new URL(`../vectors/${name}`, import.meta.url), "utf8"));
 const H: AtrHash = "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
@@ -385,14 +387,38 @@ describe("evm", () => {
   // The answer for a receipt holding a log of another shape is evmStatus's and redeemedLeafRecover's.
   /** The index of the log in `logs` that uses `h`: `AuthorizationUsed`'s topic 2 is the nonce. */
   const useOf = (logs: Record<string, unknown>[], h: string) => logs.findIndex((l) => (l.topics as string[])[2] === h);
-  const receiptReader = (v: { reader: Record<string, string> }, receipt: { status: number; blockNumber: string }, used = false) =>
+  const receiptReader = (
+    v: { reader: { network: string; finalized: string; safe: string; latest: string; time: { base: string; perBlock: string } }; ref: { transaction: string } },
+    receipt: { status: number; blockNumber: string },
+    used = false,
+  ) =>
     (logs: unknown[]) => ({
+      ...UNSERVED_EVM,
       network: v.reader.network,
       receipt: async (tx: string) => ({ transactionHash: tx, status: receipt.status, blockNumber: BigInt(receipt.blockNumber), logs }),
-      blockNumber: async (tag: "safe" | "finalized") => BigInt(v.reader[tag]!),
+      blockNumber: async (tag: "safe" | "finalized") => BigInt(v.reader[tag]),
       // The token's record of the authorization, which eip3009Status reads: as the row states it (V6's `about`), used
       // where its receipt holds the payer's use of H on the asset.
       call: async () => `0x${"00".repeat(31)}${used ? "01" : "00"}`,
+      // V6's blocks, each at its time, and its log query: the receipt's logs a filter matches, in its block, as V6's
+      // transaction's. An index lists only a log in form, so a log out of form reaches the read through the receipt alone.
+      block: async (at: "latest" | "safe" | "finalized" | bigint) => {
+        const number = typeof at === "bigint" ? at : BigInt(v.reader[at]);
+        return { number, timestamp: BigInt(v.reader.time.base) + BigInt(v.reader.time.perBlock) * number, hash: atIssue(number).hash };
+      },
+      logs: async (f: { address?: string; topics: readonly (string | null)[]; fromBlock: bigint; toBlock: bigint }) => {
+        const at = BigInt(receipt.blockNumber);
+        if (receipt.status !== 1 || at < f.fromBlock || at > f.toBlock) return [];
+        const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+        return logs.flatMap((l, logIndex) => {
+          const log = l as { address?: unknown; topics?: unknown; data?: unknown };
+          const topics = Array.isArray(log.topics) && log.topics.every((t) => typeof t === "string") ? (log.topics as string[]) : undefined;
+          if (typeof log.address !== "string" || topics === undefined || typeof log.data !== "string") return [];
+          if (f.address !== undefined && !same(f.address, log.address)) return [];
+          if (!f.topics.every((t, i) => t === null || (topics[i] !== undefined && same(t, topics[i]!)))) return [];
+          return [{ address: log.address, topics, data: log.data, transactionHash: v.ref.transaction, blockNumber: at, logIndex }];
+        });
+      },
     });
   it("eip3009Status reads a receipt holding a log that is not an object with a string address, an array of string topics and a string data as unreadable unparseable, as evmStatus does", async () => {
     const v = load(evm).V6;

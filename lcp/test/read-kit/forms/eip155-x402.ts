@@ -43,6 +43,11 @@ const OTHER = lower(otherAccount.address);
 const ELSEWHERE = "0x00000000000000000000000000000000000e15e1" as Hex;
 const NETWORK = "eip155:84532" as const;
 const CHAIN_ID = 84532;
+/**
+ * The headers a node serves a call where the case leaves the search open: 64 calls of the walk read 65,536 blocks, short
+ * of the latest head, so the walk, the search a `failed` rests on, has range left too (eip155-block-walk rule 12).
+ */
+const SHORT_PAGE = 1024;
 /** The asset (`A` in the cases), and another token (`B`) that publishes its own EIP-712 domain. */
 const ASSET = "0x036cbd53842c5426634e7929541ec2318f3dcf7e" as Hex;
 const TOKEN_B = "0x0000000000000000000000000000000000000b0b" as Hex;
@@ -434,12 +439,12 @@ function arrangeEip3009(c: ReadCase, act: Act, read: Eip3009Read = EXACT_EIP3009
         validBefore: (vb).toString(),
         presented: { token: ASSET, from: PAYER, to: PAYEE, value: presentedAmount.toString(), nonce: values.v.toLowerCase() },
       };
-      // Where the case's search proves absence, the reader serves the ledger's headers, receipts and signed bytes, so that
-      // the read walks the blocks where its listing proves no absence (the profile eip155-block-walk; NETWORK is one it
-      // lists); where it proves none, the listing alone, so that a case that gives the position at issue is read so too.
+      // The reader serves the ledger's headers, receipts and signed bytes, as a node does, so that the read walks the blocks
+      // where its listing proves no absence (the profile eip155-block-walk; NETWORK is one it lists); a case whose search
+      // proves none cannot arise on the pairing, as its profile states (EIP3009_DECLARED). Where the case leaves the search
+      // open, the node serves its headers in short pages, so that the walk has range left too.
       const { chain: signed, rename } = signedChain(chain);
-      const walkingAll = walkingReader(readerOf(signed), { txs: signed.txs, latest: signed.heads.latest });
-      const reader = c.facts.search.proven === true ? walkingAll : { ...walkingAll, headers: undefined, blockReceipts: undefined };
+      const reader = walkingReader(readerOf(signed), { txs: signed.txs, latest: signed.heads.latest, ...(c.facts.search.whole ? {} : { page: SHORT_PAGE }) });
       return back(await read.status({ ...ref, ...walkingPosition(c, l) } as never, reader as never, queryOf(c, act, rename)), l);
     },
   };
@@ -1228,7 +1233,16 @@ const EACH_TRANSFER = opening(
 );
 
 /** The declarations of `x402/exact/eip155/eip3009`, and of `x402/exact/eip155/tempo-settlement`, whose read is its. */
-export const EIP3009_DECLARED: readonly Inapplicable[] = meeting(once(TX_FAILED, NOT_FOUND, NOPOS, HELD_HEAD, EACH_TRANSFER, ONE_SIGNER), [
+/**
+ * On `x402/exact/eip155/eip3009` and `x402/exact/eip155/tempo-settlement`, which walk on a network the profile
+ * eip155-block-walk lists, as the kit's is: a search read whole through a listing that proves no absence.
+ */
+const WALKS = opening(
+  "the validity passed with the value unconsumed and the search for H read whole through a listing that proves no absence",
+  `${MARKS}: on x402/exact/eip155/eip3009 and x402/exact/eip155/tempo-settlement, "the validity passed with the value unconsumed and the search for H read whole through a listing that proves no absence", since on a network the profile eip155-block-walk lists, from the position at issue, the read walks once the validity has passed with the value unconsumed, and the walk, read whole, proves absence, so a search read whole through a listing that proves none cannot arise; a node that refuses the walk's headers or blocks' receipts never finishes it and is never answered absence-unproven (x402/exact/eip155/eip3009 rules 13 and 22)`,
+);
+
+export const EIP3009_DECLARED: readonly Inapplicable[] = meeting(once(TX_FAILED, NOT_FOUND, NOPOS, HELD_HEAD, EACH_TRANSFER, ONE_SIGNER, WALKS), [
   ["search-incomplete is answered before not-found", BOTH],
 ]);
 

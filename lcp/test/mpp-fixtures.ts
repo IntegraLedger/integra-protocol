@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { expect } from "vitest";
 import { ReaderError, type EvmLog, type EvmReader } from "../src/evm.js";
 import { FETCHED, type MppChallenge, type MppCredential } from "../src/mpp.js";
+import { UNSERVED_EVM } from "./unserved.js";
 
 export const load = (name: string) => JSON.parse(readFileSync(new URL(`../vectors/${name}`, import.meta.url), "utf8"));
 export const V = load("mpp-challenge.json");
@@ -80,6 +81,7 @@ export type FixtureReceipt = { status: 0 | 1; blockNumber: string; logs: EvmLog[
 /** A reader for `network` that answers one receipt, for the transaction asked, and finalized and safe marks. */
 export function readerFor(network: string, r: FixtureReceipt, finalized = 100n, safe = 100n): EvmReader {
   return {
+    ...UNSERVED_EVM,
     network: network as EvmReader["network"],
     receipt: async (tx) => {
       if (r === "reader-error") throw new ReaderError("transport");

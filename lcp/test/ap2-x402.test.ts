@@ -7,9 +7,10 @@ import { describe, expect, it } from "vitest";
 import { EVM_NETWORK_CHAIN_ID_MAP } from "@x402/evm/v1";
 import { checkoutMandateX402, x402MethodNetwork } from "../src/ap2.js";
 import type { Hex } from "../src/evm-abi.js";
-import type { EvmReader } from "../src/internal/evm.js";
+import { ReaderError, type EvmReader } from "../src/internal/evm.js";
 import { exactEip3009 } from "../src/x402.js";
 import { rowsOf } from "./rows.js";
+import { UNSERVED_EVM } from "./unserved.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/ap2-checkout-mandate-x402.json", import.meta.url), "utf8"));
 const A = JSON.parse(readFileSync(new URL("../vectors/ap2-checkout-mandate.json", import.meta.url), "utf8"));
@@ -94,13 +95,30 @@ describe("ap2/checkout-mandate/x402", () => {
       { address: ref.asset, topics: [transfer, word(a.from), word(a.to)], data: ("0x" + BigInt(a.value).toString(16).padStart(64, "0")) as Hex },
     ];
     const TX = ("0x" + "11".repeat(32)) as Hex;
+    // An endpoint whose every head is block 100, which holds TX: each block's time before the authorization's
+    // `validBefore`, and its log query listing TX's two logs in block 100.
     const reader: EvmReader = {
+      ...UNSERVED_EVM,
       network: "eip155:84532",
       receipt: async (tx) => ({ transactionHash: tx, status: 1, blockNumber: 100n, logs }),
       blockNumber: async () => 100n,
       transaction: async () => null,
       // authorizationState at the final mark, block 100: used, as the token's use of the nonce at block 100 set it.
       call: async () => ("0x" + "00".repeat(31) + "01") as Hex,
+      block: async (at) => {
+        const number = typeof at === "bigint" ? at : 100n;
+        if (number > 100n) throw new ReaderError("transport", "no such block");
+        return { number, timestamp: BigInt(a.validBefore) - 1_000n + number, hash: `0x${number.toString(16).padStart(64, "0")}` as Hex };
+      },
+      logs: async (f) =>
+        f.fromBlock <= 100n && 100n <= f.toBlock
+          ? logs.flatMap((l, logIndex) =>
+              (f.address === undefined || f.address.toLowerCase() === l.address.toLowerCase()) &&
+              f.topics.every((t, i) => t === null || t.toLowerCase() === l.topics[i]?.toLowerCase())
+                ? [{ ...l, transactionHash: TX, blockNumber: 100n, logIndex }]
+                : [],
+            )
+          : [],
     };
     const answer = await exactEip3009.status({ ...ref, transaction: TX, h: ref.bindingLog.value } as never, reader, {
       act: "payment",

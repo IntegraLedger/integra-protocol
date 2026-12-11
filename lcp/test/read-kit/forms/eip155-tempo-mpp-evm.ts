@@ -81,6 +81,11 @@ const OTHER = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" as Hex;
 const UNDECODED = "0xdddddddddddddddddddddddddddddddddddddddd" as Hex;
 const NONCE = keccakHex("the reference's nonce");
 const PAGE_END = 80_000n;
+/**
+ * The headers a node serves a call where the case leaves the search open: 64 calls of the walk read 65,536 blocks, short
+ * of `PAGE_END`, so the walk, the search a `failed` rests on, has range left too (eip155-block-walk rule 12).
+ */
+const SHORT_PAGE = 1024;
 
 const word = (v: bigint): Hex => hexOf(uintWord(v));
 const topic = (a: Hex): Hex => hexOf(addressWord(a));
@@ -436,8 +441,8 @@ function eip3009Form(entry: typeof evmAuthorization | typeof chargeUsdcEvm): Dec
         if (c.facts.seen.some((x) => (x.moved?.length ?? 0) > 1)) return { inapplicable: "an EIP-3009 use moves one transfer" };
         const plan = planOf(c);
         const spec = eip3009Ledger(c, plan);
-        const walked = walking(spec);
-        const reader = { ...listingWhereUnproven(c, walked.reader), ...(c.facts.unreadable === "chain-mismatch" ? { network: "eip155:1" as const } : {}) };
+        const walked = walking(spec, !c.facts.search.whole);
+        const reader = { ...walked.reader, ...(c.facts.unreadable === "chain-mismatch" ? { network: "eip155:1" as const } : {}) };
         return {
           run: async () =>
             caseAnswer(await entry.status({ ...eip3009Ref(c, plan), ...positionOf(c) }, reader, queryOf(c, act, walked.rename) as never), plan, c),
@@ -647,9 +652,9 @@ function permit2Form(): DeclaredForm {
         const cannot = chargeCannot(c, act) ?? permit2Cannot(c);
         if (cannot !== undefined) return { inapplicable: cannot };
         const plan = planOf(c);
-        const walked = walking(permit2Ledger(c, plan));
+        const walked = walking(permit2Ledger(c, plan), !c.facts.search.whole);
         const reader = {
-          ...listingWhereUnproven(c, walked.reader),
+          ...walked.reader,
           ...(c.facts.unreadable === "chain-mismatch" ? { network: "eip155:1" as const } : {}),
         };
         return { run: async () => caseAnswer(await evmPermit2.status({ ...permit2Ref(c, plan), ...positionOf(c) }, reader, queryOf(c, act, walked.rename) as never), plan, c) };
@@ -966,6 +971,11 @@ const CHARGE_DECLARED: readonly Inapplicable[] = [
   ...opening(
     "an item the search could not decode that gives no position",
     `${DECLARED}: on every pairing at coverage full, "an item the search could not decode that gives no position", since every log and transaction the read meets is in a block, which places it`,
+  ),  // On `evm/authorization`, `usdc/evm` and `evm/permit2`, which walk on a network the profile eip155-block-walk lists,
+  // as the kit's is: a search read whole through a listing that proves no absence.
+  ...opening(
+    "the validity passed with the value unconsumed and the search for H read whole through a listing that proves no absence",
+    `${DECLARED}: on evm/authorization, usdc/evm and evm/permit2, "the validity passed with the value unconsumed and the search for H read whole through a listing that proves no absence", since on a network the profile eip155-block-walk lists, from the position at issue, the read walks once the validity has passed with the value unconsumed, and the walk, read whole, proves absence, so a search read whole through a listing that proves none cannot arise; a node that refuses the walk's headers or blocks' receipts never finishes it and is never answered absence-unproven (mpp-charge.md rule 15)`,
   ),
 ];
 
@@ -973,18 +983,10 @@ const CHARGE_DECLARED: readonly Inapplicable[] = [
  * A ledger's reader with the headers and receipts of its blocks and its transactions' signed bytes, so that the read
  * walks the blocks where its log listing proves no absence (the profile eip155-block-walk; NETWORK is one it lists).
  * Each transaction is signed with its recipient and call data (`signedTx`) and named, as a node names it, by the hash of
- * those bytes, which gives its case name back; `rename` gives that hash for the hash the case laid it out by.
+ * those bytes, which gives its case name back; `rename` gives that hash for the hash the case laid it out by. Where
+ * `open`, the case leaves the search open, and the node serves its headers in short pages.
  */
-/**
- * The reader a case is read through: the walking reader where the case's search proves absence, and otherwise the same
- * reader without the walk's `headers` and `blockReceipts`, its listing alone, so that a case that gives the position at
- * issue and a search that proves no absence is read so.
- */
-function listingWhereUnproven(c: ReadCase, reader: ReturnType<typeof ledgerReader>): ReturnType<typeof ledgerReader> {
-  return c.facts.search.proven === true ? reader : ({ ...reader, headers: undefined, blockReceipts: undefined } as unknown as ReturnType<typeof ledgerReader>);
-}
-
-function walking(spec: LedgerSpec): { reader: ReturnType<typeof ledgerReader>; rename: (h: Hex) => Hex } {
+function walking(spec: LedgerSpec, open = false): { reader: ReturnType<typeof ledgerReader>; rename: (h: Hex) => Hex } {
   const renamed = new Map<string, Hex>();
   const txs = spec.txs.map((t): LedgerTx => {
     if (t.raw !== undefined) return t;
@@ -994,7 +996,7 @@ function walking(spec: LedgerSpec): { reader: ReturnType<typeof ledgerReader>; r
     renamed.set(t.hash.toLowerCase(), hash);
     return { ...t, hash, raw };
   });
-  const reader = walkingReader(ledgerReader({ ...spec, txs }), { txs, latest: spec.heads.latest }) as ReturnType<typeof ledgerReader>;
+  const reader = walkingReader(ledgerReader({ ...spec, txs }), { txs, latest: spec.heads.latest, ...(open ? { page: SHORT_PAGE } : {}) }) as ReturnType<typeof ledgerReader>;
   return { reader, rename: (h) => renamed.get(h.toLowerCase()) ?? h };
 }
 

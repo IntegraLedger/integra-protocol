@@ -1,8 +1,8 @@
 // The block walk on Tempo's own searches (the profile eip155-block-walk; mpp-charge-tempo-split-memo.md rules 10 to 14,
 // mpp-session-evm-tempo.md rules 6 to 8). The searches of `mpp/charge/tempo/split-memo` (pull and push), `mpp/session/tempo`
 // and `mpp/subscription/tempo` were log listings, which prove no absence, so every Tempo payment that never landed
-// answered `pending`, `absence-unproven`. Through a reader with `headers`, `blockReceipts` and `raw`, from the position at
-// issue its reference states, each now walks the blocks where it would answer so: read whole, the walk proves that no act asked about
+// answered `pending`, `absence-unproven`. From the position at issue its reference states, each now walks the blocks
+// where it would answer so, through the reader's `headers`, `blockReceipts` and `raw`: read whole, the walk proves that no act asked about
 // landed from the position to the head, and with the value's read, that the instrument presented can never land, the
 // read answers `failed`. The walk finds an act the listing leaves out, and holds its position to its read.
 // On constructed ledgers (test/eip155-tempo-mpp-tempo-ledger.ts, one block a second) with their blocks
@@ -38,7 +38,7 @@ import { evmChannelId } from "../src/mpp.js";
 import { ledgerHash, type LedgerTx } from "./eip155-tempo-mpp-ledger.js";
 import { tempoLedgerReader, type TempoLedgerSpec } from "./eip155-tempo-mpp-tempo-ledger.js";
 import { DEV_KEY, H, mppxPays, NOW, viemRead, type WireChallenge } from "./eip155-tempo-mpp-split-oracle.js";
-import { atIssueElsewhere, issuedAt, walkingReader } from "./evm-blocks.js";
+import { atIssueElsewhere, issuedAt, NO_WALK, walkingReader } from "./evm-blocks.js";
 import { activationTx, anotherType, keyAuthorizationItems, signed, signedKeyAuthorization } from "./read-kit/forms/eip155-tempo-mpp-tempo.js";
 
 const PAYEE_KEY = "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a" as const;
@@ -53,15 +53,34 @@ const uint = (n: bigint): Hex => `0x${n.toString(16).padStart(64, "0")}`;
 const T0 = BigInt(NOW);
 const timestamp = (b: bigint): bigint => T0 + b;
 
-/** A ledger's two readers: `listing`, its log listing leaving out the transactions `holed` names; `walking`, with the walk's members. */
+/**
+ * A ledger's readers, each its log listing leaving out the transactions `holed` names: `listing`, which serves no walk's
+ * member; `refusing`, a node that refuses the walk's headers and blocks' receipts, as one that holds no history does
+ * (`NO_WALK`); `walking`, with the walk's members.
+ */
 function readers(spec: TempoLedgerSpec, holed: readonly Hex[] = [], page?: number) {
   const base = tempoLedgerReader(spec);
   const listing = {
     ...base,
     logs: async (f: Parameters<typeof base.logs>[0]) => (await base.logs(f)).filter((e) => !holed.some((h) => h.toLowerCase() === e.transactionHash.toLowerCase())),
   };
+  const refusing = { ...listing, ...NO_WALK };
   const walking = walkingReader(listing, { txs: spec.txs, latest: spec.heads.latest, ...(page === undefined ? {} : { page }) });
-  return { listing, walking };
+  return { listing, refusing, walking };
+}
+
+/**
+ * A read through a node that refuses the walk's reads (`readers`' `refusing`), the call given the search position or none:
+ * the walk begins in the first call and moves nowhere, the pages beside it read to the latest head, so the answer is
+ * `pending`, `search-incomplete`, with no range left, never `absence-unproven`, which says the search was read whole; the
+ * next call, the head where it was, moves the pages nowhere either: `unreadable` by the refused read's reason (read-status
+ * rule 19).
+ */
+async function refusedWalk(read: (search?: EvmCursor) => Promise<unknown>): Promise<void> {
+  const first = (await read()) as { search?: EvmCursor };
+  expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", rangeLeft: false });
+  expect(first.search?.proof?.next, "the walk begun, at the search's start").toBe(first.search?.proof?.from);
+  expect(await read(first.search)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
 }
 const heads = (final: bigint, latest = final) => ({ latest, safe: final, finalized: final });
 /**
@@ -139,12 +158,12 @@ const ledger = (txs: readonly LedgerTx[], h = heads(100n), extra: Partial<TempoL
 const split = (extra: Partial<TempoSplitQuery> = {}): TempoSplitQuery => ({ act: "payment", finality: "finalized", ...extra });
 
 describe("mpp/charge/tempo/split-memo, pull: the block walk proves absence", () => {
-  it("the payment presented never landed, its validBefore passed: a listing answers absence-unproven, the walk from the position given failed, instrument-unused", async () => {
+  it("the payment presented never landed, its validBefore passed: through a node that refuses the walk, search-incomplete and then unreadable; the walk from the position given failed, instrument-unused", async () => {
     const pay = await pulled();
     expect(T0 + 100n).toBeGreaterThan(BigInt(pay.ref.validBefore!));
-    const { listing, walking } = readers(ledger([]));
-    // A listing of logs proves no absence, from a position or not.
-    expect(await tempoSplitMemo.status(issuedAt(pay.ref, 10n), listing, split())).toEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, search: { block: 101n }, foreign: [] });
+    const { refusing, walking } = readers(ledger([]));
+    // Through a node that refuses the walk's reads, the listing beside it proves no absence.
+    await refusedWalk((search) => tempoSplitMemo.status(issuedAt(pay.ref, 10n), refusing, split(search === undefined ? {} : { search })));
     // With no position at issue, no walk: the read keeps its listing and answers as before.
     expect(await tempoSplitMemo.status(pay.ref, walking, split())).toEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, search: { block: 101n }, foreign: [] });
     expect(walking.members.asked.filter((a) => a.startsWith("headers"))).toEqual([]);
@@ -158,8 +177,8 @@ describe("mpp/charge/tempo/split-memo, pull: the block walk proves absence", () 
     const pay = await pulled();
     const retry = await pulled(NOW + 30);
     const t = landed("retry", 20n, retry.raw, paidLogs(retry.raw));
-    const { listing, walking } = readers(ledger([t]), [t.hash]);
-    expect(await tempoSplitMemo.status(issuedAt(pay.ref, 10n), listing, split())).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    const { refusing, walking } = readers(ledger([t]), [t.hash]);
+    await refusedWalk((search) => tempoSplitMemo.status(issuedAt(pay.ref, 10n), refusing, split(search === undefined ? {} : { search })));
     expect(await tempoSplitMemo.status(issuedAt(pay.ref, 10n), walking, split())).toMatchObject({ state: "settled", transaction: t.hash, position: 20n, presented: "no", foreign: [] });
     // One header page, and the receipts of the one block whose bloom admits a filter of the search.
     expect(walking.members.asked).toEqual(["headers 10-100", "receipts 20"]);
@@ -171,16 +190,16 @@ describe("mpp/charge/tempo/split-memo, pull: the block walk proves absence", () 
     const primary = viemRead(retry.raw).calls[0]!.data;
     const attribution = `0x${primary.slice(2 + 8 + 64 + 64)}` as Hex;
     const t = landed("held", 20n, retry.raw, [...transferLogs(PAYER, PAYEE, 9999n, attribution), ...transferLogs(PAYER, RECEIVE_POLICY_GUARD, 1n), blocked(H)]);
-    const { listing, walking } = readers(ledger([t]), [t.hash]);
-    expect(await tempoSplitMemo.status(issuedAt(pay.ref, 10n), listing, split())).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    const { refusing, walking } = readers(ledger([t]), [t.hash]);
+    await refusedWalk((search) => tempoSplitMemo.status(issuedAt(pay.ref, 10n), refusing, split(search === undefined ? {} : { search })));
     expect(await tempoSplitMemo.status(issuedAt(pay.ref, 10n), walking, split())).toMatchObject({ state: "settled", transaction: t.hash, presented: "no" });
   });
 
   it("the payment presented landed and reverted, its value consumed: the walk proves no other act landed, failed, transaction-failed", async () => {
     const pay = await pulled();
     const t = landed("pay", 20n, pay.raw, [], 0);
-    const { listing, walking } = readers(ledger([t]));
-    expect(await tempoSplitMemo.status(issuedAt(pay.ref, 10n), listing, split())).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    const { refusing, walking } = readers(ledger([t]));
+    await refusedWalk((search) => tempoSplitMemo.status(issuedAt(pay.ref, 10n), refusing, split(search === undefined ? {} : { search })));
     expect(await tempoSplitMemo.status(issuedAt(pay.ref, 10n), walking, split())).toMatchObject({ state: "failed", reason: "transaction-failed", transaction: t.hash, position: 20n });
   });
 
@@ -194,7 +213,7 @@ describe("mpp/charge/tempo/split-memo, pull: the block walk proves absence", () 
 });
 
 describe("mpp/charge/tempo/split-memo/push: the block walk proves absence", () => {
-  it("the transaction the credential names never landed, its validBefore passed: a listing answers absence-unproven, the walk failed, instrument-unused", async () => {
+  it("the transaction the credential names never landed, its validBefore passed: through a node that refuses the walk, search-incomplete and then unreadable; the walk failed, instrument-unused", async () => {
     const SPLIT = JSON.parse(readFileSync(new URL("../vectors/mpp-charge-tempo-split-memo.json", import.meta.url), "utf8"));
     const f = SPLIT.push;
     const credential = JSON.parse(Buffer.from(f.authorization.replace(/^Payment /, ""), "base64url").toString("utf8"));
@@ -202,9 +221,9 @@ describe("mpp/charge/tempo/split-memo/push: the block walk proves absence", () =
     if ("refused" in ref) throw new Error(ref.code);
     expect(T0 + 100n).toBeGreaterThan(BigInt(ref.validBefore!));
     // The endpoint returns the named transaction's signed bytes, which no block includes.
-    const named = (r: ReturnType<typeof readers>["listing"]) => ({ ...r, raw: async (tx: Hex) => (tx.toLowerCase() === f.fetched.transaction.toLowerCase() ? f.fetched.raw : r.raw(tx)) });
-    const { listing, walking } = readers(ledger([]));
-    expect(await tempoSplitMemoPush.status(issuedAt(ref, 10n), named(listing), split())).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    const named = (r: ReturnType<typeof readers>["listing"] | ReturnType<typeof readers>["refusing"]) => ({ ...r, raw: async (tx: Hex) => (tx.toLowerCase() === f.fetched.transaction.toLowerCase() ? f.fetched.raw : r.raw(tx)) });
+    const { refusing, walking } = readers(ledger([]));
+    await refusedWalk((search) => tempoSplitMemoPush.status(issuedAt(ref, 10n), named(refusing), split(search === undefined ? {} : { search })));
     const w = { ...named(walking), headers: walking.headers, blockReceipts: walking.blockReceipts };
     expect(await tempoSplitMemoPush.status(issuedAt(ref, 10n), w, split())).toEqual({ state: "failed", reason: "instrument-unused", through: 100n, finality: "finalized", foreign: [] });
   });
@@ -339,10 +358,10 @@ async function openingV1(validBefore: bigint) {
 const session = (extra: Record<string, unknown> = {}) => ({ act: "payment", finality: "finalized", ...extra }) as never;
 
 describe("mpp/session/tempo: the block walk proves absence", () => {
-  it("a v2 opening that never landed, its validBefore passed: a listing answers absence-unproven, the walk failed, instrument-unused", async () => {
+  it("a v2 opening that never landed, its validBefore passed: through a node that refuses the walk, search-incomplete and then unreadable; the walk failed, instrument-unused", async () => {
     const o = await openingV2(11n, T0 + 30n);
-    const { listing, walking } = readers(ledger([]));
-    expect(await sessionTempo.status(issuedAt(o.ref as never, 10n), listing as never, session())).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    const { refusing, walking } = readers(ledger([]));
+    await refusedWalk((search) => sessionTempo.status(issuedAt(o.ref as never, 10n), refusing as never, session(search === undefined ? {} : { search })));
     expect(await sessionTempo.status(o.ref as never, walking as never, session())).toMatchObject({ state: "pending", reason: "absence-unproven" });
     expect(await sessionTempo.status(issuedAt(o.ref as never, 10n), walking as never, session())).toEqual({ state: "failed", reason: "instrument-unused", through: 100n, finality: "finalized", foreign: [] });
   });
@@ -354,8 +373,8 @@ describe("mpp/session/tempo: the block walk proves absence", () => {
     // another sale's channel, salt H2: no act of this sale and no foreign item, which carries H.
     const raw = "0x76c0ffee" as Hex;
     const t: LedgerTx = { hash: keccak256(raw) as Hex, block: 20n, status: 1, from: PAYER, to: RESERVE, input: "0x", logs: foreign.logs, raw };
-    const { listing, walking } = readers(ledger([t]));
-    expect(await sessionTempo.status(issuedAt(o.ref as never, 10n), listing as never, session())).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    const { refusing, walking } = readers(ledger([t]));
+    await refusedWalk((search) => sessionTempo.status(issuedAt(o.ref as never, 10n), refusing as never, session(search === undefined ? {} : { search })));
     expect(await sessionTempo.status(issuedAt(o.ref as never, 10n), walking as never, session())).toEqual({ state: "failed", reason: "instrument-unused", through: 100n, finality: "finalized", foreign: [] });
     // The search read no receipt or signed bytes of it.
     expect(walking.members.asked.some((a) => a.includes(t.hash))).toBe(false);
@@ -363,8 +382,8 @@ describe("mpp/session/tempo: the block walk proves absence", () => {
 
   it("a v1 opening that never landed, its validBefore passed: the walk failed, instrument-unused", async () => {
     const o = await openingV1(T0 + 30n);
-    const { listing, walking } = readers(ledger([]));
-    expect(await sessionTempo.status(issuedAt(o.ref as never, 10n), listing as never, session())).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    const { refusing, walking } = readers(ledger([]));
+    await refusedWalk((search) => sessionTempo.status(issuedAt(o.ref as never, 10n), refusing as never, session(search === undefined ? {} : { search })));
     expect(await sessionTempo.status(issuedAt(o.ref as never, 10n), walking as never, session())).toEqual({ state: "failed", reason: "instrument-unused", through: 100n, finality: "finalized", foreign: [] });
   });
 
@@ -375,8 +394,8 @@ describe("mpp/session/tempo: the block walk proves absence", () => {
     const t: LedgerTx = { hash: retry.hash, block: 20n, status: 1, from: PAYER, to: RESERVE, input: "0x", logs: retry.logs, raw: retry.raw };
     // The listing meets it by the payer's topic; left out of the listing, the walk meets it.
     expect(await sessionTempo.status(issuedAt(presented.ref as never, 10n), readers(ledger([t])).listing as never, session())).toMatchObject({ state: "settled", transaction: t.hash, presented: "no" });
-    const { listing, walking } = readers(ledger([t]), [t.hash]);
-    expect(await sessionTempo.status(issuedAt(presented.ref as never, 10n), listing as never, session())).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    const { refusing, walking } = readers(ledger([t]), [t.hash]);
+    await refusedWalk((search) => sessionTempo.status(issuedAt(presented.ref as never, 10n), refusing as never, session(search === undefined ? {} : { search })));
     expect(await sessionTempo.status(issuedAt(presented.ref as never, 10n), walking as never, session())).toMatchObject({ state: "settled", transaction: t.hash, presented: "no" });
   });
 
@@ -473,10 +492,10 @@ function tempoWalking(spec: TempoLedgerSpec) {
 }
 
 describe("mpp/subscription/tempo: the block walk proves absence", () => {
-  it("the key authorization presented never landed, its expiry passed: a listing answers absence-unproven, the walk failed, instrument-unused", async () => {
+  it("the key authorization presented never landed, its expiry passed: through a node that refuses the walk, search-incomplete and then unreadable; the walk failed, instrument-unused", async () => {
     const a = await authorization(ACCESS_KEY, T0 + 50n);
-    const { listing, walking } = readers(ledger([]));
-    expect(await subscriptionTempo.status(issuedAt(a.ref as never, 10n), listing as never, session())).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    const { refusing, walking } = readers(ledger([]));
+    await refusedWalk((search) => subscriptionTempo.status(issuedAt(a.ref as never, 10n), refusing as never, session(search === undefined ? {} : { search })));
     expect(await subscriptionTempo.status(a.ref as never, walking as never, session())).toMatchObject({ state: "pending", reason: "absence-unproven" });
     expect(await subscriptionTempo.status(issuedAt(a.ref as never, 10n), walking as never, session())).toEqual({ state: "failed", reason: "instrument-unused", through: 100n, finality: "finalized", foreign: [] });
   });
@@ -486,18 +505,18 @@ describe("mpp/subscription/tempo: the block walk proves absence", () => {
     const other = await signedKeyAuthorization(DEV_KEY, keyAuthorizationItems(CURRENCY, OTHER_KEY, [PAYEE], T0 + 90n, H));
     const raw = await activationTx(DEV_KEY, other.item, 300_000n);
     const t: LedgerTx = { hash: keccak256(raw) as Hex, block: 20n, status: 1, from: PAYER, to: null, input: "0x", logs: [witnessLog(PAYER)], raw };
-    const { listing, walking } = readers(ledger([t]), [t.hash]);
-    expect(await subscriptionTempo.status(issuedAt(a.ref as never, 10n), listing as never, session())).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    const { refusing, walking } = readers(ledger([t]), [t.hash]);
+    await refusedWalk((search) => subscriptionTempo.status(issuedAt(a.ref as never, 10n), refusing as never, session(search === undefined ? {} : { search })));
     expect(await subscriptionTempo.status(issuedAt(a.ref as never, 10n), walking as never, session())).toMatchObject({ state: "settled", transaction: t.hash, presented: "no" });
   });
 
-  it("the payer's burn of H as a witness: a listing answers absence-unproven, the walk failed, instrument-consumed, naming the burn", async () => {
+  it("the payer's burn of H as a witness: through a node that refuses the walk, search-incomplete and then unreadable; the walk failed, instrument-consumed, naming the burn", async () => {
     const a = await authorization(ACCESS_KEY, T0 + 500n);
     const raw = await anotherType(DEV_KEY, "the payer's burn of H");
     const burn: EvmLog = { address: KEYCHAIN, topics: [KEY_AUTHORIZATION_WITNESS_BURNED_TOPIC, word(PAYER), H], data: "0x" };
     const t: LedgerTx = { hash: keccak256(raw) as Hex, block: 20n, status: 1, from: PAYER, to: KEYCHAIN, input: "0x", logs: [burn], raw };
-    const { listing, walking } = readers(ledger([t]));
-    expect(await subscriptionTempo.status(issuedAt(a.ref as never, 10n), listing as never, session())).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    const { refusing, walking } = readers(ledger([t]));
+    await refusedWalk((search) => subscriptionTempo.status(issuedAt(a.ref as never, 10n), refusing as never, session(search === undefined ? {} : { search })));
     expect(await subscriptionTempo.status(issuedAt(a.ref as never, 10n), walking as never, session())).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: t.hash, carries: "other-kind" });
   });
 
@@ -520,7 +539,7 @@ describe("mpp/subscription/tempo: the block walk proves absence", () => {
     const t: LedgerTx = { hash: keccak256(raw) as Hex, block: 20n, status: 0, from: PAYER, to: null, input: "0x", logs: revertedActivationLogs(PAYER, ACCESS_KEY, T0 + 500n), raw };
     const walking = tempoWalking(ledger([t]));
     // A listing proves no absence; the walk holds the failed receipt, with its logs, to the block's receipts root.
-    expect(await subscriptionTempo.status(issuedAt(a.ref as never, 10n), { ...walking, headers: undefined, blockReceipts: undefined } as never, session())).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    await refusedWalk((search) => subscriptionTempo.status(issuedAt(a.ref as never, 10n), { ...walking, ...NO_WALK } as never, session(search === undefined ? {} : { search })));
     expect(await subscriptionTempo.status(issuedAt(a.ref as never, 10n), walking as never, session())).toMatchObject({
       state: "settled",
       transaction: t.hash,
@@ -856,7 +875,8 @@ describe("a transaction the walk met is classed by the signed bytes the walk hel
 });
 
 // A stale backend's log listing names, at block 25, a transaction no block of the range holds, as one a reorganisation
-// replaced: another account's act carrying H, a foreign item, which leaves the listing's answer at absence-unproven. The
+// replaced: another account's act carrying H, a foreign item, which the listing names; through a node that refuses the
+// walk's reads, the walk moves nowhere, and the listing's answer, naming it, is `pending`, `search-incomplete`. The
 // walk reads every block from 11 to 100 and meets none. Once the walk has read a range it is the search there
 // (eip155-block-walk rule 8), and the listing's row is dropped. Before lcp 0.9.0's fix the row stood in the read the walk
 // proved, and the answer named, as a foreign item, a transaction no block holds.
@@ -872,8 +892,8 @@ describe("the listing's row of a transaction no block the walk read holds is dro
     const challenge = placed("pull");
     const raw = (await mppxPays(challenge, "pull", NOW + 30, THIRD_KEY)).credential.payload["signature"] as Hex;
     const t: LedgerTx = { hash: keccak256(raw) as Hex, block: 25n, status: 1, from: PAYER, to: CURRENCY, input: "0x", logs: paidLogs(raw), raw };
-    const listed = await tempoSplitMemo.status(issuedAt(pay.ref, 10n), readers(ledger([t])).listing, split());
-    expect(listed).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    const listed = await tempoSplitMemo.status(issuedAt(pay.ref, 10n), readers(ledger([t])).refusing, split());
+    expect(listed).toMatchObject({ state: "pending", reason: "search-incomplete" });
     expect(named(listed, t.hash)).toBe(true);
     const a = await tempoSplitMemo.status(issuedAt(pay.ref, 10n), phantom([t]), split());
     expect(a).toEqual({ state: "failed", reason: "instrument-unused", through: 100n, finality: "finalized", foreign: [] });
@@ -884,8 +904,8 @@ describe("the listing's row of a transaction no block the walk read holds is dro
     const call = `${OPEN_V2_SELECTOR}${word(PAYEE).slice(2)}${word(ZERO).slice(2)}${word(CURRENCY).slice(2)}${uint(DEPOSIT).slice(2)}${H.slice(2)}${word(ZERO).slice(2)}` as Hex;
     const raw = await signed(THIRD_KEY, [[RESERVE, call]], EXPIRING_NONCE_KEY, 12n, T0 + 60n);
     const t: LedgerTx = { hash: keccak256(raw) as Hex, block: 25n, status: 1, from: PAYER, to: RESERVE, input: "0x", logs: o.logs, raw };
-    const listed = await sessionTempo.status(issuedAt(o.ref as never, 10n), readers(ledger([t])).listing as never, session());
-    expect(listed).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    const listed = await sessionTempo.status(issuedAt(o.ref as never, 10n), readers(ledger([t])).refusing as never, session());
+    expect(listed).toMatchObject({ state: "pending", reason: "search-incomplete" });
     expect(named(listed, t.hash)).toBe(true);
     const a = await sessionTempo.status(issuedAt(o.ref as never, 10n), phantom([t]) as never, session());
     expect(a).toEqual({ state: "failed", reason: "instrument-unused", through: 100n, finality: "finalized", foreign: [] });
@@ -897,8 +917,8 @@ describe("the listing's row of a transaction no block the walk read holds is dro
     const ka = await signedKeyAuthorization(THIRD_KEY, keyAuthorizationItems(CURRENCY, OTHER_KEY, [PAYEE], T0 + 90n, H));
     const raw = await activationTx(THIRD_KEY, ka.item, 300_000n);
     const t: LedgerTx = { hash: keccak256(raw) as Hex, block: 25n, status: 1, from: third, to: null, input: "0x", logs: [witnessLog(third)], raw };
-    const listed = await subscriptionTempo.status(issuedAt(a.ref as never, 10n), readers(ledger([t])).listing as never, session());
-    expect(listed).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    const listed = await subscriptionTempo.status(issuedAt(a.ref as never, 10n), readers(ledger([t])).refusing as never, session());
+    expect(listed).toMatchObject({ state: "pending", reason: "search-incomplete" });
     expect(named(listed, t.hash)).toBe(true);
     const r = await subscriptionTempo.status(issuedAt(a.ref as never, 10n), phantom([t]) as never, session());
     expect(r).toEqual({ state: "failed", reason: "instrument-unused", through: 100n, finality: "finalized", foreign: [] });
@@ -970,10 +990,10 @@ const TEMPO_READS = [
 describe.each(TEMPO_READS.map((r) => [r.id, r] as const))("%s: the position at issue held to the chain by its block's hash", (_, r) => {
   const POSITION_MISMATCH = { state: "unreadable", reason: "position-mismatch", foreign: [] };
 
-  it("under another hash: position-mismatch, through a listing and through a reader that walks, never failed, no header read", async () => {
+  it("under another hash: position-mismatch, through a node that refuses the walk's reads and through a reader that walks, never failed, no header read", async () => {
     const ref = { ...(await r.ref()), position: atIssueElsewhere(10n) };
-    const { listing, walking } = readers(ledger([]));
-    expect(await r.status(ref, listing)).toEqual(POSITION_MISMATCH);
+    const { refusing, walking } = readers(ledger([]));
+    expect(await r.status(ref, refusing)).toEqual(POSITION_MISMATCH);
     expect(await r.status(ref, walking)).toEqual(POSITION_MISMATCH);
     expect(walking.members.asked.filter((a) => a.startsWith("headers"))).toEqual([]);
     // Under the block's own hash, the same read is failed.
@@ -981,9 +1001,9 @@ describe.each(TEMPO_READS.map((r) => [r.id, r] as const))("%s: the position at i
   });
 
   it("the pages are read from the block after the position, whose own block is none of the search's", async () => {
-    const { listing } = readers(ledger([]));
+    const { refusing } = readers(ledger([]));
     const from: bigint[] = [];
-    const watched = { ...listing, logs: async (f: Parameters<typeof listing.logs>[0]) => (from.push(f.fromBlock), listing.logs(f)) };
+    const watched = { ...refusing, logs: async (f: Parameters<typeof refusing.logs>[0]) => (from.push(f.fromBlock), refusing.logs(f)) };
     await r.status(issuedAt(await r.ref(), 10n), watched);
     expect([...new Set(from)]).toEqual([11n]);
   });

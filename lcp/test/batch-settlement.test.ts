@@ -50,6 +50,7 @@ import { DURABLE, durableWire } from "./fixtures/svm-durable-nonce.js";
 import { rowsOf } from "./rows.js";
 import { noBlocks } from "./svm-chain.js";
 import { atIssue, issuedAt } from "./evm-blocks.js";
+import { UNSERVED_EVM } from "./unserved.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/x402-batch-settlement.json", import.meta.url), "utf8"));
 const E = V.fixed.evm;
@@ -104,29 +105,59 @@ async function evmOpening(method?: "permit2"): Promise<{ u: BatchUnsigned; payme
   return { u, payment: unwrap(u.complete([s1, s2])) };
 }
 
+/** A vector's reader: its three marks, its blocks' times, and the block from which the deposit nonce reads used. */
+interface VectorReader {
+  readonly finalized: string;
+  readonly safe: string;
+  readonly latest: string;
+  readonly time: { readonly base: string; readonly perBlock: string };
+  readonly used: string;
+}
+
 /**
- * A reader of one receipt, for the transaction asked, at EB7's marks, whose `authorizationState` reads the deposit
- * nonce used from block `used`, and Permit2's `nonceBitmap` every bit set from it; its transaction, where `input` is
- * given, carries that input.
+ * A reader of one receipt, for the transaction asked, at a vector reader's marks (EB7's where none is given), each block
+ * at its time, whose `authorizationState` reads the deposit nonce used from block `used`, and Permit2's `nonceBitmap`
+ * every bit set from it; its transaction, where `input` is given, carries that input. Its log query lists the receipt's
+ * logs, in the receipt's block, as `tx`'s: the transaction the vector's reads name.
  */
-function evmReaderFor(receipt: unknown, used?: bigint, input?: string): EvmReader {
+function evmReaderFor(receipt: unknown, used?: bigint, input?: string, tx: Hex = EB7_TX, at: VectorReader = V.EB7.reader): EvmReader {
+  const heads = { finalized: BigInt(at.finalized), safe: BigInt(at.safe), latest: BigInt(at.latest) };
+  const held = receipt === null || receipt === "reader-error" ? undefined : (receipt as { status: 0 | 1; blockNumber: string; logs: EvmReceipt["logs"] });
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
   return {
+    ...UNSERVED_EVM,
     network: "eip155:84532",
-    receipt: async (tx) => {
+    receipt: async (asked) => {
       if (receipt === "reader-error") throw new ReaderError("transport");
-      if (receipt === null) return null;
-      const r = receipt as { status: 0 | 1; blockNumber: string; logs: EvmReceipt["logs"] };
-      return { transactionHash: tx, status: r.status, blockNumber: BigInt(r.blockNumber), logs: r.logs };
+      if (held === undefined) return null;
+      return { transactionHash: asked, status: held.status, blockNumber: BigInt(held.blockNumber), logs: held.logs };
     },
-    blockNumber: async (tag) => BigInt(tag === "finalized" ? V.EB7.reader.finalized : V.EB7.reader.safe),
-    transaction: async (tx) => (input === undefined ? null : { hash: tx, from: E.receiverAuthorizer, to: batchSettlement.BATCH_SETTLEMENT, input: input as Hex }),
+    blockNumber: async (tag) => heads[tag],
+    transaction: async (asked) => (input === undefined ? null : { hash: asked, from: E.receiverAuthorizer, to: batchSettlement.BATCH_SETTLEMENT, input: input as Hex }),
     call: async (to, _data, block) => {
       const set = to.toLowerCase() === PERMIT2_AT ? (1n << 256n) - 1n : 1n;
       return `0x${(used !== undefined && block >= used ? set : 0n).toString(16).padStart(64, "0")}` as Hex;
     },
+    block: async (tag) => {
+      const number = typeof tag === "bigint" ? tag : heads[tag];
+      if (number > heads.latest) throw new ReaderError("transport", "no such block");
+      return { number, timestamp: BigInt(at.time.base) + BigInt(at.time.perBlock) * number, hash: atIssue(number).hash };
+    },
+    logs: async (f) => {
+      if (held === undefined || held.status !== 1) return [];
+      const block = BigInt(held.blockNumber);
+      if (block < f.fromBlock || block > f.toBlock || block > heads.latest) return [];
+      return held.logs.flatMap((l, logIndex) =>
+        (f.address === undefined || same(f.address, l.address)) && f.topics.every((t, i) => t === null || (l.topics[i] !== undefined && same(t, l.topics[i]!)))
+          ? [{ ...l, transactionHash: tx, blockNumber: block, logIndex }]
+          : [],
+      );
+    },
   };
 }
 const PERMIT2_AT = "0x000000000022d473030f116ddee9f6b43ac78ba3";
+/** The transaction EB7's reads name. */
+const EB7_TX = ("0x" + "ab".repeat(32)) as Hex;
 
 // x402's batch-settlement EVM payloads written by hand (x402 751590a2, scheme_batch_settlement_evm.md L118-221; the
 // steward SDK's Permit2 deposit, client/permit2.ts L37-50 and L77-90) in x402 v2's PaymentPayload (§5.2.1): each EB
@@ -388,10 +419,12 @@ describe("x402-batch-settlement.json: EVM", () => {
       data: `0x${(100000).toString(16).padStart(64, "0")}` as Hex,
     });
     const read = (logs: unknown[]) => batchEvm.status(ref, evmReaderFor({ status: 1, blockNumber: "100", logs }), Q);
-    // Funded by another account through a collector of its own: no signer is shown, and no sale settles on it.
+    // Funded by another account through a collector of its own: no signer is shown, and no sale settles on it; the
+    // deposit authorization's nonce reads unused before its validBefore, so the answer is `instrument-live`
+    // (read-status rule 22).
     expect(await read([transfer(E.receiverAuthorizer), created, deposited])).toMatchObject({
       state: "pending",
-      reason: "search-incomplete",
+      reason: "instrument-live",
       foreign: [{ transaction: ref.transaction, reason: "other-signer" }],
     });
     expect(((await read([transfer(E.receiverAuthorizer), created, deposited])) as unknown as { foreign: { signer?: string }[] }).foreign[0]!.signer).toBeUndefined();
@@ -415,13 +448,13 @@ describe("x402-batch-settlement.json: EVM", () => {
   // the id in its topic, or is not seven words, is such an answer; batchChannelCreated, given the same log, names why.
   it("EB8: recover", async () => {
     const tx = ("0x" + "cd".repeat(32)) as Hex;
-    const ok = evmReaderFor(V.EB7.fullCall.receipt);
+    const ok = evmReaderFor(V.EB7.fullCall.receipt, undefined, undefined, tx);
     expect(await batchEvm.recover({ network: "eip155:84532", tx, option: E.option }, ok)).toBe(V.EB8.expect);
-    const bad = evmReaderFor({ status: 1, blockNumber: "100", logs: V.EB7.fullCall.receipt.logs.map((l: unknown) => (JSON.stringify(l) === JSON.stringify(V.EB8.log) ? V.EB8.word0Changed : l)) });
+    const bad = evmReaderFor({ status: 1, blockNumber: "100", logs: V.EB7.fullCall.receipt.logs.map((l: unknown) => (JSON.stringify(l) === JSON.stringify(V.EB8.log) ? V.EB8.word0Changed : l)) }, undefined, undefined, tx);
     expect(await batchEvm.recover({ network: "eip155:84532", tx, option: E.option }, bad)).toEqual(refused(V.EB8.expectWord0));
     expect(batchChannelCreated(V.EB8.word0Changed, 84532)).toEqual(refused("evm/channel-id-mismatch"));
     const short = { ...V.EB8.log, data: (V.EB8.log.data as string).slice(0, -2) };
-    const shortRead = evmReaderFor({ status: 1, blockNumber: "100", logs: V.EB7.fullCall.receipt.logs.map((l: unknown) => (JSON.stringify(l) === JSON.stringify(V.EB8.log) ? short : l)) });
+    const shortRead = evmReaderFor({ status: 1, blockNumber: "100", logs: V.EB7.fullCall.receipt.logs.map((l: unknown) => (JSON.stringify(l) === JSON.stringify(V.EB8.log) ? short : l)) }, undefined, undefined, tx);
     expect(await batchEvm.recover({ network: "eip155:84532", tx, option: E.option }, shortRead)).toEqual(refused("evm/unreadable"));
     expect(batchChannelCreated(short, 84532)).toEqual(refused("evm/field-malformed"));
   });
@@ -429,7 +462,7 @@ describe("x402-batch-settlement.json: EVM", () => {
   it("EB8: recover requires the payer's transfer of the channel's deposit, at or below the final mark", async () => {
     const tx = ("0x" + "cd".repeat(32)) as Hex;
     const full = V.EB7.fullCall.receipt;
-    const at = (logs: unknown[], blockNumber = "100") => evmReaderFor({ status: 1, blockNumber, logs });
+    const at = (logs: unknown[], blockNumber = "100") => evmReaderFor({ status: 1, blockNumber, logs }, undefined, undefined, tx);
     const recover = (r: EvmReader) => batchEvm.recover({ network: "eip155:84532", tx, option: E.option }, r);
     const transfer = full.logs[1];
     const word = (n: bigint) => `0x${n.toString(16).padStart(64, "0")}`;
@@ -526,7 +559,7 @@ describe("x402-batch-settlement.json EB10: the refund-authorizer mode", () => {
     for (const method of ["eip3009", "permit2"] as const) {
       const ref = { ...(R[method].expectRef as object), transaction: tx } as never;
       const reader = (logs = R[method].receipt.logs, input: string = R[method].input) =>
-        evmReaderFor({ ...R[method].receipt, logs }, BigInt(R.reader.used), input);
+        evmReaderFor({ ...R[method].receipt, logs }, BigInt(R.reader.used), input, R.transaction, R.reader);
       expect(plain(await batchEvm.status(ref, reader(), Q)), method).toEqual(R[method].expectStatus);
       expect(await batchEvm.recover({ network, tx, option }, reader()), method).toBe(R[method].expectRecover);
       // Under an option of the other mode the transaction carries the packed salt in H's place.
@@ -535,7 +568,7 @@ describe("x402-batch-settlement.json EB10: the refund-authorizer mode", () => {
       // The collector data's value changed: the token logged no use of its nonce, or Permit2 set no bit for it.
       const at = R[method].input.indexOf(H.slice(2));
       const changed = R[method].input.slice(0, at) + "00" + R[method].input.slice(at + 2);
-      expect(await batchEvm.recover({ network, tx, option }, method === "eip3009" ? reader(undefined, changed) : evmReaderFor(R[method].receipt, 101n, R[method].input)), method).toEqual(
+      expect(await batchEvm.recover({ network, tx, option }, method === "eip3009" ? reader(undefined, changed) : evmReaderFor(R[method].receipt, 101n, R[method].input, R.transaction, R.reader)), method).toEqual(
         refused(method === "eip3009" ? "evm/no-authorization-use" : "evm/nonce-not-used"),
       );
     }
@@ -1455,14 +1488,14 @@ describe("x402-batch-settlement.json agreedRefusals: the rows that carry only ca
     "recover when no ChannelCreated log from the channel contract is in the receipt": async () => {
       const other = V.EB7.plantOtherContract.receipt.logs[1].address as string;
       return [
-        await batchEvm.recover(named, evmReaderFor(V.EB7.laterDeposit.receipt)),
-        await batchEvm.recover(named, evmReaderFor(V.EB7.plantOtherContract.receipt)),
-        await batchEvm.recover(named, evmReaderFor({ status: 1, blockNumber: "100", logs: [{ ...V.EB8.log, address: other }] })),
+        await batchEvm.recover(named, evmReaderFor(V.EB7.laterDeposit.receipt, undefined, undefined, tx)),
+        await batchEvm.recover(named, evmReaderFor(V.EB7.plantOtherContract.receipt, undefined, undefined, tx)),
+        await batchEvm.recover(named, evmReaderFor({ status: 1, blockNumber: "100", logs: [{ ...V.EB8.log, address: other }] }, undefined, undefined, tx)),
       ];
     },
     "recover when several are": async () => [
-      await batchEvm.recover(named, evmReaderFor({ status: 1, blockNumber: "100", logs: [V.EB8.log, V.EB8.log] })),
-      await batchEvm.recover(named, evmReaderFor({ status: 1, blockNumber: "100", logs: [V.EB8.log, V.EB8.word0Changed] })),
+      await batchEvm.recover(named, evmReaderFor({ status: 1, blockNumber: "100", logs: [V.EB8.log, V.EB8.log] }, undefined, undefined, tx)),
+      await batchEvm.recover(named, evmReaderFor({ status: 1, blockNumber: "100", logs: [V.EB8.log, V.EB8.word0Changed] }, undefined, undefined, tx)),
     ],
     // EB8's log data is seven words: payer, payerAuthorizer, receiver, receiverAuthorizer, token, withdrawDelay, salt.
     "batchChannelId or batchChannelCreated with a malformed config or data": async () => {

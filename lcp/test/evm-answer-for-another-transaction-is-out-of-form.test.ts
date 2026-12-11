@@ -16,6 +16,7 @@ import { ledgerReader } from "./eip155-tempo-mpp-ledger.js";
 import { readerOf, wordOf, type Chain, type ChainTx } from "./evm-chain.js";
 import { challenge } from "./mpp-fixtures.js";
 import { issuedAt } from "./evm-blocks.js";
+import { UNSERVED_EVM } from "./unserved.js";
 
 const NETWORK = "eip155:84532" as const;
 const PAYER = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266" as Hex;
@@ -137,6 +138,7 @@ describe("mpp/session/evm: the close's transaction, its body answered for anothe
   });
   // T1, a transaction that succeeded and moved nothing; T2, the payer's close of the channel on the escrow.
   const reader = (seen: string[]): EvmReader => ({
+    ...UNSERVED_EVM,
     network: NETWORK,
     receipt: async (tx) => (seen.push(`receipt ${tx}`), { transactionHash: tx, status: 1, blockNumber: 90n, logs: [] }),
     blockNumber: async (tag) => (tag === "finalized" ? 100n : 105n),

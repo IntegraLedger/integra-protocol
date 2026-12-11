@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import type { EvmCursor, EvmReader } from "../src/evm.js";
 import { exactErc7710Salt } from "../src/x402.js";
 import { atIssue, issuedAt } from "./evm-blocks.js";
+import { UNSERVED_EVM } from "./unserved.js";
 
 const NETWORK = "eip155:8453";
 const PAYER = "0x1111111111111111111111111111111111111111";
@@ -27,6 +28,7 @@ function chainOf(): { reader: EvmReader; ranges: [bigint, bigint][] } {
   const ranges: [bigint, bigint][] = [];
   const heads = { finalized: 1000n, safe: 1020n, latest: 1050n } as const;
   const reader: EvmReader = {
+    ...UNSERVED_EVM,
     network: NETWORK,
     receipt: async () => null,
     transaction: async () => null,

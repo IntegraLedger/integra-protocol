@@ -32,6 +32,7 @@ import { tempoLedgerReader } from "./eip155-tempo-mpp-tempo-ledger.js";
 import type { LedgerTx } from "./eip155-tempo-mpp-ledger.js";
 import { atIssue } from "./evm-blocks.js";
 import { rowsOf } from "./rows.js";
+import { UNSERVED_EVM } from "./unserved.js";
 
 interface Row {
   name: string;
@@ -130,6 +131,7 @@ function servedReader(r: Row, edit: { getKeyAt?: Hex; next?: Served; rawAs?: Hex
   };
   return {
     asked,
+    ...UNSERVED_EVM,
     network: r.network,
     async storageAt(address, slot, at) {
       asked.push(`storageAt ${at}`);

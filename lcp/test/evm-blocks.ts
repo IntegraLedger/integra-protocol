@@ -9,7 +9,7 @@ import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { keccak_256 } from "@noble/hashes/sha3.js";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import type { EvmLog, EvmReceipt, Hex } from "../src/evm.js";
+import { ReaderError, type EvmLog, type EvmReceipt, type Hex } from "../src/evm.js";
 
 /** A header as the walk takes it. */
 export interface Header {
@@ -419,3 +419,12 @@ export function walkingReader<R extends { receipt(tx: Hex): Promise<EvmReceipt |
     raw: base.raw === undefined ? members.raw : (tx: Hex) => base.raw!(tx),
   };
 }
+
+/**
+ * The walk's members of a reader whose endpoint serves no header and no block's receipts, each read refused as a node
+ * refuses history it does not hold: where a read's listing proves no absence, it then has no walk to prove it either.
+ */
+export const NO_WALK = {
+  headers: (): Promise<never> => Promise.reject(new ReaderError("history", "the endpoint serves no header")),
+  blockReceipts: (): Promise<never> => Promise.reject(new ReaderError("history", "the endpoint serves no block's receipts")),
+} as const;

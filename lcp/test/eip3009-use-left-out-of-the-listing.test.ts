@@ -18,7 +18,9 @@ const ABI = parseAbi([
   "event AuthorizationUsed(address indexed authorizer, bytes32 indexed nonce)",
   "event Transfer(address indexed from, address indexed to, uint256 value)",
 ]);
-const NETWORK = "eip155:84532" as const;
+// BNB Smart Chain: a network the block walk does not cover (the profile eip155-block-walk, rule 4), so that the read's
+// search is its log listing, the subject of these tests; the walk's own are evm-block-walk-proves-absence.test.ts.
+const NETWORK = "eip155:56" as const;
 /** The presented token, on which H is never used; another EIP-3009 token on which the payer used it. */
 const ASSET = "0x036cbd53842c5426634e7929541ec2318f3dcf7e" as Hex;
 const OTHER = `0x${"0b".repeat(20)}` as Hex;
@@ -38,7 +40,7 @@ async function useOnOther(): Promise<LedgerSpec["txs"][number]> {
   const message = { from: account.address, to: PAYEE, value: 1000n, validAfter: 0n, validBefore: 1400n, nonce: H };
   const sig = parseSignature(
     await account.signTypedData({
-      domain: { name: "USD Coin", version: "2", chainId: 84532, verifyingContract: OTHER },
+      domain: { name: "USD Coin", version: "2", chainId: 56, verifyingContract: OTHER },
       types: {
         TransferWithAuthorization: [
           { name: "from", type: "address" },

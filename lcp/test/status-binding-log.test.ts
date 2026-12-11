@@ -23,6 +23,7 @@ import {
 } from "../src/tempo.js";
 import { atIssue } from "./evm-blocks.js";
 import { rowsOf } from "./rows.js";
+import { UNSERVED_EVM } from "./unserved.js";
 
 const NET = "eip155:84532" as const;
 const TOKEN = "0x036CbD53842c5426634e7929541eC2318f3dCF7e" as Hex;
@@ -50,6 +51,7 @@ type Keys = Omit<SessionRef, "payee">;
  */
 function reader(calls: string[], logs: EvmLog[] = []): EvmReader {
   return {
+    ...UNSERVED_EVM,
     network: NET,
     receipt: async (tx) => (calls.push("receipt"), { transactionHash: tx, status: 1, blockNumber: 100n, logs: [paid, ...logs] }),
     blockNumber: async () => (calls.push("blockNumber"), 100n),

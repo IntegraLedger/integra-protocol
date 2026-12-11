@@ -9,6 +9,7 @@ import { DELEGATION_MANAGER, REDEEMED_DELEGATION_TOPIC, TRANSFER_TOPIC, type Evm
 import { readEntry } from "../src/internal/avm.js";
 import { decodeBlob } from "../src/internal/xrpl.js";
 import { workOf, workOfAsync } from "./work.js";
+import { UNSERVED_EVM } from "./unserved.js";
 
 describe("readEntry: an Algorand payment entry is decoded in time linear in its bytes", () => {
   // V2's payment entry of x402-exact-algorand.json, {sig, txn}, and its transaction id (py-algorand-sdk).
@@ -89,15 +90,32 @@ describe("status: a delegation payment's receipt is read in time linear in its l
     status: (ref: object, reader: EvmReader, query: object) => Promise<{ state: string }>;
   }).status;
   const query = { act: "payment", finality: "finalized" };
-  /** A receipt of `k` leaves, of `k` root delegators the payer last, and `k` transfers from the payer. */
+  /**
+   * A receipt of `k` leaves, of `k` root delegators the payer last, and `k` transfers from the payer, in block 100 of an
+   * endpoint whose every head is block 200, block n at time n, and whose log query lists the receipt's logs.
+   */
   const readerOf = (k: number): EvmReader => {
     const logs = [...Array.from({ length: k - 1 }, (_, j) => leaf(`0x${(j + 1).toString(16)}`)), leaf(PAYER), ...new Array<EvmLog>(k).fill(transfer)];
+    const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
     return {
+      ...UNSERVED_EVM,
       network: "eip155:84532",
       receipt: async (tx) => ({ transactionHash: tx, status: 1, blockNumber: 100n, logs }),
       blockNumber: async () => 200n,
       transaction: async () => null,
       call: async () => topic("0x0"),
+      block: async (at) => {
+        const number = typeof at === "bigint" ? at : 200n;
+        return { number, timestamp: number, hash: `0x${number.toString(16).padStart(64, "0")}` as Hex };
+      },
+      logs: async (f) =>
+        f.fromBlock <= 100n && 100n <= f.toBlock
+          ? logs.flatMap((l, logIndex) =>
+              (f.address === undefined || same(f.address, l.address)) && f.topics.every((t, i) => t === null || (l.topics[i] !== undefined && same(t, l.topics[i]!)))
+                ? [{ ...l, transactionHash: ref.transaction as Hex, blockNumber: 100n, logIndex }]
+                : [],
+            )
+          : [],
     };
   };
 

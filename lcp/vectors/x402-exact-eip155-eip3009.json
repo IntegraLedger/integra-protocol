@@ -1,5 +1,5 @@
 {
- "about": "Vectors for the x402/exact/eip155/eip3009 pairing: the x402 and evm entry points of @integraledger/lcp. H is SHA-256(\"abc\") from FIPS 180-2; O is the x402 specification's example option (section 5.2.1); the payer is the published Anvil development key. The EIP-712 values were computed with eth-account 0.14.0, eth-abi 6.0.0 and eth-utils 6.0.0 on Python 3.12.3; every SHA-256 with GNU coreutils sha256sum. The ERC-20 Transfer topic is keccak256(\"Transfer(address,address,uint256)\"). Byte strings are hex; uint256 values are decimal strings. Under the profile read-status, a V6 row that would read failed (a revert, no use of H, no paired transfer) reads pending search-incomplete: its reader makes no log query, and at coverage full a failed answer waits for the search for H (rule 24). The position at issue rides in the option's extra.legalContextPosition, and reference carries it (positionAtIssue).",
+ "about": "Vectors for the x402/exact/eip155/eip3009 pairing: the x402 and evm entry points of @integraledger/lcp. H is SHA-256(\"abc\") from FIPS 180-2; O is the x402 specification's example option (section 5.2.1); the payer is the published Anvil development key. The EIP-712 values were computed with eth-account 0.14.0, eth-abi 6.0.0 and eth-utils 6.0.0 on Python 3.12.3; every SHA-256 with GNU coreutils sha256sum. The ERC-20 Transfer topic is keccak256(\"Transfer(address,address,uint256)\"). Byte strings are hex; uint256 values are decimal strings. Under the profile read-status, a V6 row that would read failed (a revert, no use of H, no paired transfer) reads pending: V6's reference states no position, so its search for H is the log listing from block 0 to the reader's latest head, which proves no absence, and at coverage full a failed answer waits for a search that proves it (rules 18, 24 and 25); with the value unused before its validBefore the answer is instrument-live (rule 22), and with it used, absence-unproven. The position at issue rides in the option's extra.legalContextPosition, and reference carries it (positionAtIssue).",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "O": {
@@ -362,11 +362,16 @@
   }
  },
  "V6": {
-  "about": "Oracles: every AuthorizationUsed log is viem 2.57.4's encodeEventTopics of `event AuthorizationUsed(address indexed authorizer, bytes32 indexed nonce)` as EIP-3009 states it (https://eips.ethereum.org/EIPS/eip-3009, Events), with data \"0x\"; every Transfer log is viem's encodeEventTopics and encodeAbiParameters of viem's erc20Abi Transfer event (viem/_esm/constants/abis.js, erc20Abi); every transaction input is viem's encodeFunctionData of transferWithAuthorization(from, to, value, validAfter, validBefore, nonce, v, r, s) from @x402/evm 2.31.0's eip3009ABI (dist/esm/chunk-5AIYL4HT.mjs:83-99), the ABI the x402 facilitator settles with, alone or inside Multicall3's aggregate3 from viem's multicall3Abi, each signature viem's signTypedData by the published Anvil development key of its authorizer over V1's domain, with validAfter 0 and the ref's validBefore; the transferFrom call is viem's erc20Abi. A log whose topic 0 is 0x01, 0x02 or 0x03 (as a 32-byte word) is one no event of the token's ABI has, standing for another contract's event. The reader answers each row's receipt, the row's transaction where it carries one (null otherwise, which, where the read needs the transaction, is the node not holding a transaction its own receipt names: unreadable, history-gap, read-status rule 19), the token's authorizationState(payer, H) as viem's encodeFunctionResult of eip3009ABI's authorizationState: true where the row's authorizationState is true (its receipt holds the payer's use of H on the asset), false otherwise, and no log query. test/vectors.test.ts decodes every such log and input with viem and re-encodes it to the same bytes, and recovers each signature to its authorizer.",
+  "about": "Oracles: every AuthorizationUsed log is viem 2.57.4's encodeEventTopics of `event AuthorizationUsed(address indexed authorizer, bytes32 indexed nonce)` as EIP-3009 states it (https://eips.ethereum.org/EIPS/eip-3009, Events), with data \"0x\"; every Transfer log is viem's encodeEventTopics and encodeAbiParameters of viem's erc20Abi Transfer event (viem/_esm/constants/abis.js, erc20Abi); every transaction input is viem's encodeFunctionData of transferWithAuthorization(from, to, value, validAfter, validBefore, nonce, v, r, s) from @x402/evm 2.31.0's eip3009ABI (dist/esm/chunk-5AIYL4HT.mjs:83-99), the ABI the x402 facilitator settles with, alone or inside Multicall3's aggregate3 from viem's multicall3Abi, each signature viem's signTypedData by the published Anvil development key of its authorizer over V1's domain, with validAfter 0 and the ref's validBefore; the transferFrom call is viem's erc20Abi. A log whose topic 0 is 0x01, 0x02 or 0x03 (as a 32-byte word) is one no event of the token's ABI has, standing for another contract's event. The reader answers each row's receipt, the row's transaction where it carries one (null otherwise, which, where the read needs the transaction, is the node not holding a transaction its own receipt names: unreadable, history-gap, read-status rule 19), the token's authorizationState(payer, H) as viem's encodeFunctionResult of eip3009ABI's authorizationState: true where the row's authorizationState is true (its receipt holds the payer's use of H on the asset), false otherwise; its marks are reader's, block n's time reader.time.base plus n, before the ref's validBefore, and its log query lists the row's receipt's logs, in the receipt's block, under ref.transaction. test/vectors.test.ts decodes every such log and input with viem and re-encodes it to the same bytes, and recovers each signature to its authorizer.",
   "reader": {
    "network": "eip155:84532",
    "finalized": "100",
-   "safe": "105"
+   "safe": "105",
+   "latest": "110",
+   "time": {
+    "base": "1789999000",
+    "perBlock": "1"
+   }
   },
   "ref": {
    "network": "eip155:84532",
@@ -619,8 +624,11 @@
     },
     "expect": {
      "state": "pending",
-     "reason": "search-incomplete",
+     "reason": "instrument-live",
      "rangeLeft": false,
+     "search": {
+      "block": "101"
+     },
      "foreign": []
     }
    },
@@ -743,8 +751,11 @@
      },
      "expect": {
       "state": "pending",
-      "reason": "search-incomplete",
+      "reason": "instrument-live",
       "rangeLeft": false,
+      "search": {
+       "block": "101"
+      },
       "foreign": [
        {
         "transaction": "0x1111111111111111111111111111111111111111111111111111111111111111",
@@ -796,8 +807,11 @@
      },
      "expect": {
       "state": "pending",
-      "reason": "search-incomplete",
+      "reason": "instrument-live",
       "rangeLeft": false,
+      "search": {
+       "block": "101"
+      },
       "foreign": [
        {
         "transaction": "0x1111111111111111111111111111111111111111111111111111111111111111",
@@ -882,8 +896,11 @@
      },
      "expect": {
       "state": "pending",
-      "reason": "search-incomplete",
+      "reason": "instrument-live",
       "rangeLeft": false,
+      "search": {
+       "block": "101"
+      },
       "foreign": []
      }
     }
@@ -951,8 +968,12 @@
      },
      "expect": {
       "state": "pending",
-      "reason": "search-incomplete",
+      "reason": "absence-unproven",
       "rangeLeft": false,
+      "search": {
+       "block": "101",
+       "found": "0x1111111111111111111111111111111111111111111111111111111111111111"
+      },
       "foreign": [
        {
         "transaction": "0x1111111111111111111111111111111111111111111111111111111111111111",
@@ -1020,8 +1041,12 @@
      },
      "expect": {
       "state": "pending",
-      "reason": "search-incomplete",
+      "reason": "absence-unproven",
       "rangeLeft": false,
+      "search": {
+       "block": "101",
+       "found": "0x1111111111111111111111111111111111111111111111111111111111111111"
+      },
       "foreign": [
        {
         "transaction": "0x1111111111111111111111111111111111111111111111111111111111111111",

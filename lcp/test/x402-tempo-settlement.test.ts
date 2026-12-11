@@ -29,6 +29,7 @@ import {
 import type { EvmStatus } from "../src/evm.js";
 import { readerOf, topicOf, wordOf, type Chain } from "./evm-chain.js";
 import { rowsOf } from "./rows.js";
+import { UNSERVED_EVM } from "./unserved.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/x402-exact-eip155-tempo-settlement.json", import.meta.url), "utf8"));
 const F = V.fixed;
@@ -199,6 +200,7 @@ function recordedReader(r: Recorded): EvmReader & { readonly asked: string[] } {
   const is = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
   return {
     asked,
+    ...UNSERVED_EVM,
     network: r.network,
     receipt: async (tx) => (asked.push(`receipt ${tx}`), is(tx, r.receipt.transactionHash) ? { ...r.receipt, blockNumber: BigInt(r.receipt.blockNumber) } : null),
     blockNumber: async (tag) => BigInt(r.heads[tag].number),

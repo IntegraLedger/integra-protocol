@@ -14,6 +14,7 @@ import { sessionEvm, sessionStatus, type SessionRef } from "../src/mpp.js";
 import { EVM_CLOSE_SELECTORS } from "../src/mpp-session.js";
 import { challenge } from "./mpp-fixtures.js";
 import { atIssue } from "./evm-blocks.js";
+import { UNSERVED_EVM } from "./unserved.js";
 
 const E = JSON.parse(readFileSync(new URL("../vectors/mpp-session-evm.json", import.meta.url), "utf8"));
 const f = E.fixed;
@@ -42,6 +43,7 @@ const call = {
 /** A reader of one receipt and one transaction, each for the transaction asked. */
 function reader(a: { status?: 0 | 1; tx?: Omit<EvmTransaction, "hash"> | null | "error" }): EvmReader {
   return {
+    ...UNSERVED_EVM,
     network: "eip155:84532",
     receipt: async (tx) => ({ transactionHash: tx, status: a.status ?? 1, blockNumber: 90n, logs: [] }),
     blockNumber: async (tag) => (tag === "finalized" ? 100n : 105n),

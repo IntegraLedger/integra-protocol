@@ -21,7 +21,9 @@ const EIP3009_ABI = parseAbi([
 ]);
 const PERMIT2_ABI = parseAbi(["event UnorderedNonceInvalidation(address indexed owner, uint256 word, uint256 mask)"]);
 
-const NETWORK = "eip155:84532" as const;
+// BNB Smart Chain: a network the block walk does not cover (the profile eip155-block-walk, rule 4), so that the read's
+// search is its log listing, the subject of these tests; the walk's own are evm-block-walk-proves-absence.test.ts.
+const NETWORK = "eip155:56" as const;
 const PERMIT2 = "0x000000000022d473030f116ddee9f6b43ac78ba3" as Hex;
 const CURRENCY = "0x036cbd53842c5426634e7929541ec2318f3dcf7e" as Hex;
 const PAYER = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266" as Hex;
@@ -47,7 +49,7 @@ const openingRef = {
   network: NETWORK,
   payee: PAYEE,
   payer: PAYER,
-  opens: { escrow: ESCROW, channel: `0x${"c1".repeat(32)}`, h: `0x${"e1".repeat(32)}`, chainId: 84532 },
+  opens: { escrow: ESCROW, channel: `0x${"c1".repeat(32)}`, h: `0x${"e1".repeat(32)}`, chainId: 56 },
   funding: { type: "permit2", token: CURRENCY, at: PERMIT2, nonce: NONCE, deadline: DEADLINE },
   presented: {
     funding: "permit2",

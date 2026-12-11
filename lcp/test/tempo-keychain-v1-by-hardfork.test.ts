@@ -21,6 +21,7 @@ import { tempoSplitMemoPush } from "../src/mpp-tempo.js";
 import { ACCOUNT_KEYCHAIN, expiringNonceHash } from "../src/tempo.js";
 import { atIssue } from "./evm-blocks.js";
 import { rowsOf } from "./rows.js";
+import { UNSERVED_EVM } from "./unserved.js";
 
 interface Mark {
   slot?: Hex;
@@ -96,6 +97,7 @@ function served(r: Row, edit: { timestamp?: bigint } = {}): TempoSearchReader & 
   const pick = (m: Mark | undefined, n: bigint, what: string): Hex => (m === undefined ? no(what) : n === block ? m.at : n === block - 1n ? m.before : no(`${what} at ${n}`));
   return {
     asked,
+    ...UNSERVED_EVM,
     network: r.network,
     async storageAt(address, slot, n) {
       asked.push(`storageAt ${n}`);

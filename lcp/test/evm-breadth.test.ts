@@ -18,6 +18,7 @@ import {
 } from "../src/evm.js";
 import { RECEIVE_POLICY_GUARD } from "../src/tempo.js";
 import { issuedAt } from "./evm-blocks.js";
+import { UNSERVED_EVM } from "./unserved.js";
 
 const PAYER = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266" as Hex;
 const PAYTO = "0x209693Bc6afc0C5328bA36FaF03C514EF312287C" as Hex;
@@ -26,6 +27,7 @@ const topic = (a: string) => ("0x" + "00".repeat(12) + a.slice(2).toLowerCase())
 const word = (n: bigint) => ("0x" + n.toString(16).padStart(64, "0")) as Hex;
 const TX = ("0x" + "44".repeat(32)) as Hex;
 const reader = (r: EvmReceipt | null | "error", network = "eip155:84532"): EvmReader => ({
+  ...UNSERVED_EVM,
   network: network as `eip155:${string}`,
   receipt: async () => {
     if (r === "error") throw new ReaderError("timeout");
@@ -208,6 +210,7 @@ describe("authorizationUsed", () => {
     authorization: { scheme, at: scheme === "eip3009" ? USDC : ("0x000000000022D473030F116dDEE9F6B43aC78BA3" as Hex), nonce, deadline: "1790000060", asset: USDC },
   });
   const answering = (answer: Hex | Error, calls: unknown[] = [], network = "eip155:84532"): EvmReader => ({
+    ...UNSERVED_EVM,
     network: network as `eip155:${string}`,
     receipt: async () => null,
     blockNumber: async () => 0n,

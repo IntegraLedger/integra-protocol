@@ -185,10 +185,11 @@ for (const [id, read] of READS) {
 
     it("an old payment, in block 300, named for a sale whose agreement settled by block 500, is never settled", async () => {
       // The position at issue, 200, lies before the payment, and with none the read has no position at all: neither is
-      // the bound, and neither settles it.
+      // the bound, and neither settles it. `through` is a final block at coverage `none` too: the final head the call
+      // reached, 900, not the latest, 1000 (read-status rules 13 and 17).
       for (const issued of [200n, undefined]) {
         expect(await read(undefined, reader([payment]), issued)).toMatchObject(unshown);
-        expect(await read(position(500n), reader([payment]), issued)).toMatchObject({ state: "failed", reason: "before-position", transaction: PAYMENT, through: 1000n });
+        expect(await read(position(500n), reader([payment]), issued)).toMatchObject({ state: "failed", reason: "before-position", transaction: PAYMENT, through: 900n });
         expect(await read(position(299n), reader([payment]), issued)).toMatchObject({ state: "settled", transaction: PAYMENT });
       }
     });

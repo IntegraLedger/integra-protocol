@@ -28,13 +28,15 @@ const PAYER = account.address.toLowerCase() as Hex;
 const word = (s: string): Hex => encodeAbiParameters([{ type: "string" }], [s]);
 const HEADS = { finalized: 99_990n, safe: 99_995n, latest: 100_000n };
 const query: EvmQuery<unknown> = { act: "payment", finality: "finalized" };
-const ref = { network: "eip155:84532", payee: PAYEE, h: N, asset: ASSET, payer: PAYER, validBefore: "1400", presented: { token: ASSET, from: PAYER, to: PAYEE, value: "1000", nonce: N } };
+// BNB Smart Chain: a network the block walk does not cover (the profile eip155-block-walk, rule 4), so that the read's
+// search is its log listing, the subject of these tests; the walk's own are evm-block-walk-proves-absence.test.ts.
+const ref = { network: "eip155:56", payee: PAYEE, h: N, asset: ASSET, payer: PAYER, validBefore: "1400", presented: { token: ASSET, from: PAYER, to: PAYEE, value: "1000", nonce: N } };
 
 /** The payer's use of N on the other token, to the payee, at `block`. */
 async function useOnOther(block: bigint): Promise<LedgerSpec["txs"][number]> {
   const sig = parseSignature(
     await account.signTypedData({
-      domain: { name: "USD Coin", version: "2", chainId: 84532, verifyingContract: OTHER },
+      domain: { name: "USD Coin", version: "2", chainId: 56, verifyingContract: OTHER },
       types: {
         TransferWithAuthorization: [
           { name: "from", type: "address" },
@@ -79,7 +81,7 @@ function callsOf(state: { reads: number }): NonNullable<LedgerSpec["call"]> {
 describe("ap2/checkout-mandate/x402: the authorization lapsed unused on the asset, its search not proving absence", () => {
   it("answers search-incomplete, never failed, where the payer's use of the nonce on another token lies past the pages a call reads", async () => {
     const state = { reads: 0 };
-    const reader = ledgerReader({ network: "eip155:84532", heads: HEADS, txs: [await useOnOther(95_000n)], call: callsOf(state) });
+    const reader = ledgerReader({ network: "eip155:56", heads: HEADS, txs: [await useOnOther(95_000n)], call: callsOf(state) });
     const a = await checkoutMandateX402.status(issuedAt(ref as never, 10n), reader, query);
     // The exercise: the value read at both heads, and eight pages of logs from block 11 asked.
     expect(state.reads).toBe(2);
@@ -89,7 +91,7 @@ describe("ap2/checkout-mandate/x402: the authorization lapsed unused on the asse
 
   it("answers absence-unproven, never failed, where the search is read whole through a listing that leaves the use out", async () => {
     const state = { reads: 0 };
-    const whole = ledgerReader({ network: "eip155:84532", heads: { finalized: 40n, safe: 45n, latest: 50n }, txs: [await useOnOther(20n)], call: callsOf(state) });
+    const whole = ledgerReader({ network: "eip155:56", heads: { finalized: 40n, safe: 45n, latest: 50n }, txs: [await useOnOther(20n)], call: callsOf(state) });
     const holed = { ...whole, logs: async (f: Parameters<typeof whole.logs>[0]) => (await whole.logs(f)).filter((e) => e.blockNumber !== 20n) };
     expect(await checkoutMandateX402.status(issuedAt(ref as never, 10n), whole, query)).toMatchObject({ state: "settled", presented: "no" });
     const a = await checkoutMandateX402.status(issuedAt(ref as never, 10n), holed, query);

@@ -58,8 +58,10 @@ const OTHER_KEY = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b7
 const payer = privateKeyToAccount(PAYER_KEY);
 const other = privateKeyToAccount(OTHER_KEY);
 
-const NETWORK = "eip155:84532" as const;
-const CHAIN_ID = 84532;
+// BNB Smart Chain: a network the block walk does not cover (the profile eip155-block-walk, rule 4), so that the read's
+// search is its log listing, the subject of these tests; the walk's own are evm-block-walk-proves-absence.test.ts.
+const NETWORK = "eip155:56" as const;
+const CHAIN_ID = 56;
 const ASSET = "0x036cbd53842c5426634e7929541ec2318f3dcf7e" as Hex;
 const OTHER_TOKEN = "0x00000000000000000000000000000000000c0de1" as Hex;
 const PAYEE = "0x209693bc6afc0c5328ba36faf03c514ef312287c" as Hex;
@@ -1002,10 +1004,12 @@ describe("a value read consumed whose transaction the search after the position 
     });
   });
 
-  it("states no range left through a reader that makes no log query: it makes no search, and no call moves one on", async () => {
-    const r = readerOf({ ...used(0n, []), without: ["logs"] });
-    expect(await exactEip3009.status!(issued as never, r, below as never)).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: false, foreign: [] });
-    expect(r.asked.filter((x) => x.startsWith("logs"))).toEqual([]);
+  it("through an endpoint that refuses every log query, the search ends where the call began: unreadable by the refused read's reason, at every call", async () => {
+    // A node that serves no `eth_getLogs` refuses the search's first page at every call: a fault no call passes, never
+    // `pending` with no range left (read-status rule 19).
+    const r = readerOf({ ...used(0n, []), logsFault: () => new ReaderError("transport", "eth_getLogs is not served") });
+    expect(await exactEip3009.status!(issued as never, r, below as never)).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+    expect(r.asked.filter((x) => x.startsWith("logs"))).toEqual([`logs * 901-${BASE + 50n}`]);
   });
 
   it("answers unreadable by the read's reason where the page below fails at the below the call began from, whether or not the head moved", async () => {

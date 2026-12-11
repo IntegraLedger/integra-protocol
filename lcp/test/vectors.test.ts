@@ -31,7 +31,8 @@ import {
   type PaymentRequirements,
 } from "../src/x402.js";
 import { rowsOf } from "./rows.js";
-import { issuedAt } from "./evm-blocks.js";
+import { atIssue, issuedAt } from "./evm-blocks.js";
+import { UNSERVED_EVM } from "./unserved.js";
 
 const load = (name: string) => JSON.parse(readFileSync(new URL(`../vectors/${name}`, import.meta.url), "utf8"));
 const P = load("x402-exact-eip155-eip3009.json");
@@ -55,16 +56,20 @@ type FixtureTransaction = { from: Hex; to: Hex; input: Hex };
 /**
  * The V6 reader: the row's receipt and the row's transaction where it carries one, each for the transaction asked, and
  * the token's `authorizationState` (EIP-3009), true where the row's `authorizationState` is (its receipt holds the
- * payer's use of H on the asset), as the x402 facilitator's own ABI encodes the answer; it makes no log query.
+ * payer's use of H on the asset), as the x402 facilitator's own ABI encodes the answer; its marks and blocks' times are
+ * V6's `reader`'s, and its log query lists the receipt's logs, in the receipt's block, as V6's transaction's.
  */
 function readerFor(r: FixtureReceipt, row: { transaction?: FixtureTransaction; authorizationState?: boolean } = {}): EvmReader {
+  const heads = { finalized: BigInt(P.V6.reader.finalized), safe: BigInt(P.V6.reader.safe), latest: BigInt(P.V6.reader.latest) };
+  const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
   return {
+    ...UNSERVED_EVM,
     network: P.V6.reader.network,
     receipt: async (tx) => {
       if (r === "reader-error") throw new ReaderError("transport");
       return r === null ? null : { transactionHash: tx, status: r.status, blockNumber: BigInt(r.blockNumber), logs: r.logs };
     },
-    blockNumber: async (tag) => BigInt(tag === "finalized" ? P.V6.reader.finalized : P.V6.reader.safe),
+    blockNumber: async (tag) => heads[tag],
     transaction: async (tx) => (row.transaction === undefined ? null : { hash: tx, ...row.transaction }),
     call: async (to, data) =>
       encodeFunctionResult({
@@ -72,6 +77,22 @@ function readerFor(r: FixtureReceipt, row: { transaction?: FixtureTransaction; a
         functionName: "authorizationState",
         result: row.authorizationState === true && to.toLowerCase() === P.V6.ref.asset && data.startsWith("0xe94a0102"),
       }),
+    block: async (at) => {
+      const number = typeof at === "bigint" ? at : heads[at];
+      if (number > heads.latest) throw new ReaderError("transport", "no such block");
+      return { number, timestamp: BigInt(P.V6.reader.time.base) + BigInt(P.V6.reader.time.perBlock) * number, hash: atIssue(number).hash };
+    },
+    logs: async (f) => {
+      if (r === "reader-error") throw new ReaderError("transport");
+      if (r === null) return [];
+      const at = BigInt(r.blockNumber);
+      if (r.status !== 1 || at < f.fromBlock || at > f.toBlock || at > heads.latest) return [];
+      return r.logs.flatMap((l, logIndex) =>
+        (f.address === undefined || same(f.address, l.address)) && f.topics.every((t, i) => t === null || (l.topics[i] !== undefined && same(t, l.topics[i]!)))
+          ? [{ ...l, transactionHash: P.V6.ref.transaction, blockNumber: at, logIndex }]
+          : [],
+      );
+    },
   };
 }
 const withBigints = (v: unknown) => JSON.parse(JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x)));

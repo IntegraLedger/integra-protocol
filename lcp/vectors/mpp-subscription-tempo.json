@@ -152,7 +152,7 @@
   }
  },
  "BURN": {
-  "about": "The payer's burn of H as a key authorization witness (TIP-1053 burnKeyAuthorizationWitness, tempoxyz/tempo tempo/v1.19.3 crates/precompiles/src/account_keychain/mod.rs:457-465, :1233-1256), which leaves the presented key authorization unlandable with its key slot unconsumed. expectCall is isKeyAuthorizationWitnessBurned(fixed.payer, fixed.H) on the account keychain (crates/contracts/src/precompiles/account_keychain.rs:214-215) and expectBurnedTopics the KeyAuthorizationWitnessBurned(account, witness) topics (:106-107), both by viem 2.57.4's encodeFunctionData and encodeEventTopics over viem/tempo Abis.accountKeychain; burnedAnswer is its encodeFunctionResult of true. A read whose mark reads burned, with the burn's transaction in the first block it reads burned, finds that burn, which consumed the value; the search for H proving no absence (mpp-session-evm-tempo.md rule 7, read-status rule 25), it answers expectStatus, naming the burn a foreign item of another kind and carrying it in its position.",
+  "about": "The payer's burn of H as a key authorization witness (TIP-1053 burnKeyAuthorizationWitness, tempoxyz/tempo tempo/v1.19.3 crates/precompiles/src/account_keychain/mod.rs:457-465, :1233-1256), which leaves the presented key authorization unlandable with its key slot unconsumed. expectCall is isKeyAuthorizationWitnessBurned(fixed.payer, fixed.H) on the account keychain (crates/contracts/src/precompiles/account_keychain.rs:214-215) and expectBurnedTopics the KeyAuthorizationWitnessBurned(account, witness) topics (:106-107), both by viem 2.57.4's encodeFunctionData and encodeEventTopics over viem/tempo Abis.accountKeychain; burnedAnswer is its encodeFunctionResult of true. A read whose mark reads burned, with the burn's transaction in the first block it reads burned, finds that burn, which consumed the value; read from the position at issue its reference states, the search for H the block walk, read whole, proving absence (the profile eip155-block-walk; read-status rule 25), it answers expectStatus, naming the burn as the transaction that consumed the value, which carries H as an act of another kind (read-status rules 13 and 14).",
   "expectCall": "0x8e6c7e11000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "expectBurnedTopics": [
    "0x90c05384a0773712c636a71fde10916abfd2af82c26066b33f082119b47786c2",
@@ -161,13 +161,9 @@
   ],
   "burnedAnswer": "0x0000000000000000000000000000000000000000000000000000000000000001",
   "expectStatus": {
-   "state": "pending",
-   "reason": "absence-unproven",
-   "foreign": [
-    {
-     "reason": "other-kind"
-    }
-   ]
+   "state": "failed",
+   "reason": "instrument-consumed",
+   "carries": "other-kind"
   }
  },
  "pattern": {

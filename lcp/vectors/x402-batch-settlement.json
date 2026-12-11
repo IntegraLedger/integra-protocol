@@ -1,5 +1,5 @@
 {
- "about": "Vectors for the x402 batch-settlement pairings (the x402-batch-settlement entry point of @integraledger/lcp). H is SHA-256(\"abc\") and H' SHA-256(\"abd\"); EVM keys are the published Anvil development accounts 0, 1 and 3, and EB10's refund authorizer account 2's address; the EVM values were computed with eth-account 0.14.0, eth-abi 6.0.0, eth-utils 6.0.0 and viem 2.57.4 and read them on Base Sepolia; the SVM values with solders 0.26.0, PyNaCl 1.6.2 and @noble/curves 2.4.0. The SVM fixtures (ES4's top_up, request_close and nonce-memo wires, ES5's landed wire, the no-channel transaction) were built with solders 0.26.0 on Python 3.11; the same script reproduces ES1, ES2, ES3 and ES5's txid. The receiver authorizer is the key of seed 03x32. An SVM opening carries two Memo instructions, the seller memo (extra.memo, L) and then x402's receiver-authorizer binding memo, whose UTF-8 data is x402:batch-settlement:svm:rcvauth:v1: and the base58 key (x402-foundation/x402 751590a2, specs/schemes/batch-settlement/scheme_batch_settlement_svm.md L121-127 and L1320-1325; the order is the steward SDK's, typescript/packages/mechanisms/svm/src/payment-channels/open.ts:464-467, and the text its batch-settlement/receiverBinding.ts:19 and test/unit/batch.receiverAuthorizer.test.ts, \"round-trips the binding memo and rejects anything else\", at the same commit). ES5 is a landed opening read by recover, landedErr the error it is read landed with; transactionV1's statusRows read the stock version-1 opening back, and the read's own cases are in svm-read.json. transactionV1's statusRows give, where they read from one, the position at issue the reference states (position: the slot and that slot's blockhash, the message's, at 1,000 on the read-back chain), which the option states in extra.legalContextPosition and reference gives; no row gives a position in its query. transactionV1.positionAtIssue holds reference's rows on an option stating it. EB7's laterDeposit, laterDepositByPayer and plantOtherContract, each a transaction that is not this deposit, answer pending search-incomplete, with range left (rangeLeft true): the reader serves no log query, so the read's search for H reads nothing of its range, and at coverage full failed comes only from a search read whole (read-status rules 13 and 24). EB10 is the scheme's refund-authorizer mode, its values from the stock @x402/evm 2.31.0 client as its case states. transactionV1 is the version-1 transaction (SIMD-0385) the stock @x402/svm 2.31.0 client writes, run offline as its case states; its landed wire adds the fee payer's signature made with @noble/curves 2.4.0.",
+ "about": "Vectors for the x402 batch-settlement pairings (the x402-batch-settlement entry point of @integraledger/lcp). H is SHA-256(\"abc\") and H' SHA-256(\"abd\"); EVM keys are the published Anvil development accounts 0, 1 and 3, and EB10's refund authorizer account 2's address; the EVM values were computed with eth-account 0.14.0, eth-abi 6.0.0, eth-utils 6.0.0 and viem 2.57.4 and read them on Base Sepolia; the SVM values with solders 0.26.0, PyNaCl 1.6.2 and @noble/curves 2.4.0. The SVM fixtures (ES4's top_up, request_close and nonce-memo wires, ES5's landed wire, the no-channel transaction) were built with solders 0.26.0 on Python 3.11; the same script reproduces ES1, ES2, ES3 and ES5's txid. The receiver authorizer is the key of seed 03x32. An SVM opening carries two Memo instructions, the seller memo (extra.memo, L) and then x402's receiver-authorizer binding memo, whose UTF-8 data is x402:batch-settlement:svm:rcvauth:v1: and the base58 key (x402-foundation/x402 751590a2, specs/schemes/batch-settlement/scheme_batch_settlement_svm.md L121-127 and L1320-1325; the order is the steward SDK's, typescript/packages/mechanisms/svm/src/payment-channels/open.ts:464-467, and the text its batch-settlement/receiverBinding.ts:19 and test/unit/batch.receiverAuthorizer.test.ts, \"round-trips the binding memo and rejects anything else\", at the same commit). ES5 is a landed opening read by recover, landedErr the error it is read landed with; transactionV1's statusRows read the stock version-1 opening back, and the read's own cases are in svm-read.json. transactionV1's statusRows give, where they read from one, the position at issue the reference states (position: the slot and that slot's blockhash, the message's, at 1,000 on the read-back chain), which the option states in extra.legalContextPosition and reference gives; no row gives a position in its query. transactionV1.positionAtIssue holds reference's rows on an option stating it. EB7's laterDeposit, laterDepositByPayer and plantOtherContract, each a transaction that is not this deposit, answer pending instrument-live, with no range left (rangeLeft false): the reader's log query lists the receipt's logs and its latest head is its safe one, so the search reads to that head, and the deposit authorization's nonce reads unused at the final mark and at the latest head, whose times are before its validBefore (read-status rules 13 and 22). EB10 is the scheme's refund-authorizer mode, its values from the stock @x402/evm 2.31.0 client as its case states. transactionV1 is the version-1 transaction (SIMD-0385) the stock @x402/svm 2.31.0 client writes, run offline as its case states; its landed wire adds the fee payer's signature made with @noble/curves 2.4.0.",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "Hprime": "0xa52d159f262b2c6ddb724a61840befc36eb30c88877a4030b65cbe86298449c9",
@@ -443,10 +443,15 @@
   "case": "bound and the channel members. expectVoucherPayload and expectRefundPayload are buildWithin's completes for fixed.evm.config at maxClaimableAmount 1000 with EB2.signature, without and with refund {amount refundAmount}, written by hand from x402-foundation/x402 751590a2, specs/schemes/batch-settlement/scheme_batch_settlement_evm.md L166-190 (type \"voucher\", channelConfig, voucher) and L192-221 (type \"refund\", channelConfig, voucher, amount), wrapped in x402 v2's PaymentPayload (specs/x402-specification-v2.md §5.2.1: x402Version, resource, accepted, payload, then extensions, the document's own, echoed); Python 3.12.3's json.dumps of the object, compact, is its JSON text."
  },
  "EB7": {
-  "case": "status from what landed, with EB3's reference naming the transaction 0xab..ab, on fixture receipts (finalized 100, safe 105); the token's authorizationState for the payer and EB3's deposit nonce reads true from block reader.used where the receipt uses the nonce. The opening is the channel contract's Deposited for EB1's channel in a transaction that consumed the deposit authorization's nonce (USDC's AuthorizationUsed for the payer and that nonce); what moved is the deposit's amount to the channel's receiver, by its Deposited log; a Deposited for the channel with no use of the nonce is a later deposit, an act of another kind; a Deposited from another contract is no act. The reader answers no block and no logs, so no search reads to a head and none is whole",
+  "case": "status from what landed, with EB3's reference naming the transaction 0xab..ab, on fixture receipts (finalized 100, safe and latest 105, block n's time reader.time.base plus n, before the deposit authorization's validBefore); the token's authorizationState for the payer and EB3's deposit nonce reads true from block reader.used where the receipt uses the nonce. The opening is the channel contract's Deposited for EB1's channel in a transaction that consumed the deposit authorization's nonce (USDC's AuthorizationUsed for the payer and that nonce); what moved is the deposit's amount to the channel's receiver, by its Deposited log; a Deposited for the channel with no use of the nonce is a later deposit, an act of another kind; a Deposited from another contract is no act. The reader's log query lists the receipt's logs, in its block, under the transaction the reference names, so the search reads to the latest head",
   "reader": {
    "finalized": "100",
    "safe": "105",
+   "latest": "105",
+   "time": {
+    "base": "1790000000",
+    "perBlock": "1"
+   },
    "used": "100"
   },
   "fullCall": {
@@ -523,7 +528,7 @@
    }
   },
   "laterDeposit": {
-   "case": "the full call's Deposited alone, with no use of the deposit nonce and no transfer of the payer's, and the nonce unused: a later deposit into the channel that names no signer, since the channel contract's deposit takes any non-zero collector and checks only that its own balance rose by the amount (x402-foundation/x402 f8f83309, contracts/evm/src/x402BatchSettlement.sol L200-231); a foreign item under another account's signature; the value unused, the search not whole",
+   "case": "the full call's Deposited alone, with no use of the deposit nonce and no transfer of the payer's, and the nonce unused: a later deposit into the channel that names no signer, since the channel contract's deposit takes any non-zero collector and checks only that its own balance rose by the amount (x402-foundation/x402 f8f83309, contracts/evm/src/x402BatchSettlement.sol L200-231); a foreign item under another account's signature; the value unused before its validBefore: instrument-live",
    "receipt": {
     "status": 1,
     "blockNumber": "100",
@@ -541,8 +546,11 @@
    },
    "expect": {
     "state": "pending",
-    "reason": "search-incomplete",
+    "reason": "instrument-live",
     "rangeLeft": false,
+    "search": {
+     "block": "101"
+    },
     "foreign": [
      {
       "transaction": "0xabababababababababababababababababababababababababababababababab",
@@ -564,7 +572,7 @@
    }
   },
   "laterDepositByPayer": {
-   "case": "the full call's Deposited with the payer's Transfer of its amount to the ERC-3009 deposit collector before it, no use of the deposit nonce, and the nonce unused: a later deposit into the channel by the payer's own act, the collector moving only what the payer signed, a foreign item of another kind; the value unused, the search not whole",
+   "case": "the full call's Deposited with the payer's Transfer of its amount to the ERC-3009 deposit collector before it, no use of the deposit nonce, and the nonce unused: a later deposit into the channel by the payer's own act, the collector moving only what the payer signed, a foreign item of another kind; the value unused before its validBefore: instrument-live",
    "receipt": {
     "status": 1,
     "blockNumber": "100",
@@ -591,8 +599,11 @@
    },
    "expect": {
     "state": "pending",
-    "reason": "search-incomplete",
+    "reason": "instrument-live",
     "rangeLeft": false,
+    "search": {
+     "block": "101"
+    },
     "foreign": [
      {
       "transaction": "0xabababababababababababababababababababababababababababababababab",
@@ -615,7 +626,7 @@
    }
   },
   "plantOtherContract": {
-   "case": "a Deposited for EB1's channel from another contract than the channel contract: no act; the nonce unused",
+   "case": "a Deposited for EB1's channel from another contract than the channel contract: no act; the nonce unused before its validBefore: instrument-live",
    "receipt": {
     "status": 1,
     "blockNumber": "100",
@@ -642,8 +653,11 @@
    },
    "expect": {
     "state": "pending",
-    "reason": "search-incomplete",
+    "reason": "instrument-live",
     "rangeLeft": false,
+    "search": {
+     "block": "101"
+    },
     "foreign": []
    }
   }
@@ -714,7 +728,7 @@
   ]
  },
  "EB10": {
-  "case": "the scheme's refund-authorizer mode, which the stock @x402/evm 2.31.0 client marks by extra.voucherManager \"facilitator\" and a non-zero extra.refundAuthorizer (dist/esm/chunk-AEYKXGQA.mjs:232-250, buildChannelConfig) and the stock server announces (dist/esm/batch-settlement/server/index.mjs:2412-2423). The channel salt is the stock client's packing, the entropy's first 12 bytes, or its last 12 where those are zero, then the refund authorizer's 20 bytes (packRefundAuthorizerSalt, dist/esm/chunk-7DJ4WEQ5.mjs:218-223); H is the deposit authorization's salt, from which the ERC-3009 nonce is keccak256(abi.encode(channelId, salt)) (buildErc3009DepositNonce, dist/esm/chunk-W6ON4LG2.mjs:3-7), or the deposit permit's nonce. refundAuthorizer is Anvil development account 2. Each packing row's expectChannelConfig and expectChannelId are the stock client's buildChannelConfig and computeChannelId for fixed.evm's payer and payer authorizer, the row's entropy as the client's salt and this option, and expectDepositNonce viem 2.57's keccak256 of that encoding for H. Each method's expectPayload is lcp's complete for fixed.evm's choice with authSalt the first row's entropy, signed with fixed.evm's keys (viem's deterministic signatures; digest is viem's hashTypedData of the deposit authorization); input is viem's encodeFunctionData of the stock batchSettlementABI's deposit with that config, the deposit's amount, the method's deposit collector and the collector data the stock facilitator encodes (buildErc3009CollectorData and buildPermit2CollectorData, dist/esm/chunk-W6ON4LG2.mjs:8-31); receipt holds the logs the channel contract and its collectors emit for that call (the token's AuthorizationUsed and Transfers on ERC-3009, Permit2's Transfer from the payer to the channel contract, ChannelCreated and Deposited), encoded with viem's encodeEventTopics; expectStatus and expectRecover are what lcp's read gives for them, the transaction named by transaction, read with reader's marks, the token's authorizationState, or the payer's Permit2 bit, reading used from block reader.used",
+  "case": "the scheme's refund-authorizer mode, which the stock @x402/evm 2.31.0 client marks by extra.voucherManager \"facilitator\" and a non-zero extra.refundAuthorizer (dist/esm/chunk-AEYKXGQA.mjs:232-250, buildChannelConfig) and the stock server announces (dist/esm/batch-settlement/server/index.mjs:2412-2423). The channel salt is the stock client's packing, the entropy's first 12 bytes, or its last 12 where those are zero, then the refund authorizer's 20 bytes (packRefundAuthorizerSalt, dist/esm/chunk-7DJ4WEQ5.mjs:218-223); H is the deposit authorization's salt, from which the ERC-3009 nonce is keccak256(abi.encode(channelId, salt)) (buildErc3009DepositNonce, dist/esm/chunk-W6ON4LG2.mjs:3-7), or the deposit permit's nonce. refundAuthorizer is Anvil development account 2. Each packing row's expectChannelConfig and expectChannelId are the stock client's buildChannelConfig and computeChannelId for fixed.evm's payer and payer authorizer, the row's entropy as the client's salt and this option, and expectDepositNonce viem 2.57's keccak256 of that encoding for H. Each method's expectPayload is lcp's complete for fixed.evm's choice with authSalt the first row's entropy, signed with fixed.evm's keys (viem's deterministic signatures; digest is viem's hashTypedData of the deposit authorization); input is viem's encodeFunctionData of the stock batchSettlementABI's deposit with that config, the deposit's amount, the method's deposit collector and the collector data the stock facilitator encodes (buildErc3009CollectorData and buildPermit2CollectorData, dist/esm/chunk-W6ON4LG2.mjs:8-31); receipt holds the logs the channel contract and its collectors emit for that call (the token's AuthorizationUsed and Transfers on ERC-3009, Permit2's Transfer from the payer to the channel contract, ChannelCreated and Deposited), encoded with viem's encodeEventTopics; expectStatus and expectRecover are what lcp's read gives for them, the transaction named by transaction, read with reader's marks, its latest head and its blocks' times, its log query listing receipt's logs under transaction, the token's authorizationState, or the payer's Permit2 bit, reading used from block reader.used",
   "refundAuthorizer": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
   "option": {
    "scheme": "batch-settlement",
@@ -765,6 +779,11 @@
   "reader": {
    "finalized": "100",
    "safe": "105",
+   "latest": "105",
+   "time": {
+    "base": "1790000000",
+    "perBlock": "1"
+   },
    "used": "100"
   },
   "transaction": "0xefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",

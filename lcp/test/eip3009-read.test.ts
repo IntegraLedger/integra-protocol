@@ -48,8 +48,10 @@ const TYPES = {
 const payer = privateKeyToAccount("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80");
 const other = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
 
-const NETWORK = "eip155:84532" as const;
-const CHAIN_ID = 84532;
+// BNB Smart Chain: a network the block walk does not cover (the profile eip155-block-walk, rule 4), so that the read's
+// search is its log listing, the subject of these tests; the walk's own are evm-block-walk-proves-absence.test.ts.
+const NETWORK = "eip155:56" as const;
+const CHAIN_ID = 56;
 const ASSET = "0x036cbd53842c5426634e7929541ec2318f3dcf7e" as Hex;
 const OTHER_TOKEN = "0x00000000000000000000000000000000000c0de1" as Hex;
 const PAYEE = "0x209693bc6afc0c5328ba36faf03c514ef312287c" as Hex;

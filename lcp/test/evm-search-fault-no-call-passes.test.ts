@@ -14,7 +14,9 @@ const ABI = parseAbi([
   "event AuthorizationUsed(address indexed authorizer, bytes32 indexed nonce)",
   "event Transfer(address indexed from, address indexed to, uint256 value)",
 ]);
-const NETWORK = "eip155:84532" as const;
+// BNB Smart Chain: a network the block walk does not cover (the profile eip155-block-walk, rule 4), so that the read's
+// search is its log listing, the subject of these tests; the walk's own are evm-block-walk-proves-absence.test.ts.
+const NETWORK = "eip155:56" as const;
 const ASSET = "0x036cbd53842c5426634e7929541ec2318f3dcf7e" as Hex;
 const PAYER = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266" as Hex;
 const PAYEE = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as Hex;

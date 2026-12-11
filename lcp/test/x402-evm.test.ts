@@ -37,6 +37,7 @@ import {
   type Unsigned,
 } from "../src/x402.js";
 import { rowsOf } from "./rows.js";
+import { UNSERVED_EVM } from "./unserved.js";
 
 // SHA-256("abc"), FIPS 180-2.
 const H = "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" as const;
@@ -446,6 +447,7 @@ describe("V6 status and recover", () => {
     logs,
   });
   const reader = (r: EvmReceipt | null | Error): EvmReader => ({
+    ...UNSERVED_EVM,
     network: "eip155:84532",
     receipt: async () => {
       if (r instanceof Error) throw r;

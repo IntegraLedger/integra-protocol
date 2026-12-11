@@ -50,6 +50,11 @@ const TOKENS: Readonly<Record<string, Hex>> = {
 const LANE = 7n;
 /** The final block, and the latest: beyond the read's sixteen pages where the case leaves the search open. */
 const FINAL = 1000n;
+/**
+ * The headers a node serves a call where the case leaves the search open: 64 calls of the walk read 65,536 blocks, short
+ * of the latest head, so the walk, the search a `failed` rests on, has range left too (eip155-block-walk rule 12).
+ */
+const SHORT_PAGE = 1024;
 /** Block b's timestamp: one second a block. */
 const T0 = 1_800_000_000n;
 const timestamp = (b: bigint): bigint => T0 + b;
@@ -171,13 +176,13 @@ class Mapping {
 }
 
 /**
- * Whether a case is read through a reader with the block walk's members (the profile `eip155-block-walk`; NETWORK is one
- * it lists) and from a position: a case at coverage `full` whose search, read whole, proves absence. The walk runs only
- * from the position at issue the reference states, as MPP states the `finalized` block at issue, so such a case that
- * gives none is read
- * from block 0, below every block a case places (no case places a transaction below block 10), the chain as it stood
- * when H was made. Every other case is read as it is given, one that gives no position through the listing alone, which
- * proves no absence; and a case whose facts give no position (`start` `none`) is read with none (read-status rule 28).
+ * Whether a case is read from a position though it gives none: a case at coverage `full` whose search, read whole, proves
+ * absence. Every case is read through a node that serves the block walk's members (the profile `eip155-block-walk`;
+ * NETWORK is one it lists), and the walk runs only from the position at issue the reference states, as MPP states the
+ * `finalized` block at issue, so such a case that gives none is read from block 0, below every block a case places (no
+ * case places a transaction below block 10), the chain as it stood when H was made. Every other case is read as it is
+ * given; one whose facts give no position (`start` `none`) is read with none, through the listing alone, which proves no
+ * absence (read-status rule 28).
  */
 const walks = (c: ReadCase): boolean => c.coverage === "full" && c.facts.search.proven === true && c.facts.start !== "none";
 
@@ -339,7 +344,7 @@ async function splitLedger(c: ReadCase, act: Act, push: boolean) {
       return base.raw(tx);
     },
   };
-  const reader = walks(c) ? walkingReader(listing, { txs, latest }) : listing;
+  const reader = walkingReader(listing, { txs, latest, ...(whole ? {} : { page: SHORT_PAGE }) });
   const ref: TempoSplitRef = {
     network: NETWORK,
     payer: ADDRESS.payer,
@@ -376,6 +381,22 @@ const OTHERS_CONSUMER = [
   "a transaction that consumed the value at or before the position given, the search for H read whole through a listing",
 ];
 
+/**
+ * The cases whose search, read whole through a listing, proves no absence, which cannot arise on the four pairings that
+ * live on Tempo alone: Tempo and Moderato are networks the block walk covers from their first block, and from the
+ * position at issue each read always walks.
+ */
+const LISTED = {
+  lapsed: "the validity passed with the value unconsumed and the search for H read whole through a listing that proves no absence",
+  ownFailed: "the payer's own transaction with a failed result that consumed the value, the search read whole through a listing that proves no absence",
+  failedNoH: "a failed result that consumed the value, of a transaction of the payer's that carries no H, the search read whole through a listing that proves no absence",
+} as const;
+const WALKS_WHY =
+  "by the case's words, on the four pairings that live on Tempo alone, since Tempo and Moderato are networks the block " +
+  "walk covers from their first block, and from the position at issue the read always walks, the walk, read whole, " +
+  "proving absence, so a search read whole through a listing that proves none cannot arise; a node that refuses the " +
+  "walk's headers or blocks' receipts never finishes it and is never answered `absence-unproven`";
+
 /** The cases whose name opens with `words`, on both acts, as one statement; a phrase no case opens with is a fault. */
 function opening(words: string, stated: string): Inapplicable[] {
   const found = READ_STATUS.cases.filter((c) => c.case.startsWith(words)).map((c) => ({ case: c.case, stated }));
@@ -408,6 +429,7 @@ const BOTH: Inapplicable[] = [
         "`currency` that carries H, held or not (rules 7 and 11), so no act of its kind moves another asset alone",
     ),
   ),
+  ...[LISTED.lapsed, LISTED.ownFailed, LISTED.failedNoH].flatMap((words) => opening(words, STATED(WALKS_WHY))),
   ...OTHERS_CONSUMER.flatMap((words) =>
     opening(
       words,
@@ -582,7 +604,7 @@ async function sessionTempoLedger(c: ReadCase, act: Act) {
       return base.call(to, data, block);
     },
   };
-  const reader = walks(c) ? walkingReader(listing, { txs, latest }) : listing;
+  const reader = walkingReader(listing, { txs, latest, ...(f.search.whole ? {} : { page: SHORT_PAGE }) });
   const ref: SessionRef = {
     network: NETWORK as SessionRef["network"],
     payee: ADDRESS.payee,
@@ -626,6 +648,7 @@ const SESSION_TEMPO: Inapplicable[] = [
     "a read that did not read the value at the latest head",
     STATED("on `session/tempo`, since it reads the value at `latest` whenever it reads it at `finalized`", "mpp-session-evm-tempo.md, rule 8"),
   ),
+  ...[LISTED.lapsed, LISTED.ownFailed, LISTED.failedNoH].flatMap((words) => opening(words, STATED(WALKS_WHY, "mpp-session-evm-tempo.md, rule 8"))),
   ...opening("each transfer of what moved is named by its transaction and its place", SESSION_ONE_DEPOSIT),
   ...opening("an act carrying H that names no account", SESSION_ONE_DEPOSIT),
   ...OTHERS_CONSUMER.flatMap((words) =>
@@ -806,7 +829,7 @@ async function activationLedger(c: ReadCase, act: Act) {
       return base.call(to, data, block);
     },
   };
-  const reader = walks(c) ? walkingReader(listing, { txs, latest, keepsFailedLogs: true }) : listing;
+  const reader = walkingReader(listing, { txs, latest, keepsFailedLogs: true, ...(f.search.whole ? {} : { page: SHORT_PAGE }) });
   const ref: SessionRef = {
     network: NETWORK as SessionRef["network"],
     payee: ADDRESS.payee,
@@ -839,6 +862,9 @@ const SUBSCRIPTION: Inapplicable[] = [
   ),
   ...opening("an act the read cannot place against the position given", STATED(PLACED, "mpp-session-evm-tempo.md, rule 8")),
   ...opening("an item the search could not decode that gives no position", STATED(PLACED, "mpp-session-evm-tempo.md, rule 8")),
+  // The payer's own failed result, read whole through a listing, arises here: a reverted activation is answered
+  // `absence-unproven`, beside which the walk proves no absence (below).
+  ...[LISTED.lapsed, LISTED.failedNoH].flatMap((words) => opening(words, STATED(WALKS_WHY, "mpp-session-evm-tempo.md, rule 8"))),
   ...[
     "the payer's own transaction with a failed result that consumed the value: transaction-failed",
     "a failed result that left the value unconsumed, its validity passed and the search read whole: instrument-unused",

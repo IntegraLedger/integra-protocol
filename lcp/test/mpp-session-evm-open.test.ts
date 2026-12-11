@@ -15,6 +15,7 @@ import { place, sessionEvm, withPosition, type IssuePosition, type MppChallenge,
 import { ledgerReader } from "./eip155-tempo-mpp-ledger.js";
 import { H, challenge, link, load, withBigints } from "./mpp-fixtures.js";
 import { rowsOf } from "./rows.js";
+import { UNSERVED_EVM } from "./unserved.js";
 
 const E = load("mpp-session-evm.json");
 const f = E.fixed;
@@ -31,6 +32,7 @@ type Body = Omit<EvmTransaction, "hash">;
 
 function reader(tx: Body | null | "error", receipt: Receipt = R.receipt): EvmReader {
   return {
+    ...UNSERVED_EVM,
     network: `eip155:${f.chainId}`,
     receipt: async (hash) =>
       hash === R.hash ? { transactionHash: R.hash, status: receipt.status, blockNumber: BigInt(receipt.blockNumber), logs: receipt.logs } : null,
@@ -254,6 +256,7 @@ describe("ES9 recover: the salt of the opening's own open call", () => {
     const counted = (r: EvmReader) => {
       const seen: string[] = [];
       const c: EvmReader = {
+        ...UNSERVED_EVM,
         network: r.network,
         receipt: async (h) => (seen.push("receipt"), r.receipt(h)),
         blockNumber: async (tag) => (seen.push("blockNumber"), r.blockNumber(tag)),

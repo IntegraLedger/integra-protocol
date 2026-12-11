@@ -15,7 +15,9 @@ import { readerOf, wordOf, type Chain, type ChainTx } from "./evm-chain.js";
 import { ledgerReader, type LedgerSpec, type LedgerTx } from "./eip155-tempo-mpp-ledger.js";
 import { issuedAt } from "./evm-blocks.js";
 
-const NETWORK = "eip155:84532" as const;
+// BNB Smart Chain: a network the block walk does not cover (the profile eip155-block-walk, rule 4), so that the read's
+// search is its log listing, the subject of these tests; the walk's own are evm-block-walk-proves-absence.test.ts.
+const NETWORK = "eip155:56" as const;
 const PAYER = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266" as Hex;
 
 describe("x402/exact/eip155/eip3009: the carried transaction is the one the reference names", () => {

@@ -43,6 +43,7 @@ import { REFUSAL_CODES } from "../src/internal/codes.js";
 import { readToRepeat } from "../src/refusal.js";
 import { load } from "./mpp-fixtures.js";
 import { rowsOf } from "./rows.js";
+import { UNSERVED_EVM } from "./unserved.js";
 
 const BASE = "eip155:84532";
 const TEMPO = "eip155:42431";
@@ -214,6 +215,7 @@ const ROWS: Row[] = [
  */
 function reader(network: string, f: Failure, finalized: bigint | "fails", safe: bigint | "fails", marks: string[]): EvmReader {
   return {
+    ...UNSERVED_EVM,
     network: network as EvmReader["network"],
     receipt: async (tx) => ({ transactionHash: tx, status: f.reverted ? 0 : 1, blockNumber: BLOCK, logs: f.logs }),
     blockNumber: async (tag) => {

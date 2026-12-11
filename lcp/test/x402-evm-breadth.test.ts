@@ -63,6 +63,7 @@ import { readerOf } from "./evm-chain.js";
 import { agreedBy } from "./evm-agreed.js";
 import { rowsOf } from "./rows.js";
 import { issuedAt } from "./evm-blocks.js";
+import { UNSERVED_EVM } from "./unserved.js";
 
 const load = (name: string) => JSON.parse(readFileSync(new URL(`../vectors/${name}`, import.meta.url), "utf8"));
 const P2 = load("x402-exact-eip155-permit2.json");
@@ -129,6 +130,7 @@ function readerFor(
   calls: { to: string; data: string; block: string }[] = [],
 ): EvmReader {
   return {
+    ...UNSERVED_EVM,
     network: at.network as `eip155:${string}`,
     receipt: async (tx) => (r === null ? null : { transactionHash: tx, status: r.status, blockNumber: BigInt(r.blockNumber), logs: r.logs }),
     blockNumber: async (tag) => BigInt(tag === "finalized" ? at.finalized : at.safe),
@@ -685,6 +687,7 @@ describe("recover on the Permit2 pairings", () => {
     const seen: string[] = [];
     const r = permit2Reader(P2.EV6.transferAt100, P2.EV6, EXACT_PERMIT2_PROXY, []);
     const counted: EvmReader = {
+      ...UNSERVED_EVM,
       network: r.network,
       receipt: async (h) => (seen.push("receipt"), r.receipt(h)),
       blockNumber: async (t) => (seen.push("blockNumber"), r.blockNumber(t)),

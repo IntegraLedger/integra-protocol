@@ -3,13 +3,16 @@
 // The read kit's forms of this family arrange each case of read-status.json on such a ledger; a constructed ledger is
 // marked as one, so that it is never taken for a recorded answer of an endpoint. As a node does, it names a transaction
 // whose signed bytes it holds by keccak256 of those bytes, and holds only forms that land on a chain: a Tempo sponsored
-// payment as the `0x76` transaction its fee payer co-signed, never the `0x78` envelope its sender hands a fee payer.
+// payment as the `0x76` transaction its fee payer co-signed, never the `0x78` envelope its sender hands a fee payer. The
+// block walk's headers and receipts are not served here (`walkingReader` serves them over a ledger's blocks, and
+// `NO_WALK` refuses them as a node does; test/unserved.ts).
 import { keccak256 } from "viem";
 import type { Hex } from "../src/evm-abi.js";
 import type { EvmLog, EvmReceipt, EvmTransaction } from "../src/evm.js";
 import { ReaderError } from "../src/evm.js";
 import { atIssue } from "./evm-blocks.js";
 import type { EvmLogEntry, EvmSearchReader } from "../src/mpp.js";
+import { unserved } from "./unserved.js";
 import type { CaseMark } from "./read-kit/form.js";
 
 /** This ledger is constructed, not recorded from an endpoint. */
@@ -125,6 +128,8 @@ export function ledgerReader(spec: LedgerSpec): EvmSearchReader & { readonly cal
       const t = byHash(tx);
       return t === undefined || !visible(t) || t.raw === undefined ? null : t.raw;
     },
+    headers: unserved("headers"),
+    blockReceipts: unserved("blockReceipts"),
   };
 }
 

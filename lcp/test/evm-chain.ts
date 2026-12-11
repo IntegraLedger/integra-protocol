@@ -2,9 +2,12 @@
 // transactions with their receipts and inputs, `eth_getLogs` over them by address and topics, `eth_call` by a handler,
 // a widest range the endpoint takes, and a lowest block it holds. A block's hash is the constructed one of
 // evm-blocks.ts (`atIssue`), which a position at issue there states. Every answer is built from these, so a read sees one
-// consistent ledger; nothing here is a recorded endpoint's answer.
+// consistent ledger; nothing here is a recorded endpoint's answer. The block walk's headers and receipts are not served
+// here (`walkingReader` serves them over a ledger's blocks, and `NO_WALK` refuses them as a node does), nor the signed
+// bytes of a transaction the ledger gives none (test/unserved.ts).
 import { atIssue } from "./evm-blocks.js";
 import { ReaderError, type EvmLog, type EvmLogEntry, type EvmReader, type EvmTransaction, type Hex } from "../src/evm.js";
+import { unserved } from "./unserved.js";
 
 /** A transaction of the constructed ledger: its hash, block, result, logs, and the body `eth_getTransactionByHash` gives. */
 export interface ChainTx {
@@ -17,6 +20,8 @@ export interface ChainTx {
   readonly from?: Hex;
   readonly to?: Hex | null;
   readonly input?: Hex;
+  /** Its signed bytes, whose keccak-256 is its hash, where the ledger gives them. */
+  readonly raw?: Hex;
 }
 
 /** The constructed ledger. */
@@ -36,8 +41,6 @@ export interface Chain {
   readonly logsFault?: () => Error;
   /** A failure the read of the `finalized` head gives instead of an answer, or `malformed`, an answer that is no block. */
   readonly headFault?: () => Error | "malformed";
-  /** Absent members of the reader: `logs` or `block`. */
-  readonly without?: readonly ("logs" | "block")[];
 }
 
 const lower = (s: string): string => s.toLowerCase();
@@ -47,6 +50,7 @@ export function readerOf(c: Chain): EvmReader & { readonly asked: string[] } {
   const asked: string[] = [];
   const byHash = new Map(c.txs.map((t) => [lower(t.hash), t]));
   const mark = (tag: "latest" | "safe" | "finalized"): bigint => c.heads[tag];
+  const unservedRaw = unserved("raw");
   const reader: EvmReader & { asked: string[] } = {
     asked,
     network: c.network,
@@ -68,9 +72,7 @@ export function readerOf(c: Chain): EvmReader & { readonly asked: string[] } {
       if (c.call === undefined) throw new ReaderError("transport", "no call handler");
       return c.call(to, data, block);
     },
-  };
-  if (!(c.without ?? []).includes("logs")) {
-    reader.logs = async (f) => {
+    logs: async (f) => {
       asked.push(`logs ${f.address ?? "*"} ${f.fromBlock}-${f.toBlock}`);
       if (c.logsFault !== undefined) throw c.logsFault();
       if (c.maxRange !== undefined && f.toBlock - f.fromBlock + 1n > c.maxRange) throw new ReaderError("too-large");
@@ -86,10 +88,8 @@ export function readerOf(c: Chain): EvmReader & { readonly asked: string[] } {
         });
       }
       return out;
-    };
-  }
-  if (!(c.without ?? []).includes("block")) {
-    reader.block = async (at) => {
+    },
+    block: async (at) => {
       asked.push(`block ${at}`);
       if (at === "finalized" && c.headFault !== undefined) {
         const f = c.headFault();
@@ -100,8 +100,18 @@ export function readerOf(c: Chain): EvmReader & { readonly asked: string[] } {
       if (c.lowest !== undefined && n < c.lowest) throw new ReaderError("history");
       if (n > c.heads.latest) throw new ReaderError("transport", "no such block");
       return { number: n, timestamp: c.time(n), hash: atIssue(n).hash };
-    };
-  }
+    },
+    headers: unserved("headers"),
+    blockReceipts: unserved("blockReceipts"),
+    // A transaction's signed bytes where the ledger gives them; none for one it does not hold; and for one it holds with
+    // no bytes, a read this endpoint does not serve.
+    raw: async (tx) => {
+      asked.push(`raw ${tx}`);
+      const t = byHash.get(lower(tx));
+      if (t === undefined || t.block > c.heads.latest) return null;
+      return t.raw ?? unservedRaw();
+    },
+  };
   return reader;
 }
 

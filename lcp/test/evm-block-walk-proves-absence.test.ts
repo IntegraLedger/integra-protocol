@@ -17,7 +17,7 @@ import { walkBlocks } from "../src/internal/evm-block-walk.js";
 import { proofDigest, searchDigest } from "../src/internal/search-position.js";
 import { tempoSettlementNonce } from "../src/x402.js";
 import { ledgerReader, type LedgerSpec, type LedgerTx } from "./eip155-tempo-mpp-ledger.js";
-import { atIssueElsewhere, blockHash, issuedAt, signedTx, walkingReader, type Blocks } from "./evm-blocks.js";
+import { atIssueElsewhere, blockHash, issuedAt, NO_WALK, signedTx, walkingReader, type Blocks } from "./evm-blocks.js";
 
 /** keccak256("AuthorizationUsed(address,bytes32)") */
 const AUTHORIZATION_USED = "0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5" as Hex;
@@ -53,6 +53,20 @@ const BOUND = "1400";
 const word = (s: string): Hex => encodeAbiParameters([{ type: "string" }], [s]);
 /** The query of a read; the position it starts from is its reference's (`issuedAt`). */
 const query = (search?: EvmCursor): EvmQuery<unknown> => ({ act: "payment", finality: "finalized", ...(search === undefined ? {} : { search }) });
+
+/**
+ * A read through a node that refuses the walk's headers and blocks' receipts (`NO_WALK`), as one that holds no history
+ * does, its log listing beside the walk read to the latest head. The walk begins in the first call and moves nowhere:
+ * the pages moved on, so the answer is `pending`, `search-incomplete`, with range left only while the pages have it, here
+ * none, never `absence-unproven`, which says the search was read whole. The next call, the head where it was, moves the
+ * pages nowhere either: `unreadable` by the refused read's reason (read-status rule 19).
+ */
+async function refusedWalk(read: (reader: EvmReader, q: EvmQuery<unknown>) => Promise<{ state: string; search?: EvmCursor }>, reader: EvmReader): Promise<void> {
+  const first = await read({ ...reader, ...NO_WALK }, query());
+  expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", rangeLeft: false });
+  expect(first.search?.proof?.next, "the walk begun, at the search's start").toBe(first.search?.proof?.from);
+  expect(await read({ ...reader, ...NO_WALK }, query(first.search))).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+}
 /** A transaction of the ledger, named by the hash of its signed bytes, which hold its recipient and call data (`signedTx`). */
 const signed = (tag: string, t: Omit<LedgerTx, "hash" | "raw">): LedgerTx => ({ ...signedTx(tag, t), ...t });
 
@@ -224,9 +238,9 @@ describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s, through a reader tha
   it("settles on the payer's act under another single-use value that the log listing leaves out, which the walk finds", async () => {
     const retry = await p.retry(20n, 84532);
     const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [retry], call: p.calls(undefined, 20n) };
-    // Without the walk's members, as in 0.8.0: the listing leaves the act out, and its absence is unproven.
-    const holedOnly = { ...ledgerReader(spec), logs: walking(spec, {}, retry.hash).reader.logs };
-    expect(await status(issuedAt(p.ref(NETWORK), 10n), holedOnly, query())).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    // Through a node that refuses the walk's reads, the listing that leaves the act out never answers absence-unproven:
+    // `pending`, `search-incomplete`, and then `unreadable`.
+    await refusedWalk((r, q) => status(issuedAt(p.ref(NETWORK), 10n), r, q), walking(spec, {}, retry.hash).reader);
     const { reader, members } = walking(spec, {}, retry.hash);
     expect(await status(issuedAt(p.ref(NETWORK), 10n), reader, query())).toMatchObject({ state: "settled", transaction: retry.hash, finality: "finalized", presented: "no" });
     // The exercise: the walk read the headers from the block at the position, which holds it to its hash, and the act's
@@ -236,7 +250,7 @@ describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s, through a reader tha
 
   it("answers failed, instrument-unused, where nothing landed and the bound passed: the walk, read whole, proves the absence", async () => {
     const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [], call: p.calls() };
-    expect(await status(issuedAt(p.ref(NETWORK), 10n), ledgerReader(spec), query())).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    await refusedWalk((r, q) => status(issuedAt(p.ref(NETWORK), 10n), r, q), ledgerReader(spec));
     const { reader, members } = walking(spec);
     expect(await status(issuedAt(p.ref(NETWORK), 10n), reader, query())).toMatchObject({ state: "failed", reason: "instrument-unused", finality: "finalized" });
     expect(members.asked).toEqual(["headers 10-50"]);
@@ -257,7 +271,7 @@ describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s, through a reader tha
     expect(members.asked).toEqual([]);
   });
 
-  it("answers as 0.8.0 did, absence-unproven, on a network the profile does not list, and through a reader without the members", async () => {
+  it("answers as 0.8.0 did, absence-unproven, on a network the profile does not list", async () => {
     const spec: LedgerSpec = { network: "eip155:56", heads: HEADS, txs: [], call: p.calls() };
     const { reader, members } = walking(spec);
     expect(await status(issuedAt(p.ref("eip155:56"), 10n), reader, query())).toMatchObject({ state: "pending", reason: "absence-unproven" });
@@ -272,7 +286,7 @@ describe("x402/exact/eip155/eip3009, the walk's position across calls", () => {
   it("answers failed, instrument-consumed, where the payer cancelled H on the asset: the walk proves no act asked about landed", async () => {
     const cancelled = cancellation(20n);
     const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [cancelled], call: eip3009Calls(20n) };
-    expect(await status(issuedAt(ref, 10n), ledgerReader(spec), query())).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    await refusedWalk((r, q) => status(issuedAt(ref, 10n), r, q), ledgerReader(spec));
     expect(await status(issuedAt(ref, 10n), walking(spec).reader, query())).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: cancelled.hash });
   });
 
@@ -739,7 +753,9 @@ describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s: the listing's row of
         ? signed("a cancellation no block holds", { block: 25n, status: 1, from: PAYER, to: PERMIT2, input: "0x", logs: [invalidation(NONCE)] })
         : cancellation(25n);
     const listed: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [phantom], call: p.calls() };
-    expect(await status(issuedAt(p.ref(NETWORK), 10n), ledgerReader(listed), query())).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    // The listing alone, on a network the walk does not cover, holds the row, and its absence is unproven.
+    const unwalked = { ...listed, network: "eip155:56" };
+    expect(await status(issuedAt(p.ref("eip155:56"), 10n), ledgerReader(unwalked), query())).toMatchObject({ state: "pending", reason: "absence-unproven" });
     const reader = walkingReader(ledgerReader(listed), { txs: [], latest: HEADS.latest });
     const a = await status(issuedAt(p.ref(NETWORK), 10n), reader, query());
     expect(a).toMatchObject({ state: "failed", reason: "instrument-unused", finality: "finalized" });
@@ -1140,10 +1156,40 @@ describe.each(TWO.map((p) => [p.id, p] as const))("%s: pages that are refused, n
     const { reader } = chainAt({ final: 1990n, latest: 2000n, txs: [], call: p.calls(), logRange: 10n });
     expect(await status(at10(p.ref(NETWORK)), reader, query())).toMatchObject({ state: "failed", reason: "instrument-unused", through: 1990n });
   });
-  it("a reader that serves no log query: failed, through the final head", async () => {
+  it("not served: an endpoint that refuses every log query as history it does not hold: failed, through the final head", async () => {
     const { reader } = chainAt({ final: 1990n, latest: 2000n, txs: [], call: p.calls() });
-    const { logs: _, ...unlisted } = reader;
+    const unlisted = { ...reader, logs: () => Promise.reject(new ReaderError("history", "no log index")) };
     expect(await status(at10(p.ref(NETWORK)), unlisted, query())).toMatchObject({ state: "failed", reason: "instrument-unused", through: 1990n });
+  });
+});
+
+// A node that refuses the reads the walk needs never gives the proof, and is never told it has range left for ever (lead's
+// ruling on 0.9.0). Each call's walk moves nowhere, refused at its start; the pages beside it, from block 11 to the latest
+// head, 200,000, read 80,000 blocks a call (eight pages of 10,000). While they move on the answer is `pending`,
+// `search-incomplete`, with range left while they have range left; once they read to the head and move nowhere, the
+// answer is `unreadable` by the refused read's reason (read-status rule 19).
+describe.each(TWO.map((p) => [p.id, p] as const))("%s: a node that refuses the walk's headers and blocks' receipts", (id, p) => {
+  const status = statusOf(id);
+  it("answers search-incomplete while the pages beside the walk move on, with range left only while they have it, then unreadable", async () => {
+    const spec: LedgerSpec = { network: NETWORK, heads: { finalized: 190_000n, safe: 190_000n, latest: 200_000n }, txs: [], call: p.calls() };
+    const reader = { ...ledgerReader(spec), ...NO_WALK };
+    const answers: { state: string; reason?: string; rangeLeft?: boolean; search?: EvmCursor }[] = [];
+    let search: EvmCursor | undefined;
+    for (let call = 0; call < 6; call++) {
+      const a = (await status(at10(p.ref(NETWORK)), reader, query(search))) as (typeof answers)[number];
+      answers.push(a);
+      if (a.state !== "pending") break;
+      search = a.search;
+    }
+    expect(answers.map((a) => [a.state, a.reason, a.rangeLeft])).toEqual([
+      ["pending", "search-incomplete", true],
+      ["pending", "search-incomplete", true],
+      ["pending", "search-incomplete", false],
+      ["unreadable", "history-gap", undefined],
+    ]);
+    // The pages moved on in each pending call; the walk, begun in the first, never moved from the search's start.
+    expect(answers.slice(0, 3).map((a) => a.search!.block)).toEqual([80_011n, 160_011n, 190_001n]);
+    expect(answers.slice(0, 3).every((a) => a.search!.proof!.next === 11n && a.search!.proof!.from === 11n)).toBe(true);
   });
 });
 

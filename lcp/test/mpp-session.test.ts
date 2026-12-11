@@ -72,6 +72,7 @@ import { H, challenge, link, load, readerFor, topicOf, withBigints, wordOf } fro
 import { viemRead } from "./eip155-tempo-mpp-split-oracle.js";
 import { rowsOf } from "./rows.js";
 import { issuedAt } from "./evm-blocks.js";
+import { UNSERVED_EVM } from "./unserved.js";
 
 const E = load("mpp-session-evm.json");
 const T = load("mpp-session-tempo.json");
@@ -785,6 +786,7 @@ describe("mpp-session-tempo.json", () => {
     const live = readerFor("eip155:42431", T.L1.receipt, block, block);
     const seen: string[] = [];
     const counting: EvmReader = {
+      ...UNSERVED_EVM,
       network: live.network,
       receipt: async (tx) => (seen.push("receipt"), live.receipt(tx)),
       blockNumber: async (tag) => (seen.push("blockNumber"), live.blockNumber(tag)),
@@ -1872,6 +1874,7 @@ describe("mpp-subscription-tempo.json", () => {
     const calls = { n: 0 };
     const settled = readerFor("eip155:42431", { status: 1, blockNumber: "90", logs: [] });
     const counting: EvmReader = {
+      ...UNSERVED_EVM,
       network: settled.network,
       receipt: async (tx) => (calls.n++, settled.receipt(tx)),
       blockNumber: async (tag) => (calls.n++, settled.blockNumber(tag)),
