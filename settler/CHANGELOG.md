@@ -8,14 +8,22 @@ configuration, the answers or the storage.
 
 ### Changed
 
-- The peer dependency is `@integraledger/lcp` `~0.9.0`. lcp 0.9.0's EVM, Tempo, Solana, Algorand and Hedera reads prove
-  absence by walking the chain's blocks, but only from a position the caller gives, at or below the chain as it stood
-  when H was made. No x402 call carries that position to the settler, and a position read at the claim can lie above an
-  act the payer landed under H before it, so the `evm`, `solana`, `algorand` and `hedera` modules give lcp's read no
-  position: no settler read walks, and a read whose search proves absence only by the walk answers `pending`,
-  `absence-unproven`, which the settler holds live, where the walk would answer `failed`. The settler serves no Tempo
-  read. The modules' readers serve the walk's reads all the same (below), for the walk to run once a position from H's
-  issue reaches them.
+- The peer dependency is `@integraledger/lcp` `~0.9.0`. The settler reads no position of its own: every read starts from
+  the position at issue the option states, which lcp's `reference` gives from the option the payment answers as the
+  seller issued it, so that a read whose option states one walks the chain's blocks where lcp's profiles give a walk,
+  and one whose option states none reads as lcp states for a read with no position. `RecordNeeds.position`, the `from`
+  a read was given, the record's `since` column and the `position-unread` entry are removed. The `polkadot` rail alone
+  keeps, before it submits, where its search starts and the head it validated at, in the module's state. The settler
+  serves no Tempo read.
+- Each search position a read gives is stored and handed back whole, to every read of the payment; a body whose read
+  refuses it as another payment's is read from its own option, and never replaces it.
+- The answers the settler's own reads build state lcp 0.9.0's `rangeLeft` on every `pending`, always `false`, since
+  none keeps a search position across calls, and `through` on every `failed`: the EVM escrow the block it read the
+  escrow to, or the `finalized` block for a reverted named transaction, and the Solana `upto` claim the `finalized` slot
+  it read the channel at. A read that names no head answers `pending`, `absence-unproven`. The auth-capture hold read
+  `below-mark` while a gas-key transaction is unmined states lcp's `rangeLeft`.
+- An escrow's capture, void or refund reads its events from the position at issue its requirements carry, the hold's;
+  with none, by its own transactions alone.
 - `viem` 2.58.10, the version lcp and `@x402/evm` 2.31.0 resolve, where the settler kept 2.57.4 beside it: every x402
   EVM verify and settle runs on one viem, as a test holds.
 - The reads of what the chain sizes are each one request of the settler's transport (`requestWhileActive`), read whole
@@ -32,7 +40,17 @@ configuration, the answers or the storage.
   README states it.
 - `evm`: the reader serves lcp's block walk: `headers` by `eth_getBlockByNumber(n, false)`, 100 blocks a JSON-RPC batch;
   `blockReceipts` by `eth_getBlockReceipts`; and `raw` by `eth_getRawTransactionByHash`. A node's JSON-RPC error
-  `-32601`, a method it does not serve, is a refusal of the call (`transport`), never history it lacks.
+  `-32601`, a method it does not serve, is a refusal of the call (`transport`), never history it lacks. Its `block`
+  gives the block's hash, and refuses an answer with none as malformed. The module's `upto` admission hands lcp the
+  requirements with the accepted amount, never the payment's `accepted`. It refuses an `exact` option that names a
+  settlement on Tempo (`extra.tempoSettlement` or `extra.tempoSettlementBinding`), whose `payTo` is the deposit address
+  of Tempo's facilitator, `invalid_payment_requirements`, before x402's class is asked.
+- `xrpl` and `stellar`: the modules no longer write `fromLedger` into lcp's reference, and name the transaction of a
+  payment that had already landed where its option states no position at issue. The XRPL reader answers a ledger's
+  hash by its index (`ledger`), and its transaction lookup reports the validated ledger that holds the transaction
+  (`ledger_index`).
+- `near`: the reader implements `earliestHeight`, from `status`. `starknet`: the reader reads a block's hash by its
+  number and an account's class at a block. `aptos`: the reader reads the block that holds a ledger version.
 - `algorand`: the configuration loses `archival` and gains `algod`, the seller's archival algod, whose blocks lcp's walk
   reads (`GET /v2/status`, `GET /v2/blocks/{round}?format=msgpack`, the bytes as algod sent them, `null` for its 404),
   and `algodToken`, its API token, sent as `X-Algo-API-Token` and named by no log and no error. The reader caps no algod
@@ -54,16 +72,34 @@ configuration, the answers or the storage.
   spent, so a longer keep holds only a final row longer.
 - `solana`: the reader reads a block (`getBlock` at `finalized`, `transactionDetails` `full`, encoding `base64`,
   `maxSupportedTransactionVersion` 255), answering `{ noBlock: true }` where the node answers it holds no block at the
-  slot (-32001, -32004, -32007, -32009, -32014), and `getSlot` with a `minContextSlot`. The module's validity reads
-  `isBlockhashValid` itself.
+  slot (-32001, -32004, -32007, -32009, -32014), and `getSlot`, which takes no `minContextSlot`. The module's validity
+  reads `isBlockhashValid` itself.
 
 ### Fixed
 
-- `solana`: the module gives lcp's read no position, where it gave the node's finalized slot read just before the claim.
-  That slot lies above any transaction an earlier settle sent under the same H, a client retry's first among them, and a
-  read given it answered a sale that transaction paid `failed`: `before-position` where its listing met the transaction,
-  and, through lcp 0.9.0's walk, `instrument-unused` where the listing left it out. With no position the read lists the
-  buyer's account to the end the node lists, settles on any act under H it finds, and walks no block.
+- `solana`: the module no longer gives lcp's read the node's finalized slot read just before the claim. That slot lies
+  above any transaction an earlier settle sent under the same H, a client retry's first among them, and a read given it
+  answered a sale that transaction paid `failed`: `before-position` where its listing met the transaction, and, through
+  lcp 0.9.0's walk, `instrument-unused` where the listing left it out. The read starts from the position at issue the
+  option states; with none it lists the buyer's account to the end the node lists, settles on any act under H it
+  finds, and walks no block.
+- A payment the read shows landed (`below-mark`, `agreement-unshown`) is answered `settlement_pending` naming it, never
+  refused, also where the class's checks refuse it and no claim is held.
+- At coverage `none` (`x402/exact/aptos`, `x402/exact/hedera/transfer-executor`, `x402/upto/xrpl`), a class's success
+  no longer makes the row final; lcp's read does, after the agreement the option states. `x402/upto/xrpl`'s read now
+  reads lcp's channel read, and names the claim on every answer.
+- `erc7710`'s owner-record removal no longer loses its write to the next sale and walks again: the records no longer
+  grow with the sales on a slow node.
+- `near`: a read passes the heights NEAR skipped, and settles a payment after one; a transaction's status and a block's
+  key changes are read whole, whatever their size, and no payer's transaction can exhaust the settler's memory.
+
+### Documentation
+
+- The README and the settler guide state the position at issue and the agreement: one starting point per H, read in
+  the background, on Solana from one `getLatestBlockhash`, on Cardano a block 2,160 deep (432 on Preview); coverage
+  `none`; the settle steps, the record and its storage; and Blockfrost's closing dates (Preview on 2026-12-15, Preprod
+  on 2026-12-30, Mainnet on 2027-01-31), with a Blockfrost-compatible API, such as Demeter's, or Koios in its place,
+  over which `@x402/cardano`'s class sees no confirmation.
 
 ## [0.7.0] - 2026-12-10
 
