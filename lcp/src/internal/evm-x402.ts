@@ -664,8 +664,9 @@ async function factsOf<R extends EvmReadRefBase>(
       whole = s.whole;
       toHead = s.whole;
       // A search read on past the final head answers the block after it, so that the next call reads again whatever lies
-      // above the final mark, which can still change; never before the block it started from.
-      capped = s.at !== undefined && s.at > resume;
+      // above the final mark, which can still change; never before the block it started from. At coverage `none` the
+      // pages are a lookup's companion, and answer where they stopped.
+      capped = spec.coverage === "full" && s.at !== undefined && s.at > resume;
       at = capped ? resume : s.at;
       pages = s.pages;
       span = s.span;

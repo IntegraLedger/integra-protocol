@@ -1072,7 +1072,7 @@ describe.each(TWO.map((p) => [p.id, p] as const))("%s: an act named above the fi
   });
 });
 
-describe("x402/exact/eip155/permit2: the payer's second signature over the presented nonce, a later deadline, named above the final head", () => {
+describe("the payer's second signature over the presented Permit2 nonce, a later deadline, named above the final head", () => {
   // Its proxy's call: permit (token, amount, nonce, deadline), owner, witness (to, validAfter).
   it("the next call's backend is one block behind it: never failed, the bit's two reads its search", async () => {
     const status = statusOf("x402/exact/eip155/permit2");
@@ -1095,6 +1095,18 @@ describe("x402/exact/eip155/permit2: the payer's second signature over the prese
     const two = await status(ref, chainAt({ final: 190n, latest: 199n, txs: [t], call }).reader, query(one.search));
     expect(two.state).toBe("pending");
     expect(await status(ref, chainAt({ final: 290n, latest: 300n, txs: [t], call }).reader, query(two.search))).toMatchObject({ state: "settled", transaction: t.hash });
+  });
+
+  it("mpp/charge/evm/permit2, the payer's later transfer under the presented nonce: never failed, and a later call settles on it", async () => {
+    const p = PERMIT2_CHARGE;
+    const status = statusOf(p.id);
+    const t = permit2Transfer("the payer's later transfer under the same nonce", 200n, NONCE);
+    const call = bitmap([[NONCE, 200n]]);
+    const one = await status(at10(p.ref(NETWORK)), chainAt({ final: 190n, latest: 200n, txs: [t], call }).reader, query());
+    expect(one).toMatchObject({ state: "pending", reason: "below-mark", transaction: t.hash });
+    const two = await status(at10(p.ref(NETWORK)), chainAt({ final: 190n, latest: 199n, txs: [t], call }).reader, query(one.search));
+    expect(two).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(await status(at10(p.ref(NETWORK)), chainAt({ final: 290n, latest: 300n, txs: [t], call }).reader, query(two.search))).toMatchObject({ state: "settled", transaction: t.hash });
   });
 });
 
