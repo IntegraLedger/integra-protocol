@@ -9,13 +9,11 @@
 import { describe, expect, it } from "vitest";
 import type { AtrHash } from "../src/core.js";
 import { exactCardano, type CardanoRef } from "../src/cardano.js";
-import { REF_INPUT, addressOf, bech, readerOf, refFor, txOf, type World } from "./cardano-world.js";
+import { REF_INPUT, addressOf, bech, blockHashAt, readerOf, refFor, txOf, type World } from "./cardano-world.js";
 
 const H = `0x${"ab".repeat(32)}` as AtrHash;
 const TTL = 1090n * 20n;
 const P = txOf({ inputs: [REF_INPUT], outputs: [{ to: "payee", coin: 2000000n }], h: H, ttl: TTL });
-/** A block's hash in Cardano's spelling: 64 hex digits in lower case. Nothing reads it yet. */
-const HASH = "010a72de1932eadc6019318de078277ebb9f0ffd681d5dd8900dd636116b462b";
 const plain = (x: unknown) => JSON.parse(JSON.stringify(x, (_k, v) => (typeof v === "bigint" ? v.toString() : v)));
 
 const world = (over: Partial<World> = {}): World => ({
@@ -29,7 +27,7 @@ const world = (over: Partial<World> = {}): World => ({
   through: 1100n,
   ...over,
 });
-const at = (number: bigint): CardanoRef => ({ ...refFor(P.id, H, "default", TTL), position: { number, hash: HASH } });
+const at = (number: bigint): CardanoRef => ({ ...refFor(P.id, H, "default", TTL), position: { number, hash: blockHashAt(number) } });
 const read = async (w: World, ref: CardanoRef, after: bigint) =>
   plain(await exactCardano.status(ref, readerOf(w), { act: "payment", finality: 10n, after } as never));
 
@@ -51,8 +49,8 @@ describe("the Cardano read starts from the reference's position, never from the 
   it("a reference that states none and a query after 1000, which the indexer does not hold: the read has no position and reads no history", async () => {
     const reader = readerOf(world({ held: 1001n }));
     const heights: bigint[] = [];
-    const slotAt = reader.slotAt.bind(reader);
-    reader.slotAt = async (height) => (heights.push(height), slotAt(height));
+    const blockAt = reader.blockAt.bind(reader);
+    reader.blockAt = async (height) => (heights.push(height), blockAt(height));
     const a = plain(await exactCardano.status(refFor(P.id, H, "default", TTL), reader, { act: "payment", finality: 10n, after: 1000n } as never));
     expect(a).toEqual({ state: "pending", reason: "absence-unproven", search: { from: "1091" }, rangeLeft: false, foreign: [] });
     // The block read below the tip is the final mark's alone, for the TTL: none at the query's 1000.

@@ -328,25 +328,19 @@ describe("lcp's read of the payment, through the module's reader over the node",
 
   /**
    * The module's read of V2 for a row, under an option that states the row's position at issue, which lcp's reference
-   * takes from it, and from that position as the settler's record gives it back.
+   * takes from it, resumed from the row's search position where it gives one.
    */
   async function readRow(row: Row & Record<string, unknown>, txs?: Record<string, string>, search?: unknown) {
     const m = await tronOn(rowNode(row as never, txs));
-    const at = row.position === undefined ? undefined : BigInt(row.position.number);
-    const from = at === undefined ? undefined : { number: at, blockId: `0x${blockId(at)}` };
     return m.record.read(payment(SIGNED, stating(row.position)), {
       deadline: performance.now() + 10_000,
-      ...(from === undefined ? {} : { from }),
       ...(search === undefined ? {} : { search }),
     });
   }
 
   it("answers V4's status rows as the vector states, at the final mark, solidified", async () => {
-    // The settler declares its FullNode archival, as it requires one that keeps the whole history. The option states
-    // the row's position at issue, which lcp's reference takes, and the settler's record gives the read that position
-    // back as a search position; the row whose node answers {} for the block at the position does not arise. A row of
-    // a node not declared archival with no position at issue runs: with no position the read makes no search and needs
-    // no history, and answers as on a node declared archival (read-status rule 18).
+    // The option states the row's position at issue, which lcp's reference takes, and the read starts from it; the row
+    // whose node answers {} for the block at the position is one this stub's node does not give.
     const rows = (V.V4.status as (Row & Record<string, unknown>)[]).filter((r) => (r.finality ?? "solidified") === "solidified" && r.blockAt === undefined);
     expect(rows).not.toHaveLength(0);
     for (const row of rows) {
@@ -390,7 +384,7 @@ describe("lcp's read of the payment, through the module's reader over the node",
         solidHead: row.solid,
         headTop: row.head,
       };
-      const search = row.search as { number: string; blockId: string; skip?: number } | undefined;
+      const search = row.search as { number: string; blockId: string; skip?: number; span?: number } | undefined;
       const read = await readRow(asRow, V.V5.transactions, search && { ...search, number: BigInt(search.number) });
       expect([row.case, plain(read.answer)]).toEqual([row.case, row.expect]);
       await node!.close();
@@ -438,11 +432,28 @@ describe("lcp's read of the payment, through the module's reader over the node",
       if (path.endsWith("/getblockbylimitnext") && range.endNum! - range.startNum! > 50) return HANG;
       return served(path, body);
     });
-    const issued = base.position as Issued;
-    const from = { number: BigInt(issued.number), blockId: `0x${blockId(BigInt(issued.number))}` };
-    const read = await m.record.read(payment(SIGNED, stating(issued)), { deadline: performance.now() + 20_000, from });
+    const read = await m.record.read(payment(SIGNED, stating(base.position as Issued)), { deadline: performance.now() + 20_000 });
     const expected = row.expect as { search: Record<string, unknown> };
     expect(plain(read.answer)).toEqual({ ...expected, search: { ...expected.search, span: 50 } });
+    await node!.close();
+  });
+
+  it("starts at the position at issue the option states, never at the claim: an act the payer signed over H that landed between the two is found", async () => {
+    // The settler read a position of its own at the claim, the last solidified block, and lcp's search started there,
+    // whatever the option stated: the payer's first transaction over H, landed after the option was issued and before
+    // the payment presented was claimed, was never read. V5's row of a transaction the payer signed again over H, in
+    // the range at the solidified level, the claim made once the node's solidified head is past it.
+    const row = (V.V5.status as (Row & Record<string, unknown>)[]).find((r) => r.case.startsWith("a transaction the payer signed again over H to payTo, in the range at the solidified level"))!;
+    const solid = row.solid as { number: string; timestamp: string };
+    const absent = { notFound: true, timestamp: solid.timestamp };
+    const m = await tronOn(rowNode({ ...row, solid: absent, head: absent, solidHead: solid, headTop: row.head as string } as never, V.V5.transactions));
+    const p = payment(SIGNED, stating(row.position));
+    // The record as the core drives it: what the module reads at the claim, where it reads anything, given to the read.
+    const from = m.record.position === undefined ? undefined : await m.record.position(p, { deadline: performance.now() + 10_000 });
+    const read = await m.record.read(p, { deadline: performance.now() + 10_000, ...(from === undefined ? {} : { from }) });
+    expect(row.expect).toMatchObject({ state: "settled", presented: "no" });
+    expect(plain(read.answer)).toEqual(row.expect);
+    expect(m.record.position).toBeUndefined();
     await node!.close();
   });
 
@@ -460,13 +471,11 @@ describe("lcp's read of the payment, through the module's reader over the node",
 
 
 /**
- * V4's row of a node declared archival on which V2 is nowhere, before its lapse: with no position at issue lcp's read
- * makes no search, and its lookups by the id prove no absence, so it answers `absence-unproven`, with no range left,
- * never `instrument-live` (read-status rule 18).
+ * V4's row of a node on which V2 is nowhere, before its lapse: with no position at issue lcp's read makes no search,
+ * and its lookups by the id prove no absence, so it answers `absence-unproven`, with no range left, never
+ * `instrument-live` (read-status rule 18).
  */
-const NOWHERE = V.V4.status.find(
-  (r) => r.case === "the same on a node declared archival, before the lapse: with no position at issue the read makes no search, archival or not, absence-unproven, never instrument-live",
-)!;
+const NOWHERE = V.V4.status.find((r) => r.case.startsWith("nowhere at both lookups, each at the solid head, before the lapse, and no position at issue"))!;
 
 /**
  * A node at which V2 passes `/verify`'s reads, whose broadcast answers `broadcast`, and whose read gives V4's row
@@ -600,14 +609,12 @@ describe("lcp's V2 payment through the settler's /supported, /verify and /settle
     expect(broadcasts()).toBe(1);
   });
 
-  it("answers settlement_pending with the id while lcp's read is live (V4's solid REVERT row), its search starting at the last solidified block read before the broadcast", async () => {
+  it("answers settlement_pending with the id while lcp's read is live (V4's solid REVERT row), the record keeping no position of the settler's own", async () => {
     expect(reverted.expect).toMatchObject({ state: "pending" });
     const base = await settlerOn(settling(reverted as never), 2_000);
     expect(await settle(base)).toEqual({ success: false, errorReason: "settlement_pending", transaction: TXID, network: NETWORK });
-    // The node's latest solidified block before the broadcast is NOWHERE's.
-    const before = (NOWHERE.solidHead as { number: string }).number;
     const row = await db!.pool.query<{ since: unknown; final: boolean }>("SELECT since, final FROM instrument");
-    expect(row.rows).toEqual([{ final: false, since: { number: { $bigint: before }, blockId: `0x${blockId(BigInt(before))}` } }]);
+    expect(row.rows).toEqual([{ final: false, since: null }]);
   });
 
   // A repeat sends the identical transaction again where the read finds nothing landed and the module reads the

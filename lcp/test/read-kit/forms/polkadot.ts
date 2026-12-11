@@ -8,7 +8,8 @@
 // head the reader serves runs through an endpoint whose finalized height is the block before it and whose latest head is
 // the block after it (read-status rule 28), so that a read that held the position to the latest head would search from
 // it; every other case is read from the position at issue its reference states, the case's, or block 1, with the
-// ledger's hash of that block.
+// ledger's hash of that block, its last digit changed where the case's facts give the position under another hash than
+// the block the reader serves.
 import { blake2b } from "@noble/hashes/blake2.js";
 import { toLcpString, type AtrHash } from "../../../src/core.js";
 import type { Act, Moved } from "../../../src/internal/read.js";
@@ -60,15 +61,18 @@ const transferOnly = (asset: number, dest: Uint8Array, amount: number): Uint8Arr
 /** The runtime the profile's call is built by: Polkadot Asset Hub's at spec 2007000, from the store. */
 const RUNTIME = await runtimeFor("statemint-2007000-v16");
 const NOT_LANDED = signed(PAYER, NONCE, encodeProfileCall({ assetId: 1337, dest: PAYEE, amount: 99_999n, remark: REMARK }, RUNTIME));
-/** The reference of the presented extrinsic, with the position at issue its option states where one is given. */
-const refOf = (presented: Uint8Array, position?: bigint): PolkadotRef => ({
+/**
+ * The reference of the presented extrinsic, with the position at issue its option states where one is given: the
+ * ledger's hash of that block, or that hash with its last digit changed where `mismatch`.
+ */
+const refOf = (presented: Uint8Array, position?: bigint, mismatch = false): PolkadotRef => ({
   network: NETWORK,
   payee: PAYEE_SS58,
   signer: hex(PAYER),
   nonce: String(NONCE),
   era: { period: 4, phase: 0 },
   extrinsic: hex(presented),
-  ...(position === undefined ? {} : { position: { number: position, hash: blockHash(position) } }),
+  ...(position === undefined ? {} : { position: { number: position, hash: mismatch ? blockHash(position ^ 1n) : blockHash(position) } }),
 });
 
 type Item = { raw: Uint8Array; record: Omit<PolkadotExtrinsic, "at"> };
@@ -271,10 +275,6 @@ function back(a: PolkadotStatus, m: Made, c: ReadCase): CaseAnswer {
     const carries = JSON.stringify((a.search.undecoded ?? []).map(name)) === carried;
     out["search"] = !carries ? a.search : a.search.next === m.reached ? 42 : Number(a.search.next);
   }
-  // A search read whole keeps a position only to carry the head the chain's validation proved, which the next call
-  // takes back, and the items it could not decode; the case's terms hold no such head, and a case whose search was read
-  // whole gives no position, where the read's is the one the search reached.
-  if (c.facts.search.whole && c.facts.search.at === undefined && out["search"] === 42) delete out["search"];
   if ("undecoded" in a && a.undecoded !== undefined) out["undecoded"] = a.undecoded.map(name);
   return out as CaseAnswer;
 }
@@ -366,16 +366,22 @@ export const forms: readonly DeclaredForm[] = [
   {
     form: {
       subject: "x402/exact/polkadot/lcp-assets-remark",
+      // A search read whole gives the position it reached, the block after the finalized height (the profile, rule 8).
+      reached: true,
+      // The read holds the position at issue to the chain by its block's hash (the profile, rule 8).
+      ties: true,
       arrange: (c: ReadCase, act: Act) => {
         const m = make(c, act);
         if ("inapplicable" in m) return m;
         return {
+          // With no position the read makes no search (read-status rule 18), and gives no position it reached.
+          ...(c.facts.start === "none" ? { searched: false as const } : {}),
           run: async () => {
             const others = (c.query.others ?? []).map((o) =>
               "transaction" in o ? { transaction: [...m.names].find(([, v]) => v === o.transaction)?.[0] ?? o.transaction } : o,
             );
             // A case whose facts give no position runs with a reference that states none (read-status rule 28).
-            const ref = refOf(m.presented, c.facts.start === "none" ? undefined : m.after);
+            const ref = refOf(m.presented, c.facts.start === "none" ? undefined : m.after, c.facts.start === "mismatch");
             const answer = await polkadotStatus({ ...ref, h: H, ...(m.hint === undefined ? {} : { transaction: m.hint }) }, readerOf(m.ledger), {
               act,
               finality: c.query.finality === "final" ? "finalized" : "head",

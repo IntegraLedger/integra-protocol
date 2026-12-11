@@ -43,7 +43,7 @@ describe("the payer's act whose call holds a call the read does not decode, endi
     expect(asked).toContain("extrinsic 100 0");
     // Its zero transfer, which emits no event, is in a call the read does not decode, and no event names the payee: it
     // holds every answer of absence (read-status rule 19), the nonce read consumed and its consumer unread.
-    expect(plain(answer)).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: false, undecoded: [`${blockHash(100n)}-0`], foreign: [] });
+    expect(plain(answer)).toEqual({ state: "pending", reason: "search-incomplete", search: { next: "101", undecoded: [`${blockHash(100n)}-0`] }, rangeLeft: false, undecoded: [`${blockHash(100n)}-0`], foreign: [] });
   });
 });
 
@@ -97,7 +97,7 @@ describe("a block executed by a runtime whose metadata lcp does not decode", () 
     };
     const asked: Asked = [];
     const answer = await polkadotStatus(refOf(PRESENTED, 99n), readerOf(ledger, asked), { act: "payment", finality: "finalized" });
-    expect(plain(answer)).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: false, undecoded: [`${blockHash(100n)}-0`], foreign: [] });
+    expect(plain(answer)).toEqual({ state: "pending", reason: "search-incomplete", search: { next: "101", undecoded: [`${blockHash(100n)}-0`] }, rangeLeft: false, undecoded: [`${blockHash(100n)}-0`], foreign: [] });
     // The runtime of the block and its metadata were read, and the metadata is of a version lcp does not decode.
     expect(asked).toEqual(expect.arrayContaining(["runtime 100", "metadata 100"]));
   });

@@ -385,12 +385,10 @@ describe("lcp's read of the payment, through the module's reader over the node",
     expect(rows).not.toHaveLength(0);
     for (const row of rows) {
       const m = await polkadotOn(rowNode(row));
-      // The option states the row's position at issue, which lcp's reference takes; the settler's record gives that
-      // position back, or the search position the row is read from.
-      const at = row.position === undefined ? undefined : BigInt(row.position.number);
-      const search = row.search === undefined ? { next: (at ?? 0n) + 1n } : { ...row.search, next: BigInt(row.search.next) };
-      const from = at === undefined ? undefined : { after: at, search };
-      const read = await m.record.read(issuedPayment(row), { deadline: performance.now() + 10_000, ...(from === undefined ? {} : { from }) });
+      // The option states the row's position at issue, which lcp's reference takes, and the read starts from it, or
+      // resumes from the row's search position.
+      const search = row.search === undefined ? undefined : { ...row.search, next: BigInt(row.search.next) };
+      const read = await m.record.read(issuedPayment(row), { deadline: performance.now() + 10_000, ...(search === undefined ? {} : { search }) });
       expect([row.case, plain(read.answer)]).toEqual([row.case, row.expect]);
       // Block 100's runtime is read in its parent's state, block 99's: the asked hash shows it, whatever both runtimes
       // decode alike.
@@ -400,6 +398,23 @@ describe("lcp's read of the payment, through the module's reader over the node",
       if (decoded) expect([row.case, asked.includes(99)]).toEqual([row.case, true]);
       await node!.close();
     }
+  });
+
+  it("starts at the position at issue the option states, never at the claim: an act carrying the remark that ran as the payer and landed between the two is found", async () => {
+    // The settler gave lcp's search a start of its own, the finalized head at the claim, whatever the option stated: an
+    // act of the payer's landed after the option was issued and before the claim was never read. V4's row of a
+    // delegate's extrinsic that ran as the payer in block 100, which consumes no nonce of the payer's, so that the
+    // chain still answers V3 valid at the claim, at block 105, once block 100 is final.
+    const landed = V.V4.status.find((r) => r.case.startsWith("proxy.proxy over the profile call, signed by a delegate whose real is the payer"))!;
+    const m = await polkadotOn(rowNode({ ...landed, finalized: "105", head: "105", valid: "105" }));
+    const p = issuedPayment(landed);
+    // The record as the core drives it: what the module reads at the claim, where it reads anything, given to the read.
+    const from = await m.record.position!(p, { deadline: performance.now() + 10_000 });
+    const read = await m.record.read(p, { deadline: performance.now() + 10_000, ...(from === undefined ? {} : { from }) });
+    expect(landed.expect).toMatchObject({ state: "settled", presented: "no" });
+    expect(plain(read.answer)).toEqual(landed.expect);
+    expect(from).toBeUndefined();
+    await node!.close();
   });
 });
 
@@ -465,10 +480,11 @@ describe("lcp's V3 payment through the settler's /supported, /verify and /settle
     const base = await settlerOn(landing());
     expect((await post(`${base}/verify`, request(payment()))).json).toEqual({ isValid: true, payer: PAYER });
     expect(await settle(base)).toEqual(SUCCESS);
-    // The search starts after the finalized head read before the validation, not after the best block validated,
-    // which can be a fork; the validated head is kept, which proves the era's last block.
+    // The option states no position at issue: the search starts after the finalized head read before the validation,
+    // not after the best block validated, which can be a fork; the validated head is kept, which proves the era's last
+    // block.
     const row = await db!.pool.query<{ since: unknown }>("SELECT since FROM instrument");
-    expect(row.rows).toEqual([{ since: { after: { $bigint: "98" }, search: { next: { $bigint: "99" }, validated: { $bigint: "99" } } } }]);
+    expect(row.rows).toEqual([{ since: { next: { $bigint: "99" }, validated: { $bigint: "99" } } }]);
     // x402's exact scheme: a consumed payment is a settlement failure, never a second success.
     expect(await settle(base)).toEqual({ success: false, errorReason: "invalid_transaction_state", transaction: SUCCESS.transaction, network: NETWORK });
     expect(submits()).toBe(1);
@@ -621,9 +637,7 @@ describe("the module's reads of a runtime's metadata", () => {
       if (method === "state_getMetadata") return { result: at2007000.hex };
       return base(method, params);
     });
-    const at = BigInt(row.position!.number);
-    const from = { after: at, search: { next: at + 1n } };
-    const read = await m.record.read(issuedPayment(row), { deadline: performance.now() + 10_000, from });
+    const read = await m.record.read(issuedPayment(row), { deadline: performance.now() + 10_000 });
     // The search holds at block 100, after its bare item, and the next read reads it again, with range left (read-status
     // rule 13); the lapse, whose reference the same refusal leaves unconfirmed, is not answered.
     expect(plain(read.answer)).toEqual({ state: "pending", reason: "instrument-live", search: { next: "100", skip: 1, validated: "50" }, rangeLeft: true, foreign: [] });
@@ -633,11 +647,9 @@ describe("the module's reads of a runtime's metadata", () => {
   it("a second read of a payment through the module parses no metadata again: one reader for the node, whose cache holds each runtime's", async () => {
     const row = rowOf("the signer's extrinsic at the signed nonce, found by the search at block 100, finalized");
     const m = await polkadotOn(rowNode(row));
-    const at = BigInt(row.position!.number);
-    const from = { after: at, search: { next: at + 1n } };
-    const first = await m.record.read(issuedPayment(row), { deadline: performance.now() + 10_000, from });
+    const first = await m.record.read(issuedPayment(row), { deadline: performance.now() + 10_000 });
     const before = node!.calls.length;
-    const second = await m.record.read(issuedPayment(row), { deadline: performance.now() + 10_000, from });
+    const second = await m.record.read(issuedPayment(row), { deadline: performance.now() + 10_000 });
     expect([plain(first.answer), plain(second.answer)]).toEqual([row.expect, row.expect]);
     const again = methodsOf(before);
     expect(again.filter((x) => x.startsWith("state_call Metadata_") || x === "state_getMetadata")).toEqual([]);
@@ -654,7 +666,7 @@ describe("the module's reads of a runtime's metadata", () => {
         ? { error: { code: 4003, message: `Client error: UnknownBlock: State already discarded for ${hashAt(99)}` } }
         : base(method, params),
     );
-    const read = await m.record.read(issuedPayment(row), { deadline: performance.now() + 10_000, from: { after: 99n, search: { next: 100n } } });
+    const read = await m.record.read(issuedPayment(row), { deadline: performance.now() + 10_000 });
     expect(plain(read.answer)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
   });
 });

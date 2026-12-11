@@ -28,7 +28,7 @@ const Q = { act: "payment", finality: "finalized" } as const;
 /** W1's reference, with the position at issue its option states: block 99. */
 const W1_REF = { ...W1.ref, position: issuedAt(99n) };
 const ZERO_EVENTS = [ev.itemCompleted(), W1.remarked, ev.itemCompleted(), ev.batchCompleted(), ev.success()];
-const UNDECODED = { state: "pending", reason: "search-incomplete", rangeLeft: false, undecoded: [`${blockHash(100n)}-0`], foreign: [] };
+const UNDECODED = { state: "pending", reason: "search-incomplete", search: { next: "101", undecoded: [`${blockHash(100n)}-0`] }, rangeLeft: false, undecoded: [`${blockHash(100n)}-0`], foreign: [] };
 const SETTLED = {
   state: "settled",
   transaction: `${blockHash(100n)}-0`,
@@ -337,7 +337,7 @@ describe("D10, D11 and the runtime the build needs", () => {
       ],
     });
     const T = `${blockHash(101n)}-0`;
-    expect(plain(await polkadotStatus(W1_REF, readerOf(ledger(held("westmint-1026003-v16", b))), Q))).toEqual({ ...UNDECODED, undecoded: [T] });
+    expect(plain(await polkadotStatus(W1_REF, readerOf(ledger(held("westmint-1026003-v16", b))), Q))).toEqual({ ...UNDECODED, search: { next: "102", undecoded: [T] }, undecoded: [T] });
     expect(plain(await polkadotStatus(W1_REF, readerOf(ledger("westmint-1026003-v16")), Q))).toMatchObject({ state: "settled", transaction: T });
   });
 });
@@ -359,7 +359,7 @@ describe("D6 and D8: the slots and calls by their shapes", () => {
     const u16 = parseMetadata(metadataOf("statemint-2007000-v16")).body!.types.findIndex((t) => t.def.k === "primitive" && t.def.p === "u16");
     const edited = retyped(b, idAt(b, afterLastName(b, "CheckMortality")), u16);
     expect(layout(edited).signed?.era).toBe("absent");
-    expect(await consumerRead(held("statemint-2007000-v16", edited))).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: false, foreign: [] });
+    expect(await consumerRead(held("statemint-2007000-v16", edited))).toEqual({ state: "pending", reason: "search-incomplete", search: { next: "102", instrument: `${blockHash(100n)}-0` }, rangeLeft: false, foreign: [] });
     // The control: the item read as the instrument's consumer at the position given, whose before-position the search,
     // proving no absence, answers absence-unproven; one not read as the consumer leaves search-incomplete above.
     expect(await consumerRead()).toMatchObject({ state: "pending", reason: "absence-unproven", rangeLeft: false });
@@ -382,7 +382,7 @@ describe("D6 and D8: the slots and calls by their shapes", () => {
     const address32 = withLength(body);
     const ledger: Ledger = { ...consumerLedger(), blocks: new Map([[100n, [{ raw: address32, events: [ev.success()] }]]]) };
     const q = { act: "payment", finality: "finalized" } as const;
-    expect(plain(await polkadotStatus({ ...refOf(signed(PAYER, NONCE, PROFILE), 100n), transaction: `${blockHash(100n)}-0` }, readerOf(ledger), q))).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: false, foreign: [] });
+    expect(plain(await polkadotStatus({ ...refOf(signed(PAYER, NONCE, PROFILE), 100n), transaction: `${blockHash(100n)}-0` }, readerOf(ledger), q))).toEqual({ state: "pending", reason: "search-incomplete", search: { next: "102" }, rangeLeft: false, foreign: [] });
   });
 
   it("D6: MultiAddress::Id holding [u64; 4], 32 bytes that are no account: the signer slot absent, and W1 undecoded", async () => {
