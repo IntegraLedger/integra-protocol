@@ -94,8 +94,8 @@ pending `below-mark`. It never compares the amount: `presented` on a settled ans
 authorization is the one presented. A reader call that rejects, or a reader that declares another network, makes the
 answer `unreadable`, never `failed`. Each rail's marks are in [Reading settlement](./rails.md#reading-settlement).
 
-Before any transaction is named, `status` reads whether the authorization has been used: at the final mark, and,
-through a reader that has `block`, at the latest head. It answers pending `instrument-live` while the authorization is
+Before any transaction is named, `status` reads whether the authorization has been used: at the final mark and at
+the latest head. It answers pending `instrument-live` while the authorization is
 unused at both and still valid. `authorizer(payment)` gives the account whose signature authorises the transfer, and
 `authorizationUsed({ network, authorization }, authorizer, block, reader)` asks the token whether that authorization
 had executed by a given block, with `authorization` built from the reference as the program below builds it. The
