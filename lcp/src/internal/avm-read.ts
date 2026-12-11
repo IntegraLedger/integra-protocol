@@ -13,7 +13,7 @@ import { ALGORAND } from "./data/algorand.js";
 import { addressOf, isAlgorandAddress } from "./avm.js";
 import { blockOf, membersOf, type BlockEntry, type Item } from "./avm-block.js";
 import { isAtIssue } from "./position.js";
-import { digestOf } from "./search-seal.js";
+import { digestOf } from "./search-position.js";
 import { decide, fromReference, type Facts, type Ledger, type Moved, type StatusQuery, type Undecoded, type UnreadableReason } from "./read.js";
 
 /**

@@ -83,7 +83,7 @@ import {
 import { bigintAgreedAt, isAgreedAt, sameBlockHash, UNSHOWN, type Agreed, type AgreedAt } from "./internal/agreed.js";
 import { hederaAgreement, mirrorId } from "./internal/hedera-agreed.js";
 import { x402Payee } from "./internal/payee.js";
-import { digestOf } from "./internal/search-seal.js";
+import { digestOf } from "./internal/search-position.js";
 import type { Entry } from "./internal/registry.js";
 import type { MppChallenge } from "./mpp-challenge.js";
 export type { Broadcaster } from "./internal/broadcaster.js";

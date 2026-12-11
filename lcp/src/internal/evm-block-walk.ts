@@ -18,6 +18,7 @@ import { isObject } from "../fields.js";
 import { rlpBytes, rlpList, rlpUintBytes } from "../rlp.js";
 import { isLog, isReceipt, namesAsked, rejected, type EvmLog, type EvmLogEntry, type EvmReceipt } from "./evm.js";
 import type { UnreadableReason } from "./read.js";
+import { proofDigest } from "./search-position.js";
 
 /**
  * A block header as the walk reads it, from `eth_getHeaderByNumber` or `eth_getBlockByNumber(n, false)`: its number,
@@ -139,37 +140,6 @@ export const EMPTY_TRIE_ROOT = "0x56e81f171bcc55a6ff8345e692c0f86e5b48e01b996cad
 export interface WalkFilter {
   readonly address?: Hex;
   readonly topics: readonly (Hex | null)[];
-}
-
-/**
- * The digest of the search a walk reads: keccak-256 of the RLP list of the network's CAIP-2 id and, for each filter in
- * order, the list of its emitter (empty where it names none) and its topics (each empty where any matches), bytes
- * compared whatever their case; and, where the search is bound to values its filters need not name (`binds`: H, the
- * hash the position at issue states, the single-use value of the instrument presented and its signed bound,
- * `bindWord`), the list of those values, the list absent where it binds none.
- */
-export function searchDigest(network: string, filters: readonly WalkFilter[], binds: readonly Hex[] = []): Hex {
-  const empty = new Uint8Array(0);
-  const items = filters.map((f) =>
-    rlpList([rlpBytes(f.address === undefined ? empty : bytesOf(f.address)!), rlpList(f.topics.map((t) => rlpBytes(t === null ? empty : bytesOf(t)!)))]),
-  );
-  const bound = binds.length === 0 ? [] : [rlpList(binds.map((b) => rlpBytes(bytesOf(b)!)))];
-  return hexOf(keccak(rlpList([rlpBytes(new TextEncoder().encode(network)), rlpList(items), ...bound])));
-}
-
-/** A number a search is bound to, as `searchDigest` takes it: its 32-byte word, and no bytes for one there is none of. */
-export function bindWord(n: bigint | null | undefined): Hex {
-  return n === undefined || n === null ? "0x" : hexOf(uintWord(n));
-}
-
-/** The digest a walk's position carries (`EvmProof.filters`): of its search's digest (`searchDigest`) and of its end. */
-export function proofDigest(search: Hex, end: bigint): Hex {
-  return hexOf(keccak(rlpList([rlpBytes(bytesOf(search)!), rlpBytes(uintWord(end))])));
-}
-
-/** Whether a walk position is one of the search that begins at `start` under the digest `search`, its end unedited. */
-export function isOfSearch(proof: EvmProof, start: bigint, search: Hex): boolean {
-  return proof.from === start && sameHex(proof.filters, proofDigest(search, proof.end));
 }
 
 /** The three bloom bits of an item: from each of the first three byte pairs of its keccak-256, mod 2,048. */

@@ -73,7 +73,8 @@ import type { LcpPattern } from "./x402.js";
 import { authorizationSignatures, decodeEnvelope, EXPIRING_NONCE_KEY, expiringWithoutBound, readsByInclusion, tempoSender, type Inclusion } from "./internal/tempo-envelope.js";
 import { evmTransaction, holds } from "./internal/evm-transaction.js";
 import { SEARCH_PAGE_BLOCKS, search } from "./internal/evm-x402.js";
-import { bindWord, notMet, placeByHash, setAside, walkCovers, walkMet, type EvmBlockReader, type EvmProof, type NotMet, type ValueAt, type WalkFilter, type WalkMet, type Walked as BlocksWalked } from "./internal/evm-block-walk.js";
+import { notMet, placeByHash, setAside, walkCovers, walkMet, type EvmBlockReader, type EvmProof, type NotMet, type ValueAt, type WalkFilter, type WalkMet, type Walked as BlocksWalked } from "./internal/evm-block-walk.js";
+import { bindWord } from "./internal/search-position.js";
 import type { EvmLogEntry } from "./internal/evm-search.js";
 import { historyAt, pastLapse, tempoWalk, walkHold } from "./internal/tempo-walk.js";
 import {

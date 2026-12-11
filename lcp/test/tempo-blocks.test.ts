@@ -37,13 +37,13 @@ import {
   BLOCK_WALK_NETWORKS,
   logsBloom,
   receiptsRoot,
-  searchDigest,
   walkBlocks,
   type EvmBlockReader,
   type EvmBlockReceipt,
   type EvmHeader,
   type WalkFilter,
 } from "../src/internal/evm-block-walk.js";
+import { searchDigest } from "../src/internal/search-position.js";
 import { blockBefore, headerOf, receiptOf } from "./evm-blocks.js";
 
 type Json = Record<string, unknown>;

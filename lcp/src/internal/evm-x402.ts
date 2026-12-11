@@ -60,7 +60,8 @@ import {
   type UnreadableReason,
 } from "./read.js";
 import type { Coverage } from "./registry.js";
-import { bindWord, isOfSearch, memoCalls, notMet, placeByHash, searchDigest, setAside, walkBlocks, walkCovers, walkFloor, walkMet, type EvmBlockReader, type EvmProof, type ValueAt, type Walked, type WalkMet } from "./evm-block-walk.js";
+import { memoCalls, notMet, placeByHash, setAside, walkBlocks, walkCovers, walkFloor, walkMet, type EvmBlockReader, type EvmProof, type ValueAt, type Walked, type WalkMet } from "./evm-block-walk.js";
+import { bindWord, isOfSearch, searchDigest } from "./search-position.js";
 import { signedBody } from "./evm-transaction.js";
 
 /** keccak256("AuthorizationCanceled(address,bytes32)") */

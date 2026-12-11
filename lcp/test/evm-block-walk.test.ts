@@ -10,14 +10,13 @@ import {
   EMPTY_TRIE_ROOT,
   logsBloom,
   receiptsRoot,
-  proofDigest,
-  searchDigest,
   walkBlocks,
   type EvmBlockReader,
   type EvmBlockReceipt,
   type EvmHeader,
   type WalkFilter,
 } from "../src/internal/evm-block-walk.js";
+import { proofDigest, searchDigest } from "../src/internal/search-position.js";
 import { RECORDED, RECORDED_TXS, blockBefore, bloomOf, recorded, recordedTx, rootOf, type RecordedBlock } from "./evm-blocks.js";
 
 const hex = (b: Uint8Array): string => `0x${Buffer.from(b).toString("hex")}`;

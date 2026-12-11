@@ -60,7 +60,8 @@ import { MAX_CHALLENGES } from "./bounds.js";
 import type { AtIssue } from "./position.js";
 import { EIP3009_PRESENTED, eip3009CallsIn, eip3009Spec } from "./evm-eip3009.js";
 import { MAX_SEARCH_PAGES, SEARCH_PAGE_BLOCKS, search, searchDown, spelledAs, statusOf, walkedBody, type Filter } from "./evm-x402.js";
-import { bindWord, isOfSearch, memoCalls, notMet, placeByHash, searchDigest, setAside, walkBlocks, walkCovers, walkFloor, walkMet, type EvmBlockReader, type EvmProof, type NotMet, type ValueAt, type Walked, type WalkMet } from "./evm-block-walk.js";
+import { memoCalls, notMet, placeByHash, setAside, walkBlocks, walkCovers, walkFloor, walkMet, type EvmBlockReader, type EvmProof, type NotMet, type ValueAt, type Walked, type WalkMet } from "./evm-block-walk.js";
+import { bindWord, isOfSearch, searchDigest } from "./search-position.js";
 
 /** keccak256("AuthorizationCanceled(address,bytes32)"), EIP-3009's cancellation of a nonce. */
 export const AUTHORIZATION_CANCELED_TOPIC = keccakHex("AuthorizationCanceled(address,bytes32)");

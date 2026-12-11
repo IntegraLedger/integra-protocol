@@ -15,7 +15,8 @@
 import { isObject } from "../fields.js";
 import type { Hex } from "../evm-abi.js";
 import { positionHeld, type EvmCursor } from "./evm.js";
-import { isOfSearch, searchDigest, walkBlocks, walkFloor, type EvmBlockReader, type EvmProof, type WalkAt, type WalkFilter, type Walked } from "./evm-block-walk.js";
+import { walkBlocks, walkFloor, type EvmBlockReader, type EvmProof, type WalkAt, type WalkFilter, type Walked } from "./evm-block-walk.js";
+import { isOfSearch, searchDigest } from "./search-position.js";
 import type { EvmSearchReader } from "./evm-search.js";
 import type { AtIssue } from "./position.js";
 import type { StatusAnswer } from "./read.js";

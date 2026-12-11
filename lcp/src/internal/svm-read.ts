@@ -14,8 +14,7 @@ import { mppPayee, x402Payee } from "./payee.js";
 import { isAgreedAt, UNSHOWN, type AgreedAt } from "./agreed.js";
 import { bigintAtIssue, type AtIssue, type IssuePosition } from "./position.js";
 import { positionOf as optionPosition } from "./x402.js";
-import { sha256 } from "@noble/hashes/sha2.js";
-import { hexOf } from "../rail-bytes.js";
+import { digestOf } from "./search-position.js";
 import type { PaymentRequirements } from "../x402.js";
 import {
   decode,
@@ -1537,10 +1536,6 @@ function isWalk(w: unknown): boolean {
 
 const DIGEST = /^0x[0-9a-f]{64}$/;
 
-/** `0x` and the SHA-256, as lowercase hex, of a value written as canonical JSON (`canonical`). */
-function digestOf(v: unknown): string {
-  return hexOf(sha256(new TextEncoder().encode(canonical(v))));
-}
 
 /**
  * The search a handle's walk is for (`SvmCursor.for`): the digest of the reference's search keys, its network, payer and
