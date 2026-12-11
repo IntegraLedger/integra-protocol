@@ -370,9 +370,11 @@ describe("x402/auth-capture/eip155: the escrow's read of a later message where t
   const ISSUED = { number: "1000", hash: keccak256(`0x${(1000).toString(16).padStart(64, "0")}`) };
   /**
    * A held payment, its manager on the settler, and the escrow message `step` (a refund after a full capture). The hold's
-   * option states `ISSUED` as its position at issue, unless `stated` is false.
+   * option states `ISSUED` as its position at issue, unless `stated` is false; the caller carries it into each later
+   * message's requirements where `carried`, and where not, the requirements are x402's lifecycle manager's own, which
+   * state none, as a stock deployment sends them.
    */
-  async function held(step: "capture" | "void" | "refund", signer: typeof authorizer | typeof reSigning | "delegated" = authorizer, stated = true) {
+  async function held(step: "capture" | "void" | "refund", signer: typeof authorizer | typeof reSigning | "delegated" = authorizer, stated = true, carried = stated) {
     // A delegated receiver authorizer: the class signs each later message for it, its key the settler's configuration.
     const delegated =
       signer === "delegated"
@@ -385,8 +387,8 @@ describe("x402/auth-capture/eip155: the escrow's read of a later message where t
     const [stored] = await r.scheme.getStorage().list();
     // x402's lifecycle manager builds each later message's requirements anew, without the hold option's position: the
     // caller carries it, where the hold's option states one.
-    const carried = stated ? { legalContextPosition: ISSUED } : undefined;
-    const manager = r.scheme.createLifecycleManager(facilitatorOf(s, settled, false, carried) as never);
+    const carry = stated && carried ? { legalContextPosition: ISSUED } : undefined;
+    const manager = r.scheme.createLifecycleManager(facilitatorOf(s, settled, false, carry) as never);
     const hash = stored!.paymentInfoHash;
     if (step === "refund") expect(await manager.capture(hash, { amount: "1000000" })).toMatchObject({ success: true });
     const send = () =>
@@ -396,7 +398,7 @@ describe("x402/auth-capture/eip155: the escrow's read of a later message where t
         transaction: string;
       }>;
     // The manager's message as it would be sent, kept here and not sent.
-    const keeping = r.scheme.createLifecycleManager(facilitatorOf(s, settled, true, carried) as never);
+    const keeping = r.scheme.createLifecycleManager(facilitatorOf(s, settled, true, carry) as never);
     return { s, settled, send, manager, keeping, hash, before: calls() };
   }
 
@@ -765,9 +767,12 @@ describe("x402/auth-capture/eip155: the escrow's read of a later message where t
     expect(calls()).toEqual([...h.before, "capture"]);
   }, 60_000);
 
-  for (const stated of [true, false] as const) {
-    it(`${stated ? "makes a capture's row final once the payment's void consumed it, its events read from the position at issue the hold's option states" : "keeps a capture pending, never refused, once the payment's void consumed it, where the hold's option states no position: no block bounds where its events start, and no head is read for one"}`, async () => {
-      const h = await held("capture", authorizer, stated);
+  for (const [stated, carried] of [[true, true], [true, false], [false, false]] as const) {
+    it(`${!stated ? "keeps a capture pending, never refused, once the payment's void consumed it, where the hold's option states no position: no block bounds where its events start, and no head is read for one" : carried ? "makes a capture's row final once the payment's void consumed it, its events read from the hold option's position its requirements carry" : "makes a capture's row final once the payment's void consumed it, its requirements x402's manager's, stating no position: its events read from the hold option's position, kept at the hold's settle, which goes once the payment is drained"}`, async () => {
+      const h = await held("capture", authorizer, stated, carried);
+      const keptIssued = async () => (await h.s.state()).filter((r) => r.key.startsWith("issued-for:")).map((r) => r.value);
+      // The hold's settle kept its option's position, where it states one.
+      expect(await keptIssued()).toEqual(stated ? [ISSUED.number] : []);
       // The capture is signed and named, and its send never reaches the node.
       sendFault = "throws";
       const first = await h.send();
@@ -791,6 +796,8 @@ describe("x402/auth-capture/eip155: the escrow's read of a later message where t
         // Never pending for good: the row is final, and the capture refused.
         expect((await h.s.claims()).filter((c) => !c.final), JSON.stringify(answers)).toHaveLength(0);
         expect(answers.at(-1)).toMatchObject({ success: false, errorReason: "invalid_transaction_state" });
+        // The payment is drained (the void left nothing capturable or refundable): the kept position went with it.
+        if (!carried) expect(await keptIssued()).toEqual([]);
       } else {
         // Never refused: the read finds the capture's own transaction nowhere, and searches no events without a start.
         expect(answers.every((a) => !refusal(a as { success: boolean; errorReason?: string })), JSON.stringify(answers)).toBe(true);

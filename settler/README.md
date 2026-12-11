@@ -530,11 +530,13 @@ Each member, one entry per network unless it says otherwise:
   taken and what took it is another transaction of the key, or one signed at that nonce that reverted. Where the
   finalized chain shows one of them executed with the message's event, settled, naming it; otherwise
   `settlement_pending` naming the row's transaction. A lookup that finds nothing decides neither. Where
-  the replay settles nothing, `settlement_pending` (`search-incomplete`), which is not final. A later message's
-  requirements carry the hold option's position only where its caller adds it: x402's lifecycle manager builds them
-  anew, with none. With none, no events are read, the settler reading no block of its own: the message is read by the
-  transactions the record names, and one that another transaction consumed stays `settlement_pending`
-  (`search-incomplete`), never refused. Each final answer is given at the `finalized` block, and one that rests on a transaction's receipt only where that
+  the replay settles nothing, `settlement_pending` (`search-incomplete`), which is not final. x402's lifecycle manager
+  builds a later message's requirements anew, without the hold option's position, so the module keeps it: at the
+  hold's settle, the position at issue the hold's option states, as the seller issued it, in its state by the payment's
+  payer and salt, from which each later message whose requirements state none is read; it goes once the last later
+  message read is final and the payment is drained at the finalized block. Where the hold's option stated none, no
+  events are read, the settler reading no block of its own: the message is read by the transactions the record names,
+  and one that another transaction consumed stays `settlement_pending` (`search-incomplete`), never refused. Each final answer is given at the `finalized` block, and one that rests on a transaction's receipt only where that
   receipt's block, named by its hash, is shown on the finalized chain (an ancestor of the finalized block, from that
   block's own hash: by EIP-2935's history contract, in at most 1,024 hops of 8,190 blocks, each read at the block the
   last one showed, a proof's hops going on from the lowest block an earlier proof showed; then, below the lowest block it shows (where the node does not hold the state the next hop reads, or
@@ -572,9 +574,10 @@ Each member, one entry per network unless it says otherwise:
   reached a node, and whose expected amounts another sender's call left while the escrow would still execute it, stays
   `settlement_pending` until another transaction of the gas key at its nonce is finalized; a node that holds neither
   the receipt of an old transaction nor the events and state of its block (a node that keeps recent history only)
-  leaves a message that landed by it `settlement_pending`; and where the message's requirements state no position at
-  issue, a message that another transaction consumed, or that landed by a transaction whose receipt the node cannot
-  find, stays `settlement_pending` (`search-incomplete`) on every repeat. A channel refund (`batch-settlement`'s `refund`) is read by its
+  leaves a message that landed by it `settlement_pending`; and where the hold's option stated no position at issue, a
+  message that another transaction consumed, or that landed by a transaction whose receipt the node cannot find, stays
+  `settlement_pending` (`search-incomplete`) on every repeat; so does one first presented after the payment was drained
+  and its kept position dropped. A channel refund (`batch-settlement`'s `refund`) is read by its
   receipt: one that mined and reverted is answered `settlement_pending` naming it by every repeat, whatever the depth of
   its block, since a revert moves nothing and consumes nothing, and lcp's `transaction-failed` needs a failed result
   that consumed the single-use value (read-status rule 12); the cost: its row stays live for as long as it is kept. One

@@ -468,10 +468,13 @@ Each member, one entry per network unless it says otherwise:
   event after which the message can never be taken as signed, `invalid_transaction_state` naming it. Where the amounts
   at that block were already past the message, `invalid_transaction_state` naming nothing (`before-position`), once
   that block is finalized; where the replay settles nothing, `settlement_pending` (`search-incomplete`), which is not
-  final. A later message's requirements carry the hold option's position only where its caller adds it: x402's
-  lifecycle manager builds them anew, with none. With none, no events are read, the settler reading no block of its
-  own: the message is read by the transactions the record names, and one that another transaction consumed stays
-  `settlement_pending` (`search-incomplete`), never refused. Each final answer is given at the `finalized` block, and one that rests on a transaction's receipt only where that
+  final. x402's lifecycle manager builds a later message's requirements anew, without the hold option's position, so
+  the module keeps it: at the hold's settle, the position at issue the hold's option states, as the seller issued it,
+  in its state by the payment's payer and salt, from which each later message whose requirements state none is read;
+  it goes once the last later message read is final and the payment is drained at the finalized block. Where the hold's
+  option stated none, no events are read, the settler reading no block of its own: the message is read by the
+  transactions the record names, and one that another transaction consumed stays `settlement_pending`
+  (`search-incomplete`), never refused. Each final answer is given at the `finalized` block, and one that rests on a transaction's receipt only where that
   receipt's block, named by its hash, is shown on the finalized chain (an ancestor of the finalized block, from that
   block's own hash: by EIP-2935's history contract, in at most 1,024 hops of 8,191 blocks, each read at the block the
   last one showed, a proof's hops going on from the lowest block an earlier proof showed; then, below the lowest block it shows (where the node does not hold the state the next hop reads, or
@@ -509,9 +512,9 @@ Each member, one entry per network unless it says otherwise:
   fee too low is sent again only as its same signed bytes, which the node refuses while that fee is too low, so the
   message waits until another transaction of the gas key at its nonce is finalized, and past the payment's
   `authorizationExpiry` (its capture deadline) the capture can no longer land, and that sale is not paid; and where
-  the message's requirements state no position at issue, a message that another transaction consumed, or that landed
-  by a transaction whose receipt the node cannot find, answers `settlement_pending` (`search-incomplete`) on every
-  repeat. A channel refund (`batch-settlement`'s `refund`) is read by its
+  the hold's option stated no position at issue, a message that another transaction consumed, or that landed by a
+  transaction whose receipt the node cannot find, answers `settlement_pending` (`search-incomplete`) on every repeat; so
+  does one first presented after the payment was drained and its kept position dropped. A channel refund (`batch-settlement`'s `refund`) is read by its
   receipt: one the finalized chain shows mined and reverted (its receipt's block, by its hash, shown on the finalized
   chain) is answered `settlement_pending` naming it while its block is above the
   finalized one, and final once that block is finalized, `invalid_transaction_state` naming it, by every repeat. One
