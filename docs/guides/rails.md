@@ -91,6 +91,7 @@ MPP challenge id:       ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0.0
 | | | `x402/batch-settlement/eip155`, `mpp/session/evm` | The channel's salt. See [Channels, sessions and subscriptions](./sessions.md). |
 | | | `mpp/charge/evm/authorization`, `mpp/charge/evm/permit2`, `mpp/charge/usdc/evm`, `mpp/charge/usdc/gateway` | A nonce or salt derived from the MPP challenge id. |
 | | | `mpp/charge/evm/transaction`, `mpp/charge/evm/hash` | The challenge only; the payment transaction carries nothing. |
+| | `x402` | `x402/exact/eip155/tempo-settlement` | The nonce of the EIP-3009 authorization the payer signs to Tempo's deposit address: a digest over the chain, the seller's address on Tempo and H. Tempo's facilitator settles it and pays the seller on Tempo. |
 | | `x402` | `x402/exact/eip155/gateway-batched` | The nonce of the Circle Gateway batched authorization the payer signs: H. Circle settles it in batches, and no public ledger shows it. |
 | Tempo | `tempo` | `mpp/session/tempo`, `mpp/subscription/tempo` | The channel's salt, or the key authorization's witness. |
 | | `mpp` | `mpp/charge/tempo/split-memo`, `mpp/charge/tempo/split-memo/push` | The memo of one `transferWithMemo` call in the payer's signed Tempo transaction: H's 32 bytes, which the challenge places as one split's memo. |
@@ -232,8 +233,9 @@ settles the payment:
   cannot be checked.
 - On the EVM rails and Tempo: a reference whose transaction is not a 32-byte hash, whose binding log or transfer log is
   not of the form its pairing writes, or whose `position`, the position at issue its `reference` takes from the option
-  or challenge, is not a block number (a bigint at or above 0) and a 32-byte hash. `x402/exact/eip155/eip3009` reads H and the token from the reference's `h` and `asset`
-  rather than its binding log, so an `h` that is not a 32-byte hash or an `asset` that is not an address reads the same;
+  or challenge, is not a block number (a bigint at or above 0) and a 32-byte hash. `x402/exact/eip155/eip3009` and
+  `x402/exact/eip155/tempo-settlement` read H and the token from the reference's `h` and `asset` rather than its binding
+  log, so an `h` that is not a 32-byte hash or an `asset` that is not an address reads the same;
   `mpp/charge/evm/transaction` and `mpp/charge/evm/hash` read the token from the reference's `asset`, which their
   transfer log names, so an `asset` that is not an address reads the same.
 - On an MPP EVM or Tempo session or a Tempo subscription: a reference whose `opens`, `opened`, `closes`, `accessKey` or
@@ -265,8 +267,8 @@ succeeds or holds other logs. So what `status` reads from a receipt (a revert, o
 binding log, receive-policy guard, Permit2 nonce use or open call where the pairing looks for one) can decide a
 `failed` answer only when the receipt's block is at or below the reader's `finalized` mark. A failed result read above
 it, or where that mark cannot be read, is `pending`, `below-mark`, and a later read gives the verdict. An EVM
-`recover` (`x402/exact/eip155/eip3009`, `x402/exact/eip155/erc7710-salt`, `x402/exact/eip155/permit2`,
-`x402/upto/eip155/permit2`, `x402/batch-settlement/eip155` and `mpp/session/evm`) places by the same mark a revert and
+`recover` (`x402/exact/eip155/eip3009`, `x402/exact/eip155/tempo-settlement`, `x402/exact/eip155/erc7710-salt`,
+`x402/exact/eip155/permit2`, `x402/upto/eip155/permit2`, `x402/batch-settlement/eip155` and `mpp/session/evm`) places by the same mark a revert and
 each verdict it reads from the receipt, the settle call it finds with the receipt's `Transfer`, or Permit2's nonce
 bitmap at the receipt's block (`evm/no-authorization-use`, `evm/no-leaf`, `evm/no-channel-created`,
 `evm/no-permit2-settle`, `evm/nonce-not-used`, `evm/ambiguous`, and `evm/no-open-call` for an open call whose receipt
@@ -584,9 +586,11 @@ x402/upto/eip155/permit2
 x402/upto/solana
 ```
 
-Two pairings that keep no H on chain have a `recover` that returns the value the transaction carries in H's place,
+Three pairings that keep no H on chain have a `recover` that returns the value the transaction carries in H's place,
 which a holder of the ATR computes from its own H and compares: `x402/exact/starknet` returns the outside execution's
-nonce, H's low 250 bits, and `x402/exact/xrpl` the `Payment`'s `InvoiceID`, the SHA-256 of H's LCP string.
+nonce, H's low 250 bits, `x402/exact/xrpl` the `Payment`'s `InvoiceID`, the SHA-256 of H's LCP string, and
+`x402/exact/eip155/tempo-settlement` the authorization's nonce, which `tempoSettlementNonce` makes of H, the option's
+network and its `extra.tempoSettlement`.
 
 Where H is only in calldata, `recover` reads the transaction as well as its receipt:
 
