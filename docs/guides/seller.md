@@ -251,6 +251,13 @@ challenge that advertises the link.
   `{"atrHash": H, "agreed": true, "network": …, "transaction": …}`. The buyer gates require all four members: `atrHash`
   naming the same H (`BA4`), `agreed` true, and `network` and `transaction` strings.
 
+Once the agreement is final, issue the charge's option or challenge, and say in it which agreement it follows, in
+`legalContextAgreement`: the `transaction` of that receipt where the charge is on the same `network`, and otherwise the
+final block of the charge's own network you read once the agreement had settled (`withAgreement`, on
+[x402](./x402.md#the-agreement-a-payment-follows) and [MPP](./mpp.md#the-agreement-a-payment-follows)). `status` settles
+only a payment that came after that agreement. An offer that does not say leaves its payment `pending`,
+`agreement-unshown`, and you with no read that settles it.
+
 Answer in the identity coding: the buyer asks with `Accept-Encoding: identity` and declines any other
 `Content-Encoding` (`BE2`). [The agreement URL](../concepts/buyer-gate.md#the-agreement-url) gives the buyer's side.
 

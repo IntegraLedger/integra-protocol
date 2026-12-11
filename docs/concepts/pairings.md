@@ -28,7 +28,7 @@ from `BINDINGS`. The types differ per surface; the roles do not.
 | `pattern` | both | The [binding record](./binding.md#what-each-binding-proves): the binding pattern and where the binding is seen. `x402/exact/starknet`'s names no binding pattern. |
 | `data` | both | The pairing's [data](./binding.md#what-each-binding-proves), plain values typed `PairingData`: its coverage, where H rides, who writes it, what a read needs and what a payment through this pairing proves (`data.proves`). |
 | `claims` | seller | `true` when what the buyer presents carries a value bound to H that `bound` reads; `false` when it does not, and a seller has nothing in the payment itself to match. |
-| `unplaced(option)` | seller | The option as the seller issued it, before the pairing's carrier was placed in it. |
+| `unplaced(option)` | seller | The option as the ATR holds it: as the seller issued it, before the pairing's carrier was placed in it, and without the agreement it states its payment follows, which is written after H. |
 | `tie(...)` | seller | The ATR's binding slot: `[slot, value]`, the values that tie the record to this payment. |
 | `advertise(doc, h, link, offer, ...rest)` | seller | A copy of the challenge or checkout with H, the link and, where the pairing has one, the carrier placed. `rest` is the surface's: `agreementUrl?` on x402 and the checkout and card pairings; `position, act?, agreementUrl?` on MPP; `coinsPerUtxoByte, agreementUrl?` on `x402/exact/cardano`; `error?` on `spend-permissions/eip155`. |
 | `read(doc)` | buyer | H, the link, the agreement URL when one is present, and the options from an advertised document: on x402, those this pairing can pay; on MPP, every challenge, whatever its method, and `build` refuses another method's challenge. |

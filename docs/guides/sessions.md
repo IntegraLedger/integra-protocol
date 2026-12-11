@@ -12,7 +12,8 @@ each period. Paying request by request under a fresh ATR each time would make ev
 These pairings bind **one ATR to the whole channel, session or subscription**. H rides where the channel opens: in its
 salt, its memo, the authorization that activates it, the deposit invoice's description hash on Lightning, or the
 request's metadata on Stripe; on the three stock sessions nothing carries it, and the session is served only after an
-agreement. The later payments within it carry no ATR of their own. Another agreement opens another channel. This page
+agreement, which the challenge states ([MPP](./mpp.md#the-agreement-a-payment-follows)), and its opening settles only
+after it. The later payments within it carry no ATR of their own. Another agreement opens another channel. This page
 gives each channel pairing, the members a channel adds, a program that runs one channel end to end, and how its
 settlement is read.
 
