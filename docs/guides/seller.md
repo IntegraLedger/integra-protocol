@@ -208,6 +208,16 @@ const reader: EvmReader = {
   transaction: async () => null,
   // The token's authorizationState(authorizer, nonce): true once the authorization is used.
   call: async () => word("1"),
+  // The heads, block 100 final and 105 the latest, each block with its time and its hash.
+  block: async (at) => {
+    const number = at === "finalized" || at === "safe" ? 100n : at === "latest" ? 105n : at;
+    return { number, timestamp: 1_790_000_000n + number, hash: word(number.toString(16)) };
+  },
+  // Every member a node serves; this sale's read finds its payment by the transaction named, and walks no block.
+  logs: async () => [],
+  headers: async () => [null],
+  blockReceipts: async () => null,
+  raw: async () => null,
 };
 // Ask about the act "payment" at the final mark; the answer names the reason where it is not settled.
 const status = await exactEip3009.status({ ...ref, transaction }, reader, { act: "payment", finality: "finalized" });
