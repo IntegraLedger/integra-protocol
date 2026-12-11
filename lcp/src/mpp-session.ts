@@ -1478,7 +1478,8 @@ async function tempoOpeningFacts(
   // The walk begins where the read would otherwise answer `absence-unproven`: the pages read whole, and nothing they
   // found decides the answer, so that the instrument presented can no longer land. It reads from the block after the
   // position at issue to the latest head of this call, its end from here on (`EvmProof.end`), within the calls one call
-  // may make, and from then on is the search (`EvmCursor.proof`); the position's `block` stays where the pages reached. A transaction it meets is read and classed as the pages' are.
+  // may make, and from then on is the search (`EvmCursor.proof`); the position's `block` stays where the pages reached.
+  // A transaction it meets is read and classed as the pages' are.
   if (plan.walk === undefined || walked !== undefined) return composed;
   const answer = decide(composed.facts, query, evmLedger(EIP155_TEMPO_MPP[SESSION_TEMPO].coverage));
   if (answer.state !== "pending" || answer.reason !== "absence-unproven") return composed;
@@ -2170,7 +2171,8 @@ async function activationFacts(
   // The walk begins where the read would otherwise answer `absence-unproven`: the pages read whole, and nothing they
   // found decides the answer, so that the instrument presented can no longer land. It reads from the block after the
   // position at issue to the latest head of this call, its end from here on (`EvmProof.end`), within the calls one call
-  // may make, and from then on is the search (`EvmCursor.proof`); the position's `block` stays where the pages reached. A transaction it meets is read and classed as the pages' are.
+  // may make, and from then on is the search (`EvmCursor.proof`); the position's `block` stays where the pages reached.
+  // A transaction it meets is read and classed as the pages' are.
   if (plan.walk === undefined || walked !== undefined) return composed;
   const answer = decide(composed.facts, query, evmLedger(EIP155_TEMPO_MPP[SUBSCRIPTION].coverage));
   if (answer.state !== "pending" || answer.reason !== "absence-unproven") return composed;
