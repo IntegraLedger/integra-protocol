@@ -344,7 +344,7 @@ unchanged.
 ## Versions
 
 While the version is 0.x, a minor release may remove or rename exports and pairing ids and change a function's
-arguments or answers; a patch release does not. Pin the package with a tilde range, such as `~0.9.0`, which takes patch
+arguments or answers; a patch release does not. Pin the package with a tilde range, such as `~0.9.1`, which takes patch
 releases only; the [changelog](https://github.com/IntegraLedger/integra-protocol/blob/main/lcp/CHANGELOG.md) records
 each release. The settler, `@integraledger/profile-facilitator`, names this package as a peer dependency with such a
 range.

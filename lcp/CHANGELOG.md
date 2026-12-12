@@ -4,6 +4,29 @@ Every release of `@integraledger/lcp`, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While the version is 0.x, a minor release may remove or
 rename exports and pairing ids and change a function's arguments or answers; a patch release does not.
 
+## [0.9.1] - 2026-12-12
+
+### Added
+
+- `vectors/evm-blocks.json`: blocks and transactions of EVM networks as public JSON-RPC endpoints answered them, the
+  blocks the walk of the profile `eip155-block-walk` reads in lcp's tests and those the vectors state as positions at
+  issue, each held to its hash, its receipts root and its transactions root; the walk of the two real EIP-3009 uses
+  among them (`runs`); and an `EvmReader`'s conformance rows (`readerConformance`), what `headers`, `block`,
+  `blockReceipts`, `receipt` and `raw` give for each recorded answer. `position-at-issue.json` and the ten other vector
+  files that named the repository's test fixture for a block's hash name it.
+
+### Fixed
+
+- `unplaced` leaves out the agreement the option states (`legalContextAgreement`, which the seller writes after H) on
+  every x402 and MPP pairing, as the ATR's binding slot holds the option. 0.9.0 kept it on 41 of the 61, so a buyer that
+  held `unplaced(option)` to the slot declined a charge whose seller stated its agreement, on
+  `x402/exact/eip155/gateway-batched` and `mpp/charge/usdc/gateway` among them. The pairings that left it out already:
+  `x402/exact/eip155/eip3009`, `/permit2`, `/erc7710` and `/erc7710-salt`, `x402/upto/eip155/permit2`, both
+  `x402/auth-capture/eip155` pairings, `x402/exact/aptos`, both `x402/exact/hedera` pairings and `x402/upto/xrpl`; the
+  four `mpp/charge/evm` pairings, and the Solana, XRP Ledger and Hedera sessions. The references of `x402/exact/xrpl`,
+  `x402/exact/tvm` and `x402/exact/lnbtc/payment-hash` hold the presented `accepted` to the option as before, its
+  agreement compared.
+
 ## [0.9.0] - 2026-12-11
 
 ### Changed
@@ -1581,7 +1604,8 @@ rename exports and pairing ids and change a function's arguments or answers; a p
 
 - The earliest release tagged in this repository. Versions before it have no tag and are not recorded here.
 
-[Unreleased]: https://github.com/IntegraLedger/integra-protocol/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/IntegraLedger/integra-protocol/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/IntegraLedger/integra-protocol/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/IntegraLedger/integra-protocol/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/IntegraLedger/integra-protocol/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/IntegraLedger/integra-protocol/compare/v0.6.3...v0.7.0
