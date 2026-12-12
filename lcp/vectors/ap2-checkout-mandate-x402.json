@@ -511,7 +511,7 @@
     ]
   },
   "positionAtIssue": {
-    "about": "The position at issue (read-status rule 4) rides in the merchant's x402 payment method as legalContextPosition, an object of number, a block's number as a decimal string, and hash, that block's hash, 0x and 64 hex digits in lower case. reference takes it from the method it is given and gives it as position, the number a bigint, from which status reads; a malformed one is ap2/issue-position-malformed. The credential carries no method, so no buyer can change the position. Each row's credential is fixed.bundle's, and reference is given the row's method. expect is the reference's position, its number as a decimal string, or the refusal. The position stated is Base Sepolia's block 69871048, its hash as https://sepolia.base.org answered it on 2026-12-10 (test/fixtures/evm-blocks.json.gz).",
+    "about": "The position at issue (read-status rule 4) rides in the merchant's x402 payment method as legalContextPosition, an object of number, a block's number as a decimal string, and hash, that block's hash, 0x and 64 hex digits in lower case. reference takes it from the method it is given and gives it as position, the number a bigint, from which status reads; a malformed one is ap2/issue-position-malformed. The credential carries no method, so no buyer can change the position. Each row's credential is fixed.bundle's, and reference is given the row's method. expect is the reference's position, its number as a decimal string, or the refusal. The position stated is Base Sepolia's block 69871048, its hash as https://sepolia.base.org answered it on 2026-12-10 (evm-blocks.json).",
     "rows": [
       {
         "case": "the method states the position: the reference carries it",

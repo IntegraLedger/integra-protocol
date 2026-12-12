@@ -1,10 +1,12 @@
-// Blocks for the block walk's tests (the profile eip155-block-walk): the blocks recorded from public endpoints, read as a
-// reader gives them to lcp; and, for a constructed ledger, the reader members the walk reads (`headers`,
-// `blockReceipts`, and a receipt by hash with its block's hash and its index in it), each block's bloom computed from its
-// logs and its receipts root from its receipts, by an encoder of this file's own (the yellow paper's bloom and RLP, and
-// go-ethereum's DeriveSha), so that no test holds lcp's encoding to itself. A constructed transaction is a real signed
-// transaction, encoded by the same encoder and signed with @noble/curves, holding the body the read classifies it by, and
-// is named, as a node names one, by keccak-256 of its signed bytes (`signedTx`). Nothing here imports lcp's walk.
+// Blocks for the block walk's tests (the profile eip155-block-walk): the blocks recorded from public endpoints, read as
+// a reader gives them to lcp, and a header's hash and a block's transactions root by this file's encoder, by which
+// vectors/evm-blocks.json is held to its chains; and, for a constructed ledger, the reader members the walk reads
+// (`headers`, `blockReceipts`, and a receipt by hash with its block's hash and its index in it), each block's bloom
+// computed from its logs and its receipts root from its receipts, by an encoder of this file's own (the yellow paper's
+// bloom and RLP, and go-ethereum's DeriveSha), so that no test holds lcp's encoding to itself. A constructed
+// transaction is a real signed transaction, encoded by the same encoder and signed with @noble/curves, holding the body
+// the read classifies it by, and is named, as a node names one, by keccak-256 of its signed bytes (`signedTx`). Nothing
+// here imports lcp's walk.
 import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { keccak_256 } from "@noble/hashes/sha3.js";
 import { readFileSync } from "node:fs";
@@ -110,10 +112,55 @@ function ref(n: Rlp): Rlp {
   return enc.length < 32 ? n : keccak_256(enc);
 }
 
+/** The root of the ordered trie over `values`, value `i` under `rlp(i)` (go-ethereum's DeriveSha), by this file's encoder. */
+export function trieRootOf(values: readonly Uint8Array[]): Hex {
+  if (values.length === 0) return hex(keccak_256(rlp(new Uint8Array(0))));
+  return hex(keccak_256(rlp(node(values.map((v, i) => [nibblesOf(rlp(uint(BigInt(i)))), v]), 0))));
+}
+
 /** The receipts root of receipts, by this file's encoder. */
 export function rootOf(receipts: readonly BlockReceipt[]): Hex {
-  if (receipts.length === 0) return hex(keccak_256(rlp(new Uint8Array(0))));
-  return hex(keccak_256(rlp(node(receipts.map((r, i) => [nibblesOf(rlp(uint(BigInt(i)))), encoded(r)]), 0))));
+  return trieRootOf(receipts.map(encoded));
+}
+
+/** The optional members of a header, from London on, in go-ethereum's `Header` order, each a quantity or a hash. */
+const OPTIONAL_HEADER: readonly (readonly [string, "quantity" | "bytes"])[] = [
+  ["baseFeePerGas", "quantity"],
+  ["withdrawalsRoot", "bytes"],
+  ["blobGasUsed", "quantity"],
+  ["excessBlobGas", "quantity"],
+  ["parentBeaconBlockRoot", "bytes"],
+  ["requestsHash", "bytes"],
+  ["blockAccessListHash", "bytes"],
+  ["slotNumber", "quantity"],
+];
+
+/**
+ * The hash of a header as `eth_getBlockByNumber(n, false)` or `eth_getHeaderByNumber(n)` answers it, by this file's
+ * encoder: keccak-256 of the RLP list of its fields in go-ethereum's `Header` order (`core/types/block.go`), which
+ * op-geth, nitro and bor keep, each optional member from `baseFeePerGas` on where the answer gives it; on Tempo, of
+ * `TempoHeader`, `[mainBlockGeneralGasLimit, sharedGasLimit, timestampMillisPart, that list, consensusContext]`, the
+ * context `[epoch, view, parentView, proposer]` where the answer gives it (tempoxyz/tempo `tempo/v1.19.3`
+ * `crates/primitives/src/header.rs:7-59`, `:171-175`).
+ */
+export function headerHashOf(h: Readonly<Record<string, unknown>>): Hex {
+  const b = (k: string): Uint8Array => bytes(h[k] as string);
+  const q = (k: string): Uint8Array => uint(BigInt(h[k] as string));
+  const fields: Rlp[] = [b("parentHash"), b("sha3Uncles"), b("miner"), b("stateRoot"), b("transactionsRoot"), b("receiptsRoot"), b("logsBloom"), q("difficulty"), q("number"), q("gasLimit"), q("gasUsed"), q("timestamp"), b("extraData"), b("mixHash"), b("nonce")];
+  let absent = false;
+  for (const [k, kind] of OPTIONAL_HEADER) {
+    if (h[k] === undefined) {
+      absent = true;
+      continue;
+    }
+    if (absent) throw new Error(`header ${String(h["number"])}: ${k} after a member it lacks`);
+    fields.push(kind === "quantity" ? q(k) : b(k));
+  }
+  if (h["mainBlockGeneralGasLimit"] === undefined) return hex(keccak_256(rlp(fields)));
+  const tempo: Rlp[] = [q("mainBlockGeneralGasLimit"), q("sharedGasLimit"), q("timestampMillisPart"), fields];
+  const c = h["consensusContext"] as { epoch: number; view: number; parentView: number; proposer: string } | undefined;
+  if (c !== undefined) tempo.push([uint(BigInt(c.epoch)), uint(BigInt(c.view)), uint(BigInt(c.parentView)), bytes(c.proposer)]);
+  return hex(keccak_256(rlp(tempo)));
 }
 
 // ── The recorded blocks.
@@ -199,6 +246,18 @@ export interface RecordedTx {
   readonly receipt?: EvmReceipt;
 }
 
+/** A receipt as a reader gives it to lcp, from `eth_getTransactionReceipt`: with its block's hash and its index in it. */
+export function receiptByHashOf(r: Json): EvmReceipt {
+  return {
+    transactionHash: r["transactionHash"] as Hex,
+    status: Number(big(r["status"])) as 0 | 1,
+    blockNumber: big(r["blockNumber"]),
+    blockHash: r["blockHash"] as Hex,
+    transactionIndex: Number(big(r["transactionIndex"])),
+    logs: (r["logs"] as Json[]).map((l) => ({ address: l["address"] as Hex, topics: l["topics"] as Hex[], data: l["data"] as Hex })),
+  };
+}
+
 /** The transactions recorded by hash, in their file's order. */
 export const RECORDED_TXS: readonly RecordedTx[] = FIXTURE.transactions.map((t) => {
   const r = t["receipt"] as Json | undefined;
@@ -208,18 +267,7 @@ export const RECORDED_TXS: readonly RecordedTx[] = FIXTURE.transactions.map((t) 
     hash: t["hash"] as Hex,
     raw: (t["raw"] ?? null) as Hex | null,
     ...(t["rawError"] === undefined ? {} : { rawError: t["rawError"] }),
-    ...(r === undefined
-      ? {}
-      : {
-          receipt: {
-            transactionHash: r["transactionHash"] as Hex,
-            status: Number(big(r["status"])) as 0 | 1,
-            blockNumber: big(r["blockNumber"]),
-            blockHash: r["blockHash"] as Hex,
-            transactionIndex: Number(big(r["transactionIndex"])),
-            logs: (r["logs"] as Json[]).map((l) => ({ address: l["address"] as Hex, topics: l["topics"] as Hex[], data: l["data"] as Hex })),
-          },
-        }),
+    ...(r === undefined ? {} : { receipt: receiptByHashOf(r) }),
   };
 });
 

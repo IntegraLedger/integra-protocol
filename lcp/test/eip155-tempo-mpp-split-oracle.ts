@@ -215,7 +215,7 @@ const POSITION_AT_ISSUE = {
     "option: an object written by withPosition, null for none, a string for the member's text as it stands. " +
     "expect is the reference's position, its number as a decimal string, or the refusal. The position stated is Tempo " +
     "Moderato's block 48276466 and the later one its block 48276467, their hashes as https://rpc.moderato.tempo.xyz " +
-    "answered them on 2026-12-10 (test/fixtures/evm-blocks.json.gz).",
+    "answered them on 2026-12-10 (evm-blocks.json).",
   rows: [
     { case: "the challenge states the position, and the credential echoes it: the reference carries it", option: STATED, echoed: STATED, expect: { position: STATED } },
     { case: "the echoed challenge states a later position than the challenge: mpp/challenge-not-option", option: STATED, echoed: LATER, expect: { refused: true, code: "mpp/challenge-not-option" } },
