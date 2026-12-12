@@ -43,6 +43,7 @@ import {
   x402Broadcaster,
   type OptionFilter,
   type X402Forms,
+  withoutAgreement,
 } from "./x402.js";
 
 const ID = "x402/exact/eip155/tempo-settlement" as const;
@@ -394,10 +395,14 @@ async function payout(ref: TempoSettlementRef, answer: EvmStatus, reader: EvmRea
   }
 }
 
-/** The option unchanged: the pairing carries no hash inside the option. One that carries a `refused` member is refused. */
+/**
+ * The option as the ATR's binding slot holds it: the pairing carries no hash inside the option, and the agreement its
+ * payment follows, which the seller writes after H, is left out (`withoutAgreement`). One that carries a `refused`
+ * member is refused.
+ */
 function unplaced(option: PaymentRequirements): PaymentRequirements | Refusal {
   if (isObject(option) && carriesRefused(option)) return refusal("x402/option-malformed");
-  return option;
+  return withoutAgreement(option);
 }
 
 const pattern: LcpPattern = deepFreeze({

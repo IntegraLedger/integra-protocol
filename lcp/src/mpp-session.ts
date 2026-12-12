@@ -66,6 +66,7 @@ import {
   type MppChoice,
   type MppCredential,
   type MppForms,
+  withoutAgreement,
 } from "./mpp-challenge.js";
 import {
   evmAnswer,
@@ -643,12 +644,13 @@ function advertiseAs(pairing: ChannelId) {
 }
 
 /**
- * The challenge as given: no member of `request` carries H on these pairings. A challenge that carries a `refused`
- * member is `mpp/challenge-malformed`; a value that is not an object comes back as it is.
+ * The challenge as the ATR's binding slot holds it: no member of `request` carries H on these pairings, and the
+ * agreement the payment follows, which the seller writes after H, is left out (`withoutAgreement`). A challenge that
+ * carries a `refused` member is `mpp/challenge-malformed`; a value that is not an object comes back as it is.
  */
 function unplaced(option: MppChallenge): Json | Refusal {
   if (isObject(option) && carriesRefused(option)) return refusal("mpp/challenge-malformed");
-  return option as unknown as Json;
+  return withoutAgreement(option) as unknown as Json;
 }
 
 function payloadOf(presented: MppCredential): { [k: string]: Json } | Refusal {

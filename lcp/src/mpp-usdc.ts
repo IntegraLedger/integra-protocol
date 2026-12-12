@@ -56,6 +56,7 @@ import {
   type MppChoice,
   type MppCredential,
   type MppForms,
+  withoutAgreement,
 } from "./mpp-challenge.js";
 import { isJcsRequest, stacksNetworkOf } from "./mpp-method-checks.js";
 import { solanaChargePairing, type SolanaChargeChoice, type SolanaChargeUnsigned } from "./mpp-solana.js";
@@ -210,12 +211,14 @@ function advertiseAs(pairing: UsdcDirect) {
 }
 
 /**
- * The challenge as given: no member of `request` carries H on the `evm`, `stacks` and `gateway` profiles. A challenge
- * that carries a `refused` member is `mpp/challenge-malformed`; a value that is not an object comes back as it is.
+ * The challenge as the ATR's binding slot holds it: no member of `request` carries H on the `evm`, `stacks` and
+ * `gateway` profiles, and the agreement its payment follows, which the seller writes after H, is left out
+ * (`withoutAgreement`). A challenge that carries a `refused` member is `mpp/challenge-malformed`; a value that is not
+ * an object comes back as it is.
  */
 function unplaced(option: MppChallenge): MppChallenge | Refusal {
   if (isObject(option) && carriesRefused(option)) return refusal("mpp/challenge-malformed");
-  return option;
+  return withoutAgreement(option);
 }
 
 function pattern(p: LcpPattern): LcpPattern {

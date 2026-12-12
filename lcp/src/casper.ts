@@ -9,7 +9,7 @@ import type { Field, Hex } from "./evm.js";
 import { deepFreeze, isObject, normalHash, UINT256_LIMIT, uint256Of } from "./fields.js";
 import type { CasperAuthorization, CasperPaymentPayload } from "./internal/casper.js";
 export type { CasperAuthorization, CasperPaymentPayload } from "./internal/casper.js";
-import { acceptedBy, advertiseFor, chosen, filterOf, isAmount, isTimeoutSeconds, legalContextOf, paymentWith, positionOf, readFor, sameJson, x402Broadcaster, type X402Read, type X402Forms } from "./internal/x402.js";
+import { acceptedBy, advertiseFor, chosen, filterOf, isAmount, isTimeoutSeconds, legalContextOf, paymentWith, positionOf, readFor, sameJson, x402Broadcaster, type X402Read, type X402Forms, withoutAgreement } from "./internal/x402.js";
 import { decimalBelow, U64_LIMIT } from "./rail-bytes.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
 import {
@@ -914,12 +914,13 @@ async function reference(
 }
 
 /**
- * The option unchanged: on this pairing the hash rides in the authorization, not in the option. An option that carries
- * a `refused` member is `x402/option-malformed`; a value that is not an object comes back as it is.
+ * The option as the ATR's binding slot holds it: on this pairing the hash rides in the authorization, not in the
+ * option, and the agreement its payment follows, which the seller writes after H, is left out (`withoutAgreement`). An
+ * option that carries a `refused` member is `x402/option-malformed`; a value that is not an object comes back as it is.
  */
 function unplaced(option: PaymentRequirements): PaymentRequirements | Refusal {
   if (isObject(option) && carriesRefused(option)) return refusal("x402/option-malformed");
-  return option;
+  return withoutAgreement(option);
 }
 
 /**

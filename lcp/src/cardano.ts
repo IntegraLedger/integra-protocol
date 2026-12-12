@@ -29,6 +29,7 @@ import {
   x402Broadcaster,
   type X402Read,
   type X402Forms,
+  withoutAgreement,
 } from "./internal/x402.js";
 import { base64Bytes, bytesOfHexDigits, hexOf, sameBytes } from "./rail-bytes.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
@@ -1019,12 +1020,13 @@ function inputOf(nonce: string): string | null {
 }
 
 /**
- * The option unchanged: the hash rides in the transaction's metadata, not in the option. An option that carries a
- * `refused` member is `x402/option-malformed`; a value that is not an object comes back as it is.
+ * The option as the ATR's binding slot holds it: the hash rides in the transaction's metadata, not in the option, and
+ * the agreement its payment follows, which the seller writes after H, is left out (`withoutAgreement`). An option that
+ * carries a `refused` member is `x402/option-malformed`; a value that is not an object comes back as it is.
  */
 function unplaced(option: PaymentRequirements): PaymentRequirements | Refusal {
   if (isObject(option) && carriesRefused(option)) return refusal("x402/option-malformed");
-  return option;
+  return withoutAgreement(option);
 }
 
 const pattern: LcpPattern = deepFreeze({

@@ -24,6 +24,7 @@ import {
   type MppCredential,
   type MppPairingId,
   type MppForms,
+  withoutAgreement,
 } from "./mpp-challenge.js";
 import { stripeMetadataValid } from "./mpp-method-checks.js";
 import { broadcastsWithin } from "./internal/broadcaster.js";
@@ -90,12 +91,13 @@ function advertiseAs(pairing: ConfirmOnly) {
 
 /**
  * The challenge as issued: its request without the carrier, the card request's `externalId` or the Stripe
- * `methodDetails.metadata.legal_context`, with a `metadata` object that removal empties removed too. A challenge that
- * carries a `refused` member is `mpp/challenge-malformed`; a value that is not an object comes back as it is.
+ * `methodDetails.metadata.legal_context`, with a `metadata` object that removal empties removed too; and without the
+ * agreement its payment follows, which the seller writes after H (`withoutAgreement`). A challenge that carries a
+ * `refused` member is `mpp/challenge-malformed`; a value that is not an object comes back as it is.
  */
 function unplaced(option: MppChallenge): MppChallenge | Refusal {
   if (isObject(option) && carriesRefused(option)) return refusal("mpp/challenge-malformed");
-  return withoutCarrier(option);
+  return withoutCarrier(withoutAgreement(option));
 }
 
 /** Nothing the buyer signs has a place for H. */

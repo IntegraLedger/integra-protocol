@@ -115,6 +115,7 @@ import {
   type X402Read,
   x402Shape,
   type X402Forms,
+  withoutAgreement,
 } from "./internal/x402.js";
 import { decimalBelow, toBase64 } from "./rail-bytes.js";
 import { broadcastsWithin } from "./internal/broadcaster.js";
@@ -1258,12 +1259,14 @@ function evmAdvertise(
 }
 
 /**
- * The option unchanged, on the EVM and Cloudflare pairings: neither carries the hash inside the option. An option that
- * carries a `refused` member is `x402/option-malformed`; a value that is not an object comes back as it is.
+ * The option as the ATR's binding slot holds it, on the EVM and Cloudflare pairings: neither carries the hash inside
+ * the option, and the agreement its payment follows, which the seller writes after H, is left out (`withoutAgreement`).
+ * An option that carries a `refused` member is `x402/option-malformed`; a value that is not an object comes back as it
+ * is.
  */
 function unplaced(option: PaymentRequirements): PaymentRequirements | Refusal {
   if (isObject(option) && carriesRefused(option)) return refusal("x402/option-malformed");
-  return option;
+  return withoutAgreement(option);
 }
 
 /**
@@ -1761,12 +1764,12 @@ function svmAdvertise(
 
 /**
  * The option without `extra.memo`, on the SVM pairing: the option as the seller issued it, before the carrier was
- * placed. An option that carries a `refused` member is `x402/option-malformed`; a value that is not an object comes
- * back as it is.
+ * placed, and without the agreement its payment follows, which the seller writes after H (`withoutAgreement`). An
+ * option that carries a `refused` member is `x402/option-malformed`; a value that is not an object comes back as it is.
  */
 function svmUnplaced(option: PaymentRequirements): PaymentRequirements | Refusal {
   if (isObject(option) && carriesRefused(option)) return refusal("x402/option-malformed");
-  return withoutExtra(option, "memo");
+  return withoutExtra(withoutAgreement(option), "memo");
 }
 
 /**

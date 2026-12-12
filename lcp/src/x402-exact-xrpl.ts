@@ -21,6 +21,7 @@ import {
   readFor,
   withExtra,
   withOption,
+  withoutAgreement,
   withoutExtra,
   x402Broadcaster,
   type X402Read,
@@ -156,12 +157,23 @@ function isIssuedValue(s: string): boolean {
 }
 
 /**
- * The option without `extra.invoiceId`: the option as the seller issued it. An option that carries a `refused` member
- * is `x402/option-malformed`; a value that is not an object comes back as it is.
+ * The option without `extra.invoiceId`: the option as the seller issued it, which `reference` holds the presented
+ * `accepted` to. An option that carries a `refused` member is `x402/option-malformed`; a value that is not an object
+ * comes back as it is.
+ */
+function withoutInvoiceId(option: PaymentRequirements): PaymentRequirements | Refusal {
+  if (isObject(option) && carriesRefused(option)) return refusal("x402/option-malformed");
+  return withoutExtra(option, "invoiceId");
+}
+
+/**
+ * The option as the ATR's binding slot holds it: without `extra.invoiceId`, and without the agreement its payment
+ * follows, which the seller writes after H (`withoutAgreement`). An option that carries a `refused` member is
+ * `x402/option-malformed`; a value that is not an object comes back as it is.
  */
 function unplaced(option: PaymentRequirements): PaymentRequirements | Refusal {
   if (isObject(option) && carriesRefused(option)) return refusal("x402/option-malformed");
-  return withoutExtra(option, "invoiceId");
+  return withoutExtra(withoutAgreement(option), "invoiceId");
 }
 
 /** The challenge's `extensions.legalContext` set, and the chosen option's `extra.invoiceId` set to the hash's LCP string. */
@@ -302,8 +314,8 @@ async function reference(
   if (isRefusal(p)) return p;
   const payee = x402Payee(option);
   if (isRefusal(payee)) return payee;
-  const issued = unplaced(option);
-  const accepted = unplaced(p.accepted);
+  const issued = withoutInvoiceId(option);
+  const accepted = withoutInvoiceId(p.accepted);
   if (isRefusal(issued) || isRefusal(accepted)) return refusal("x402/option-malformed");
   const a = canonicalJson(declaredMethodOut(accepted, issued));
   if (isRefusal(a) || a !== canonicalJson(issued)) return refusal("x402/accepted-not-option");

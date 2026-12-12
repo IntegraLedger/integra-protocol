@@ -31,6 +31,7 @@ import {
   presentedWith,
   readFor,
   sameJson,
+  withoutAgreement,
   x402Broadcaster,
   type OptionFilter,
   type X402Forms,
@@ -55,6 +56,7 @@ import {
   type MppChallenge,
   type MppCredential,
   type MppForms,
+  withoutAgreement as withoutChallengeAgreement,
 } from "./mpp-challenge.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
 import { tie as x402Tie, type LcpPattern, type PaymentRequired, type PaymentRequirements } from "./x402.js";
@@ -184,6 +186,16 @@ function withoutInvoice(option: PaymentRequirements): PaymentRequirements | Refu
 }
 
 /**
+ * The option as the ATR's binding slot holds it: without `extra.invoice` (`withoutInvoice`), and without the agreement
+ * its payment follows, which the seller writes after H (`withoutAgreement`). An option that carries a `refused` member
+ * is `x402/option-malformed`; a value that is not an object comes back as it is.
+ */
+function lnbtcUnplaced(option: PaymentRequirements): PaymentRequirements | Refusal {
+  if (isObject(option) && carriesRefused(option)) return refusal("x402/option-malformed");
+  return withoutInvoice(withoutAgreement(option));
+}
+
+/**
  * What the buyer's node pays, after the scheme's client checks: H is a valid ATR hash (`x402/payload-malformed`);
  * `now` is a non-negative safe integer (`ln/time-malformed`); the option is the document's and passes the filter; H is
  * the document's (`x402/legal-context-conflict`); the
@@ -273,7 +285,7 @@ export const exactLnbtcPaymentHash = Object.freeze({
     forwardIndexable: false,
   } satisfies LcpPattern) as LcpPattern,
   claims: true as boolean,
-  unplaced: withoutInvoice,
+  unplaced: lnbtcUnplaced,
   tie: x402Tie,
   advertise: advertiseFor(filter),
   advertiseBeforeCarrier: advertiseFor(offerFilter),
@@ -374,12 +386,13 @@ function lnChallengeChecks(pairing: LnMppPairingId, c: MppChallenge, h: AtrHash,
 }
 
 /**
- * The challenge without its invoice, as `unplacedChallenge` gives it. A challenge that carries a `refused` member is
+ * The challenge without its invoice, as `unplacedChallenge` gives it, and without the agreement its payment follows,
+ * which the seller writes after H (MPP's `withoutAgreement`). A challenge that carries a `refused` member is
  * `mpp/challenge-malformed`; a value that is not an object comes back as it is.
  */
 function lnUnplaced(c: MppChallenge): MppChallenge | Refusal {
   if (isObject(c) && carriesRefused(c)) return refusal("mpp/challenge-malformed");
-  return unplacedChallenge(c);
+  return unplacedChallenge(withoutChallengeAgreement(c));
 }
 
 function lnAdvertise(pairing: LnMppPairingId) {

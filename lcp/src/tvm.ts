@@ -25,6 +25,7 @@ import {
   presentedWith,
   readFor,
   type OptionFilter,
+  withoutAgreement,
   x402Broadcaster,
   type X402Read,
   type X402Forms,
@@ -2605,14 +2606,25 @@ const check: OptionFilter = (o) => {
 };
 
 /**
- * The option without `extra.forwardPayload`, where the hash rides. An option that carries a `refused` member is
- * `x402/option-malformed`; a value that is not an object comes back as it is.
+ * The option without `extra.forwardPayload`, where the hash rides, which `reference` holds the presented `accepted` to.
+ * An option that carries a `refused` member is `x402/option-malformed`; a value that is not an object comes back as it
+ * is.
  */
-function unplaced(option: PaymentRequirements): PaymentRequirements | Refusal {
+function withoutForwardPayload(option: PaymentRequirements): PaymentRequirements | Refusal {
   if (isObject(option) && carriesRefused(option)) return refusal("x402/option-malformed");
   if (!isObject(option) || !isObject(option.extra) || !("forwardPayload" in option.extra)) return option;
   const { forwardPayload: _placed, ...extra } = option.extra;
   return { ...option, extra };
+}
+
+/**
+ * The option as the ATR's binding slot holds it: without `extra.forwardPayload` (`withoutForwardPayload`), and without
+ * the agreement its payment follows, which the seller writes after H (`withoutAgreement`). An option that carries a
+ * `refused` member is `x402/option-malformed`; a value that is not an object comes back as it is.
+ */
+function unplaced(option: PaymentRequirements): PaymentRequirements | Refusal {
+  if (isObject(option) && carriesRefused(option)) return refusal("x402/option-malformed");
+  return withoutForwardPayload(withoutAgreement(option));
 }
 
 /**
@@ -2961,7 +2973,7 @@ async function bound(presented: unknown): Promise<AtrHash | Refusal> {
  * signed against and, where the payment carries a state init, its code's hash; the payee, the `payTo` of the option the
  * payment answers; and the position at issue that option states in `extra.legalContextPosition` (`positionOf`), read
  * from `option` and never from the presented `accepted`, absent where it states none. A payment whose `accepted` is not
- * that option, compared by RFC 8785 with `extra.forwardPayload` dropped from both as `unplaced` drops it, and so with
+ * that option, compared by RFC 8785 with `extra.forwardPayload` dropped from both (`withoutForwardPayload`), and so with
  * its position at issue kept, is `x402/accepted-not-option`; an option whose position at issue is malformed is
  * `x402/issue-position-malformed`.
  */
@@ -2970,8 +2982,8 @@ async function reference(presented: unknown, option: PaymentRequirements): Promi
   if (isRefusal(r)) return r;
   const payee = x402Payee(option);
   if (isRefusal(payee)) return payee;
-  const given = unplaced(option);
-  if (isRefusal(given) || !sameJson(unplaced(r.accepted), given)) return refusal("x402/accepted-not-option");
+  const given = withoutForwardPayload(option);
+  if (isRefusal(given) || !sameJson(withoutForwardPayload(r.accepted), given)) return refusal("x402/accepted-not-option");
   const stated = positionOf(option);
   if (isRefusal(stated)) return stated;
   const position = bigintAtIssue(stated);

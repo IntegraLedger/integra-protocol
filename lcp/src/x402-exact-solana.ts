@@ -55,6 +55,7 @@ import {
   x402Broadcaster,
   type X402Read,
   type X402Forms,
+  withoutAgreement,
 } from "./internal/x402.js";
 import { toBase64 } from "./rail-bytes.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
@@ -147,12 +148,13 @@ function payable(o: PaymentRequirements): boolean {
 }
 
 /**
- * The option without `extra.memo`: the option as the seller issued it, before the carrier was placed. An option that
- * carries a `refused` member is `x402/option-malformed`; a value that is not an object comes back as it is.
+ * The option without `extra.memo`: the option as the seller issued it, before the carrier was placed, and without the
+ * agreement its payment follows, which the seller writes after H (`withoutAgreement`). An option that carries a
+ * `refused` member is `x402/option-malformed`; a value that is not an object comes back as it is.
  */
 function unplaced(option: PaymentRequirements): PaymentRequirements | Refusal {
   if (isObject(option) && carriesRefused(option)) return refusal("x402/option-malformed");
-  return withoutExtra(option, "memo");
+  return withoutExtra(withoutAgreement(option), "memo");
 }
 
 /** The challenge's `extensions.legalContext` set, and the chosen option's `extra.memo` set to the hash's LCP string. */

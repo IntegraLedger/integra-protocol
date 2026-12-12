@@ -25,6 +25,7 @@ import {
   type MppChallenge,
   type MppCredential,
   type MppForms,
+  withoutAgreement,
 } from "./mpp-challenge.js";
 import { isExternalId } from "./mpp-rail-checks.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
@@ -168,12 +169,13 @@ function advertiseBeforeCarrier(
 
 /**
  * The challenge as issued, as `unplacedChallenge` gives it: its request without `externalId`, the quote's members and
- * `refundTo`, and without `expires`. A challenge that carries a `refused` member is `mpp/challenge-malformed`; a value
- * that is not an object comes back as it is.
+ * `refundTo`, and without `expires`; and without the agreement its payment follows, which the seller writes after H
+ * (`withoutAgreement`). A challenge that carries a `refused` member is `mpp/challenge-malformed`; a value that is not
+ * an object comes back as it is.
  */
 function unplaced(option: MppChallenge): MppChallenge | Refusal {
   if (isObject(option) && carriesRefused(option)) return refusal("mpp/challenge-malformed");
-  return unplacedChallenge(option);
+  return unplacedChallenge(withoutAgreement(option));
 }
 
 /** 32 bytes of hex, with or without a `0x` prefix. */

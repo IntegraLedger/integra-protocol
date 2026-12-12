@@ -36,6 +36,7 @@ import {
   type MppChallenge,
   type MppCredential,
   type MppForms,
+  withoutAgreement,
 } from "./mpp-challenge.js";
 import { solanaNetworkOf } from "./mpp-rail-checks.js";
 import { mppSvmCarrier, recover } from "./mpp-solana.js";
@@ -167,10 +168,13 @@ function advertise(
   );
 }
 
-/** The challenge as issued: its request without `externalId`. A challenge carrying a `refused` member is malformed. */
+/**
+ * The challenge as issued: its request without `externalId`, and without the agreement its payment follows, which the
+ * seller writes after H (`withoutAgreement`). A challenge carrying a `refused` member is malformed.
+ */
 function unplaced(option: MppChallenge): MppChallenge | Refusal {
   if (isObject(option) && carriesRefused(option)) return refusal("mpp/challenge-malformed");
-  return withoutCarrier(option);
+  return withoutCarrier(withoutAgreement(option));
 }
 
 /**

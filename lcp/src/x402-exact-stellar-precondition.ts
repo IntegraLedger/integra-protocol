@@ -39,6 +39,7 @@ import {
   type OptionFilter,
   type X402Forms,
   type X402Read,
+  withoutAgreement,
 } from "./internal/x402.js";
 import { atIssue } from "./internal/position.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
@@ -220,12 +221,13 @@ async function reference(presented: unknown, option: PaymentRequirements): Promi
 }
 
 /**
- * The option unchanged: H rides in the signed transaction, not in the option. An option that carries a `refused`
- * member is `x402/option-malformed`; a value that is not an object comes back as it is.
+ * The option as the ATR's binding slot holds it: H rides in the signed transaction, not in the option, and the
+ * agreement its payment follows, which the seller writes after H, is left out (`withoutAgreement`). An option that
+ * carries a `refused` member is `x402/option-malformed`; a value that is not an object comes back as it is.
  */
 function unplaced(option: PaymentRequirements): PaymentRequirements | Refusal {
   if (isObject(option) && carriesRefused(option)) return refusal("x402/option-malformed");
-  return option;
+  return withoutAgreement(option);
 }
 
 const pattern: LcpPattern = deepFreeze({

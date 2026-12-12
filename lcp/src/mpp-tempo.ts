@@ -33,6 +33,7 @@ import {
   type MppCredential,
   type MppForms,
   type MppPairingId,
+  withoutAgreement,
 } from "./mpp-challenge.js";
 import { readReceiptAtMark } from "./receipt.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
@@ -1295,12 +1296,13 @@ const PATTERN: LcpPattern = deepFreeze({
 });
 
 /**
- * The challenge as issued: without the split that carries H (`unplacedChallenge`). A challenge that carries a `refused`
- * member is `mpp/challenge-malformed`; a value that is not an object comes back as it is.
+ * The challenge as issued: without the split that carries H (`unplacedChallenge`), and without the agreement its payment
+ * follows, which the seller writes after H (`withoutAgreement`). A challenge that carries a `refused` member is
+ * `mpp/challenge-malformed`; a value that is not an object comes back as it is.
  */
 function unplaced(option: MppChallenge): MppChallenge | Refusal {
   if (isObject(option) && carriesRefused(option)) return refusal("mpp/challenge-malformed");
-  return unplacedChallenge(option);
+  return unplacedChallenge(withoutAgreement(option));
 }
 
 /**

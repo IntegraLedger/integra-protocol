@@ -58,6 +58,7 @@ import {
   type MppChallenge,
   type MppCredential,
   type MppForms,
+  withoutAgreement,
 } from "./mpp-challenge.js";
 import { isSolanaExternalId, solanaNetworkOf } from "./mpp-rail-checks.js";
 import { toBase64 } from "./rail-bytes.js";
@@ -490,12 +491,13 @@ function advertise(
 }
 
 /**
- * The challenge as issued: its request without `externalId`, where H rides. A challenge that carries a `refused` member
- * is `mpp/challenge-malformed`; a value that is not an object comes back as it is.
+ * The challenge as issued: its request without `externalId`, where H rides, and without the agreement its payment
+ * follows, which the seller writes after H (`withoutAgreement`). A challenge that carries a `refused` member is
+ * `mpp/challenge-malformed`; a value that is not an object comes back as it is.
  */
 function unplaced(option: MppChallenge): MppChallenge | Refusal {
   if (isObject(option) && carriesRefused(option)) return refusal("mpp/challenge-malformed");
-  return withoutCarrier(option);
+  return withoutCarrier(withoutAgreement(option));
 }
 
 const pattern: LcpPattern = deepFreeze({

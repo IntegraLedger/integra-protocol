@@ -13,7 +13,7 @@ import type * as Algosdk from "algosdk";
 import { fromLcpString, toLcpString, type AtrHash } from "./core.js";
 import { deepFreeze, isObject, normalHash } from "./fields.js";
 import { isAlgorandAddress, readEntry, type AvmEntry, type AvmPaymentPayload } from "./internal/avm.js";
-import { advertiseFor, chosen, isAmount, isTimeoutSeconds, paymentWith, positionOf, presentedWith, readFor, sameJson, x402Broadcaster, type X402Read, type X402Forms } from "./internal/x402.js";
+import { advertiseFor, chosen, isAmount, isTimeoutSeconds, paymentWith, positionOf, presentedWith, readFor, sameJson, x402Broadcaster, type X402Read, type X402Forms, withoutAgreement } from "./internal/x402.js";
 import { bigintAtIssue, type AtIssue } from "./internal/position.js";
 import { fromBase64, toBase64 } from "./rail-bytes.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
@@ -641,12 +641,13 @@ function isTxid(t: unknown): t is string {
 }
 
 /**
- * The option unchanged: the hash rides in the signed note, not in the option. An option that carries a `refused`
- * member is `x402/option-malformed`; a value that is not an object comes back as it is.
+ * The option as the ATR's binding slot holds it: the hash rides in the signed note, not in the option, and the
+ * agreement its payment follows, which the seller writes after H, is left out (`withoutAgreement`). An option that
+ * carries a `refused` member is `x402/option-malformed`; a value that is not an object comes back as it is.
  */
 function unplaced(option: PaymentRequirements): PaymentRequirements | Refusal {
   if (isObject(option) && carriesRefused(option)) return refusal("x402/option-malformed");
-  return option;
+  return withoutAgreement(option);
 }
 
 const pattern: LcpPattern = deepFreeze({
