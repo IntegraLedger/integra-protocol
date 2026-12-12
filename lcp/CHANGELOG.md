@@ -10,10 +10,10 @@ rename exports and pairing ids and change a function's arguments or answers; a p
 
 - `vectors/evm-blocks.json`: blocks and transactions of EVM networks as public JSON-RPC endpoints answered them, the
   blocks the walk of the profile `eip155-block-walk` reads in lcp's tests and those the vectors state as positions at
-  issue, each held to its hash, its receipts root and its transactions root; the walk of the two real EIP-3009 uses
-  among them (`runs`); and an `EvmReader`'s conformance rows (`readerConformance`), what `headers`, `block`,
-  `blockReceipts`, `receipt` and `raw` give for each recorded answer. `position-at-issue.json` and the ten other vector
-  files that named the repository's test fixture for a block's hash name it.
+  issue, each held to its hash and, where the block was read whole, to its receipts root and its transactions root; the
+  walk of the two real EIP-3009 uses among them (`runs`); and an `EvmReader`'s conformance rows (`readerConformance`),
+  what `headers`, `block`, `blockReceipts`, `receipt` and `raw` give for each recorded answer. `position-at-issue.json`
+  and the ten other vector files that named the repository's test fixture for a block's hash name it.
 
 ### Fixed
 

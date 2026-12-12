@@ -44,8 +44,9 @@ recorded at issue. A `legalContextAgreement` stays in the digest, so the one to 
 that of the challenge as sent; to compare such a challenge with the ATR's, take it as the pairing's `unplaced` gives it,
 without the member. On a pairing whose quote or invoice the
 seller writes after H (`mpp/charge/nearintents`, `mpp/charge/lightning` and `mpp/session/lightning`), `issuedDigest`
-and `tie` read the challenge as the pairing's `unplaced` gives it, without the members written after H, so the
-challenge sent once they are written has the digest of the one the ATR binds. A credential whose echoed `opaque` is the
+and `tie` read the challenge without the members written after H (`unplacedChallenge`), so the challenge sent once
+they are written has the digest of the one the ATR binds. The pairing's `unplaced` leaves out those members and
+`legalContextAgreement` both. A credential whose echoed `opaque` is the
 object of its members, as `mppx` releases before 0.6.4 write it, is read by those members, as the base64url form is.
 
 ## The agreement a payment follows

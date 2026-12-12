@@ -1086,7 +1086,8 @@ const NEARINTENTS_QUOTE: readonly (readonly string[])[] = [
  * request without the members written after H, re-encoded as base64url of the core's `canonicalJson`; for a NEAR
  * Intents charge, also without its `expires`, the quote's deadline, so that every quote for one H gives one challenge.
  * Any other challenge, and a value that is not a challenge, comes back as it is. `tie` and `issuedDigest` read every
- * challenge through it, and the `unplaced` member of those pairings is this function.
+ * challenge through it. The `unplaced` member of those pairings is this function over the challenge without its
+ * `legalContextAgreement` (`withoutAgreement`), which stays in the digest.
  */
 export function unplacedChallenge(c: MppChallenge): MppChallenge {
   if (!isChallengeShape(c) || !WRITTEN_AFTER_H.has(`${c.intent}/${c.method}`)) return c;
